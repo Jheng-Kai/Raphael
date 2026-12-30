@@ -27,6 +27,7 @@ export function shortcut(event: KeyboardEvent, mac = IS_MAC): string | null {
   if (primary && !event.altKey && ((!event.shiftKey && letter === "k" && !editing) || (event.shiftKey && letter === "p"))) return shortcutOverlayOpen(true) ? null : "palette";
   if (shortcutOverlayOpen()) return null;
   if (primary && !event.altKey) {
+    if (!event.shiftKey && (letter === ";" || event.code === "Semicolon")) return "side-chat";
     if (letter === "f") return event.shiftKey ? "search" : "find";
     if (!event.shiftKey && ["b", "n"].includes(letter) && !(editing && letter === "b")) return letter === "b" ? "sidebar" : "new";
     if (!event.shiftKey && /^[1-9]$/.test(letter)) return `member:${letter}`;

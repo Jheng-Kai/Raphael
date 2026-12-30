@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ cardSave: vi.fn(async () => ({ card: {}, saved: true })), cardConnect: vi.fn(), cardCancel: vi.fn(), cardResume: vi.fn(),
-  core: vi.fn(async () => ({})), permissionAnswer: vi.fn(async () => ({ card: {}, answered: true })) }));
+  core: vi.fn(async () => ({})) }));
 vi.mock("./api", () => api);
 
 import { mountConversationCardActions } from "./conversation-card-actions";
@@ -110,13 +110,11 @@ test("a room's pairing and failed connection cards act on their own buttons", as
   expect(manage).toHaveBeenCalledOnce();
 });
 
-test("in a room a computer run's permission answers from its card, and a question answered elsewhere is not offered", async () => {
-  const thread = room(conversationCardsHTML(turn({ permissions: [permission("run"), { ...permission("background"), id: "p2" }] })));
-  const background = thread.querySelectorAll<HTMLButtonElement>('[data-card="p2"]');
+test("a room holds back a question answered elsewhere", () => {
+  const thread = room(conversationCardsHTML(turn({ permissions: [permission("background")] })));
+  const background = thread.querySelectorAll<HTMLButtonElement>('[data-card="p1"]');
   expect(background.length).toBeGreaterThan(0);
   expect([...background].every(button => button.disabled)).toBe(true);
-  thread.querySelector<HTMLButtonElement>('[data-card="p1"][data-act="perm-once"]')!.click();
-  await vi.waitFor(() => expect(api.permissionAnswer).toHaveBeenCalledExactlyOnceWith("allow", "p1", "digest"));
 });
 
 test("a stored messaging key resumes the task without asking for the key again", async () => {

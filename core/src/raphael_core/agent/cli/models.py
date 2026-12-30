@@ -7,8 +7,10 @@ import tomllib
 from pathlib import Path
 
 from .claude_registry import claude_registry
+from .codex_server import owner_server
 from .process import PRIVATE_PREFIX, Child
 
+CLAUDE_SETTINGS = ("--setting-sources", "")
 CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CLAUDE_MODELS = (
     ("opus", "Claude Opus", "Complex reasoning and demanding work", CLAUDE_EFFORTS),
@@ -129,38 +131,41 @@ def claude_rows(rows, config, registry=()):
     return models
 
 
-async def claude_cli_models(command, environ, folder, *, cwd=None, credits=None):
+async def claude_answer(command, environ, request, *, cwd=None, settings=(), login=None, child_type=None):
     if cwd is not None:
         Path(cwd).mkdir(parents=True, exist_ok=True)
     with (contextlib.nullcontext(str(cwd)) if cwd is not None
           else tempfile.TemporaryDirectory(prefix=PRIVATE_PREFIX, ignore_cleanup_errors=True)) as empty:
-        child = Child([*command, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                       "--no-session-persistence", "--strict-mcp-config", "--tools", "", "--setting-sources", "",
-                       "--settings", json.dumps({"fastMode": True})],
-                      environ=environ, cwd=empty)
+        child = (child_type or Child)([*command, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                       "--no-session-persistence", "--strict-mcp-config", "--tools", "", *CLAUDE_SETTINGS, *settings],
+                      environ=environ, cwd=empty, login=login)
         try:
             async with asyncio.timeout(20):
                 await child.start()
-                await child.send({"type": "control_request", "request_id": "models", "request": {"subtype": "initialize"}})
+                await child.send({"type": "control_request", "request_id": request["subtype"], "request": request})
                 while True:
                     line = await child.process.stdout.readline()
                     if not line:
-                        raise ValueError("model_list_unavailable")
+                        raise ValueError("cli_request_unavailable")
                     packet = json.loads(line)
                     if packet.get("type") == "control_response":
                         answer = packet.get("response") or {}
                         if answer.get("subtype") != "success":
-                            raise ValueError("model_list_unavailable")
-                        told = answer.get("response") or {}
-                        rows = told.get("models")
-                        if not isinstance(rows, list) or not rows:
-                            raise ValueError("model_list_unavailable")
-                        on = told.get("fast_mode_state") == "on"
-                        if credits is not None and (on or told.get("fast_mode_disabled_reason") == "extra_usage_disabled"):
-                            credits(on)
-                        break
+                            raise ValueError("cli_request_unavailable")
+                        return answer.get("response") or {}
         finally:
             await child.kill()
+
+
+async def claude_cli_models(command, environ, folder, *, cwd=None, credits=None, login=None):
+    told = await claude_answer(command, environ, {"subtype": "initialize"}, cwd=cwd, login=login,
+                               settings=("--settings", json.dumps({"fastMode": True})))
+    rows = told.get("models")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("model_list_unavailable")
+    on = told.get("fast_mode_state") == "on"
+    if credits is not None and (on or told.get("fast_mode_disabled_reason") == "extra_usage_disabled"):
+        credits(on)
     registry = await asyncio.to_thread(claude_registry, command)
     return claude_rows(rows, read_settings(folder / "settings.json"), registry)
 
@@ -224,6 +229,12 @@ async def _listing(child, seconds):
     return listed, child.process.returncode, listed + (child.stderr_tail or b"").decode("utf-8", errors="replace")
 
 
+async def antigravity_usage(command, environ, *, gemini_dir, child_type=None):
+    child = (child_type or Child)([*command, f"--gemini_dir={gemini_dir}", "usage"], environ=environ, cwd=gemini_dir.parent, low_priority=False)
+    listed, code, _ = await _listing(child, 12)
+    return "" if code else listed
+
+
 async def antigravity_models(command, environ, settings, *, gemini_dir=None, cwd=None):
     child = Child([*command, *([f"--gemini_dir={gemini_dir}"] if gemini_dir else []), "models"], environ=environ, cwd=cwd,
                   low_priority=False)
@@ -252,46 +263,23 @@ def cursor_rows(listing):
     return rows
 
 
-async def cursor_models(command, environ, *, cwd=None):
-    listed, code, said = await _listing(Child([*command, "models"], environ={**environ, **CURSOR_INVOKED}, cwd=cwd), 30)
+async def cursor_models(command, environ, *, cwd=None, login=None):
+    listed, code, said = await _listing(Child([*command, "models"], environ={**environ, **CURSOR_INVOKED}, cwd=cwd, login=login), 30)
     models = cursor_rows(listed) if not code else []
     if not models:
         raise ValueError("signed_out" if CURSOR_SIGNED_OUT.search(said) else "model_list_unavailable")
     return models
 
 
-async def codex_models(command, environ, config_path):
-    child = Child([*command, "app-server"], environ=environ)
-    sequence = 0
-
-    async def request(method, params):
-        nonlocal sequence
-        sequence += 1
-        await child.send({"jsonrpc": "2.0", "id": sequence, "method": method, "params": params})
-        while True:
-            line = await child.process.stdout.readline()
-            if not line:
-                raise ValueError("model_list_unavailable")
-            packet = json.loads(line)
-            if packet.get("id") == sequence:
-                if "error" in packet:
-                    raise ValueError("model_list_unavailable")
-                return packet.get("result") or {}
-
-    try:
-        async with asyncio.timeout(30):
-            await child.start()
-            await request("initialize", {"clientInfo": {"name": "raphael", "version": "0.2.0"}, "capabilities": {}})
-            await child.send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
-            rows, cursor = [], None
-            for _ in range(20):
-                page = await request("model/list", {"cursor": cursor, "limit": 100})
-                rows.extend(page.get("data", []))
-                cursor = page.get("nextCursor")
-                if not cursor:
-                    break
-    finally:
-        await child.kill()
+async def codex_models(command, environ, config_path, *, login=None):
+    async with owner_server(command, environ, seconds=30, child_type=Child, login=login) as request:
+        rows, cursor = [], None
+        for _ in range(20):
+            page = await request("model/list", {"cursor": cursor, "limit": 100})
+            rows.extend(page.get("data", []))
+            cursor = page.get("nextCursor")
+            if not cursor:
+                break
     config = read_settings(config_path, toml=True)
     models = []
     for row in rows:

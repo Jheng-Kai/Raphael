@@ -2,7 +2,6 @@ mod agent;
 mod avatar;
 mod background;
 mod commands;
-mod computer;
 mod core_process;
 mod data_layout;
 mod device_settings;
@@ -76,6 +75,10 @@ fn panic_report(thread: Option<&str>, location: Option<&std::panic::Location<'_>
 }
 
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    if media::MacMedia::player_probe() {
+        return;
+    }
     let launched_at = Instant::now();
     log_panics();
     #[cfg(windows)]
@@ -189,8 +192,6 @@ pub fn run() {
             overlay::overlay_subscribe,
             overlay::overlay_log,
             overlay::overlay_frame,
-            overlay::overlay_confirm,
-            overlay::overlay_cancel,
             commands::core_call,
             learned::learned_subscribe,
             learned::learned_layout,
@@ -209,7 +210,6 @@ pub fn run() {
             commands::schedule_keep_awake_set,
             commands::device_settings_get,
             commands::device_settings_set,
-            commands::device_computer_app_remove,
             commands::keyboard_has_altgr,
             permission_guide::accessibility_access,
             commands::owner_clipboard_text,
@@ -218,6 +218,7 @@ pub fn run() {
             commands::open_external_url,
             commands::clipboard_text,
             commands::open_attachment,
+            commands::attachment_bytes,
             commands::copy_attachment,
             commands::save_attachment,
             commands::save_picture,
@@ -362,11 +363,6 @@ pub fn run() {
             {
                 log::error!("dictation needs Windows or macOS");
                 drop(hotkey_event_rx);
-            }
-
-            #[cfg(any(windows, target_os = "macos"))]
-            if !native_journey() {
-                computer::spawn(app.handle());
             }
 
             commands::start(app.handle(), device);

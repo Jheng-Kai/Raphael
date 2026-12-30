@@ -37,6 +37,7 @@ import { DeviceState } from "./device";
 import { resumeModels } from "./models";
 import { speechInUse } from "./hotkey-recording";
 import { mountOnboarding } from "./onboarding";
+import { tellNews } from "./whats-new";
 import { createTour, type Tour } from "./tour";
 import { fitGuideWindow, releaseGuideWindow } from "./guide-window";
 import { clearLayerForward, setLayerPlace, type NavStep } from "./nav-history";
@@ -54,7 +55,7 @@ import { installContextMenus } from "./context-menu";
 import { installLinkOpener } from "./link-opener";
 import { prefetchEmojiWhenIdle } from "./emoji-data";
 import { fixedDevicePatch } from "./device-fixed";
-import { followTray } from "./tray-open";
+import { followTray, isTrayAction } from "./tray-open";
 import { followTemplateFile, openPendingTemplate, type TemplateOpenTarget } from "./template-open";
 import { followConversationChrome, installWindowChrome, labelWindowControls, showMaximized } from "./window-chrome";
 import { IS_MAC, markPlatform } from "../shared/platform";
@@ -103,7 +104,6 @@ const DEFAULT_DEVICE: DeviceSettings = {
   detailed_analysis: false,
   onboarded: false,
   tour_offered: false,
-  computer_apps: [],
 };
 
 const RESHOW_MS = 1000;
@@ -112,7 +112,7 @@ const RESHOW_MS = 1000;
 const prefersDark = matchMedia("(prefers-color-scheme: dark)");
 const device = new DeviceState(
   DEFAULT_DEVICE,
-  { get: api.deviceSettingsGet, set: api.deviceSettingsSet, removeComputerApp: api.deviceComputerAppRemove },
+  { get: api.deviceSettingsGet, set: api.deviceSettingsSet },
   () => {
     applyTheme();
     setLocale(device.get().ui_language);
@@ -324,7 +324,7 @@ watchChipRows(document.body);
   function go(id: PageId, arg?: PageArgument): void {
     clearLayerForward();
     if (id === "settings") openSettings(arg?.startsWith("draft:") ? undefined : arg);
-    else showPage(id, arg?.startsWith("draft:") || id === "agent" && (arg === "computer" || arg === "raphael" || arg?.startsWith("member-settings:")) ? arg : undefined);
+    else showPage(id, arg?.startsWith("draft:") || id === "agent" && (arg === "computer" || arg === "raphael" || isTrayAction(arg) || arg?.startsWith("member-settings:")) ? arg : undefined);
     notePlace();
   }
 
@@ -424,10 +424,8 @@ watchChipRows(document.body);
   });
 
 
-  ctx.onEvent((event) => {
-    if (event.type === "TrayOpen" && !dictationEnabled && isDictationPage(event.page)) return;
-    followTray(event, { inGuide: () => !guide.hidden, go, addWord: () => dictionary.addWord() });
-  });
+  const tray = { inGuide: () => !guide.hidden, go };
+  ctx.onEvent(event => followTray(event, tray));
 
   const templateFile: TemplateOpenTarget = {
     inGuide: () => !guide.hidden,
@@ -485,13 +483,18 @@ watchChipRows(document.body);
     );
   }
 
+  const news = (firstRun: boolean): void => void tellNews(firstRun).catch((err) => console.warn("main: the news of this version was not shown", err));
   if (deviceRead && !device.get().onboarded) {
     startGuide();
+    news(true);
   } else {
     showPages();
     go(START_PAGE);
     firstViewShown();
-    if (deviceRead && device.get().onboarded) tour?.offerOnce();
+    if (deviceRead && device.get().onboarded) {
+      tour?.offerOnce();
+      if (device.get().tour_offered) news(false);
+    }
     void openPendingTemplate(templateFile).catch((err) => console.warn("main: the opened template file was not shown", err));
     void resumeSpeechModels();
   }

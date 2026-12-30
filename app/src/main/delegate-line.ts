@@ -34,15 +34,17 @@ export function subagentsOf(turn: AgentTurn): Subagent[] {
   return [...tasks, ...native.values()].sort((a, b) => a.created_at_ms - b.created_at_ms);
 }
 
+const active = (task: Subagent): boolean => ["queued", "running", "waiting"].includes(task.state);
+
 function groupState(tasks: readonly Subagent[]): string {
   if (tasks.some(task => task.waiting_owner)) return t("handoff.groupWaiting");
-  if (tasks.some(task => ["queued", "running", "waiting"].includes(task.state))) return t("handoff.groupActive");
+  if (tasks.some(active)) return t("handoff.groupActive");
   return tasks.some(task => task.state !== "done") ? t("handoff.groupUnfinished") : "";
 }
 
-export function delegateGroupHTML(turn: AgentTurn): string {
+export function delegateGroupHTML(turn: AgentTurn, place?: "turn" | "bottom"): string {
   const tasks = subagentsOf(turn);
-  if (!tasks.length) return "";
+  if (!tasks.length || place && (place === "bottom") !== tasks.some(active)) return "";
   const words = t(tasks.length === 1 ? "delegate.countOne" : "delegate.count", { p0: tasks.length });
   const attrs = ` data-act="subagent-chat" data-subagent-turn="${turn.id}"`;
   return `<div class="handoff-event" data-delegate-group="${turn.id}">` +

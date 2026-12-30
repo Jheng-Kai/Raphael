@@ -14,14 +14,9 @@ pub use self::clipboard::read_text as read_clipboard_text;
 pub use self::clipboard::sequence_number as clipboard_sequence_number;
 #[cfg(target_os = "macos")]
 pub use self::macos::MacPaster;
-#[cfg(target_os = "macos")]
-#[allow(unused_imports)]
-pub(crate) use self::macos::describe_process;
 pub(crate) use self::turn::restore_due;
 #[cfg(windows)]
 pub use self::windows::WindowsPaster;
-#[cfg(windows)]
-pub(crate) use self::windows::describe_process;
 
 #[cfg(windows)]
 pub type SystemPaster = WindowsPaster;
@@ -199,11 +194,6 @@ pub trait Paster: Send + Sync + 'static {
     }
 
     fn copy_selection(&self, at_key: Option<&Target>) -> Selection;
-
-    fn refocus(&self, target: &Target) -> bool {
-        let _ = target;
-        false
-    }
 }
 
 #[cfg(test)]

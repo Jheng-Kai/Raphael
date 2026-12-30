@@ -41,6 +41,11 @@ async def test_three_changes_are_one_card_with_a_line_each_and_one_yes_carries_o
     assert asked["status"] == "confirm" and asked["confirm"]["tier"] == "T3"
     assert rig.service._confirmations.waiting == 1
     assert team.members.member_exists(engineer.id) and team.members.member_exists(architect.id)
+    facts = asked["confirm"]["facts"]
+    assert facts["action"] == "changes" and facts["count"] == 3
+    assert len(facts["fields"]) == 3
+    assert engineer.name in str(facts["fields"][0]) and architect.name in str(facts["fields"][1])
+    assert "irreversible" in facts["warnings"]
     lines = asked["confirm"]["text"].split("\n")
     assert lines[0] == "有 3 項變更需要你同意" and lines[-1] == "允許以上所有變更嗎？"
     assert lines[1:-1] == ["永久刪除這個角色和它的所有資料：「工程師」", "永久刪除這個角色和它的所有資料：「架構師」", "刪除群聊及全部訊息：「Raphael macOS 版規劃」"]
@@ -109,8 +114,30 @@ async def test_one_change_keeps_its_own_card_of_one_line(setup, client):
     client.chats = [chat("Deleting.", use("member_delete", {"id": only.id})), live_said("Waiting."), live_said("Done.")]
     asked = await typed(rig, "刪除工程師", 0, language="zh-TW")
     assert asked["confirm"]["text"] == "永久刪除這個角色和它的所有資料：工程師\n允許這項變更嗎？"
+    assert rig.service._confirmation_cards.views([asked["turn_id"]]) == {}
     assert (await rig.confirm(asked["confirm"]["id"]))["status"] == "done"
     assert not team.members.member_exists(only.id)
+    [settled] = rig.service._confirmation_cards.views([asked["turn_id"]])[asked["turn_id"]]
+    assert settled["state"] == "allowed" and settled["facts"]["target"] == only.name
+    facts = asked["confirm"]["facts"]
+    assert (facts["area"], facts["action"], facts["target"]) == ("members", "member_delete", only.name)
+    assert facts["warnings"] == ["irreversible"]
+    assert facts["fields"] == [{"label": "removes", "value_key": "memberData"}]
+
+
+async def test_a_batch_of_the_same_action_lists_all_targets_once(setup, client):
+    rig, team = setup
+    rig.settings.set("action_mode", "ask")
+    team.members.register(rig.rpc)
+    first, second = member(team, name="Draft"), member(team, name="Spare")
+    client.chats = [chat("Deleting.", use("member_delete", {"id": first.id}), use("member_delete", {"id": second.id})),
+                    live_said("Waiting."), live_said("Cancelled.")]
+    asked = await typed(rig, "Remove both.", 0, language="en")
+    facts = asked["confirm"]["facts"]
+    assert facts["count"] == 2 and facts["action"] == "member_delete"
+    assert len(facts["fields"]) == 1
+    assert all(item.name in str(facts["fields"][0]) for item in (first, second))
+    await rig.confirm(asked["confirm"]["id"], approved=False)
 
 
 def key_vault(rig, team, mode):
@@ -239,6 +266,16 @@ def test_every_action_that_can_be_held_has_its_own_words_in_every_language():
             assert language == "en" or words != english, (action.name, language)
 
 
+def test_a_card_title_names_every_target_or_leaves_the_whole_list_open():
+    from raphael_core.management_words import heading
+
+    assert heading(["刪除技能：「甲」", "刪除技能：「乙」"], "zh-TW") == "刪除技能：「甲」、「乙」"
+    assert heading(["Rename group: “A”"], "en") == "Rename group: “A”"
+    for lines in (["Delete routine: “A”", "Rename group: “B”"], ["Clear the memory documents"],
+                  ["Delete routine: “A”\nnow"], ["Delete routine: “" + "A" * 200 + "”"]):
+        assert heading(lines, "en") == ""
+
+
 async def test_a_member_of_another_name_asks_and_raphael_does_not_put_its_name_on_a_card(setup, client):
     rig, team = setup
     rig.settings.set("action_mode", "ask")
@@ -250,3 +287,37 @@ async def test_a_member_of_another_name_asks_and_raphael_does_not_put_its_name_o
     client.chats = [chat("Deleting.", *changes), live_said("Waiting."), live_said("Done.")]
     again = await typed(rig, "Delete the others", 0, language="en")
     assert again["confirm"]["text"].split("\n")[0] == "2 changes need your approval"
+
+
+def test_approval_batches_keep_the_actual_changes_even_when_the_targets_match(setup):
+    from raphael_core.agent.card_facts import card_facts
+
+    rig, team = setup
+    first, second = member(team, name="Writer"), member(team, name="Reviewer")
+
+    def proposal(*ops):
+        return card_facts("management_batch", {"operations": [{"name": name, "arguments": args} for name, args in ops]},
+                          gate=rig.service._gate, team=team.members)
+
+    one = ("member_update", {"id": first.id, "role": "Draft proposals"})
+    another = ("member_update", {"id": second.id, "role": "Check facts"})
+    same = proposal(one, another)
+    assert same["action"] == "member_update" and same["count"] == 2
+    assert len(same["fields"]) == 1
+    assert [entry["value"] for entry in same["more"]] == ["Draft proposals", "Check facts"]
+    mixed = proposal(one, ("member_delete", {"id": second.id}))
+    assert len(mixed["fields"]) == 2 and mixed["action"] == "changes"
+    assert first.name in str(mixed["fields"][0]) and second.name in str(mixed["fields"][1])
+    assert "Draft proposals" in str(mixed)
+
+
+def test_settings_with_the_same_verb_are_distinct_changes_on_the_card(setup):
+    from raphael_core.agent.card_facts import card_facts
+
+    rig, team = setup
+    operations = [{"name": "settings_update", "arguments": {"key": k, "value": v}} for k, v in
+                  (("owner_name", "Lane"), ("agent_city", "Paris"))]
+    view = card_facts("management_batch", {"operations": operations}, gate=rig.service._gate, team=team.members)
+    assert view["action"] == "changes"
+    assert [row["label"] for row in view["fields"]] == ["owner_name", "agent_city"]
+    assert [row["value"] for row in view["fields"]] == ["Lane", "Paris"]

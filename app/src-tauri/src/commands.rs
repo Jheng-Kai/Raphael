@@ -15,7 +15,7 @@ use crate::core_process::{CORE_DOWN, CORE_READY, CORE_RESTARTED, CoreApi, CorePr
 use crate::device_settings::{
     self, Appearance, DeviceSettings, DeviceStore, DictationMode, FILE_NAME, Subtitles,
 };
-use crate::dictation::{DeskHandle, ModeCell, QuestionNews, TypedQuestion, VoiceExtra};
+use crate::dictation::{DeskHandle, ModeCell, TypedQuestion, VoiceExtra};
 use crate::hotkey::{Bindings, HotkeyEvent, HotkeyService, WindowHotkey};
 use crate::mic_access::{self, MicAccess};
 use crate::notices::LanguageCell;
@@ -34,15 +34,14 @@ static FORWARDER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 #[serde(rename_all = "lowercase")]
 pub enum TrayPage {
     Agent,
-    History,
-    Dictionary,
     Settings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TrayAction {
-    AddWord,
+    Search,
+    New,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -57,25 +56,6 @@ pub enum HotkeyKind {
     Cancel,
     CancelKey,
     CancelReset,
-}
-
-impl TryFrom<HotkeyEvent> for HotkeyKind {
-    type Error = ();
-
-    fn try_from(event: HotkeyEvent) -> Result<Self, Self::Error> {
-        Ok(match event {
-            HotkeyEvent::DictationDisabled => return Err(()),
-            HotkeyEvent::DictationDown => Self::DictationDown,
-            HotkeyEvent::DictationUp => Self::DictationUp,
-            HotkeyEvent::AgentDown | HotkeyEvent::ConversationDown { .. } => Self::AgentDown,
-            HotkeyEvent::AgentUp => Self::AgentUp,
-            HotkeyEvent::PasteLast => Self::PasteLast,
-            HotkeyEvent::Tidy => Self::Tidy,
-            HotkeyEvent::Cancel => Self::Cancel,
-            HotkeyEvent::CancelKey => Self::CancelKey,
-            HotkeyEvent::CancelReset => Self::CancelReset,
-        })
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -195,23 +175,13 @@ pub enum MainEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         member_id: Option<u64>,
     },
+    OpenSideChat(crate::member_notifications::SidePlace),
+    SideChatChanged(crate::member_notifications::SidePlace),
     AgentQuestion(AskPrompt),
     AgentQuestionClosed {
         id: String,
     },
-    VoiceLevel {
-        value: f32,
-    },
     TemplateFile,
-}
-
-impl From<QuestionNews> for MainEvent {
-    fn from(news: QuestionNews) -> Self {
-        match news {
-            QuestionNews::Open(prompt) => Self::AgentQuestion(*prompt),
-            QuestionNews::Closed(id) => Self::AgentQuestionClosed { id },
-        }
-    }
 }
 
 const WAITING_MAX: usize = 8;
@@ -267,8 +237,8 @@ pub fn practising() -> bool {
 }
 
 pub fn report_hotkey(event: HotkeyEvent) -> bool {
-    let Ok(kind) = HotkeyKind::try_from(event) else {
-        return true;
+    let Ok(kind) = HotkeyKind::try_from(event.clone()) else {
+        return !matches!(event, HotkeyEvent::Composer(_)) || !practising();
     };
     tell_main_window(MainEvent::Hotkey { kind });
     acts_on(event, practising())
@@ -292,7 +262,7 @@ pub(crate) fn require_main(webview: &Webview) -> Result<(), String> {
     ensure_caller(webview.label(), crate::MAIN_WINDOW)
 }
 
-const FLOATING_CONTROL_WINDOWS: &[&str] = &[crate::OVERLAY_WINDOW, "learned"];
+const FLOATING_CONTROL_WINDOWS: &[&str] = &["learned"];
 fn floating_controls_allowed(label: &str) -> bool {
     FLOATING_CONTROL_WINDOWS.contains(&label)
 }
@@ -331,6 +301,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "keychain.ask_again",
     "computer.viewer_status",
     "computer.message_paths",
+    "computer.file_view",
     "computer.teach",
     "computer.viewer_open",
     "computer.viewer_renew",
@@ -343,6 +314,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "folders.info",
     "folders.switch_branch",
     "folders.member",
+    "pages.file_frame",
     "pages.open",
     "pages.video_base",
     "pages.viewing",
@@ -439,6 +411,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "services.status",
     "links.preview",
     "attachments.get",
+    "attachments.read",
     "speech.say",
     "speech.voices",
     "speech.models",
@@ -465,7 +438,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "members.picture",
     "members.avatar_generate",
     "members.library",
-    "members.library_file",
     "members.read",
     "members.viewing",
     "members.tool_choices",
@@ -511,7 +483,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "rooms.thread_open",
     "rooms.send",
     "rooms.stop",
-    "rooms.transcribe",
     "rooms.update",
     "safety.rules.list",
     "safety.rules.create",
@@ -973,14 +944,6 @@ pub fn typed_attachments(attachments: Option<Vec<Value>>) -> Result<Vec<Value>, 
     Ok(attachments)
 }
 
-pub fn typed_quick(destination: Option<&str>) -> Result<bool, String> {
-    match destination {
-        None => Ok(false),
-        Some(crate::dictation::QUICK_DESTINATION) => Ok(true),
-        Some(_) => Err("invalid destination".to_owned()),
-    }
-}
-
 pub fn typed_quote(quote: Option<Value>) -> Result<Option<Value>, String> {
     let Some(quote) = quote else {
         return Ok(None);
@@ -1012,14 +975,12 @@ pub async fn agent_ask_text(
     resume_turn_id: Option<u64>,
     quote: Option<Value>,
     conversation_id: Option<u64>,
-    destination: Option<String>,
     intent: Option<String>,
 ) -> Result<(), String> {
     require_main(&webview)?;
     if request_id.as_deref().is_some_and(|id| !is_question_id(id)) {
         return Err("invalid request id".to_owned());
     }
-    let quick = typed_quick(destination.as_deref())?;
     let attachments = typed_attachments(attachments)?;
     let quote = typed_quote(quote)?;
     let text = typed_question_with(&text, !attachments.is_empty() || resume_turn_id.is_some())?;
@@ -1039,7 +1000,6 @@ pub async fn agent_ask_text(
             resume_turn_id,
             quote,
             conversation_id,
-            quick,
         })
         .map_err(|_| "拉斐爾正在忙，請稍後再問".to_owned())?;
     match turn.await {
@@ -1053,7 +1013,6 @@ pub async fn agent_ask_text(
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub fn agent_voice_composed(
     app: AppHandle,
     webview: Webview,
@@ -1062,7 +1021,6 @@ pub fn agent_voice_composed(
     member_id: Option<u64>,
     conversation_id: u64,
     quote: Option<Value>,
-    draft: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<bool, String> {
     require_main(&webview)?;
     let attachments = typed_attachments(attachments)?;
@@ -1076,7 +1034,6 @@ pub fn agent_voice_composed(
             text,
             attachments,
             quote,
-            draft: draft.map(|id| id.channel_on(webview)),
         },
     ))
 }
@@ -1136,7 +1093,6 @@ pub fn agent_question_answer(
             id,
             typed,
             approved,
-            in_app: true,
             always: approved && always == Some(true),
             drafts: if approved { drafts } else { None },
             groups: if approved { groups } else { None },
@@ -1166,7 +1122,7 @@ fn whole(value: &Value) -> Option<u64> {
 
 fn model_role(value: &serde_json::Value) -> Option<String> {
     let role = value.as_str()?;
-    matches!(role, "answer" | "quick" | "cleanup" | "stt").then(|| role.to_owned())
+    matches!(role, "answer" | "cleanup" | "stt").then(|| role.to_owned())
 }
 
 pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<MainEvent> {
@@ -1228,6 +1184,9 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
                     .to_owned(),
             })
         }
+        "agent.turn" if params.get("chat_id").is_some() => serde_json::from_value(params.clone())
+            .ok()
+            .map(MainEvent::SideChatChanged),
         "agent.turn" => Some(MainEvent::AgentTurn {
             turn_id: params.get("turn_id")?.as_u64()?,
             member_id: params.get("member_id").and_then(Value::as_u64).unwrap_or(0),
@@ -1313,7 +1272,7 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
         "models.filled" => {
             let source = params.get("source")?.as_str()?;
             let roles = params.get("roles")?.as_array()?;
-            if !(1..=200).contains(&source.chars().count()) || !(1..=4).contains(&roles.len()) {
+            if !(1..=200).contains(&source.chars().count()) || !(1..=3).contains(&roles.len()) {
                 return None;
             }
             let roles = roles.iter().map(model_role).collect::<Option<Vec<_>>>()?;
@@ -1480,13 +1439,11 @@ pub async fn apply_changes<E: Effects>(
     }
     if old.ui_language != new.ui_language {
         effects.ui_language(&new.ui_language);
+        effects.tray_menu();
     }
     let learning_enabled = new.dictation && new.auto_learn;
     if (old.dictation && old.auto_learn) != learning_enabled {
         effects.auto_learn(learning_enabled);
-    }
-    if microphone_changed || old.ui_language != new.ui_language || old.dictation != new.dictation {
-        effects.tray_menu();
     }
     Ok(())
 }
@@ -1519,67 +1476,6 @@ async fn change_device_settings<E: Effects>(
         format!("設定已經生效，但無法存檔：{err}")
     })?;
     Ok(new)
-}
-
-pub async fn set_microphone(app: &AppHandle, name: Option<&str>) -> Result<(), String> {
-    let store = app
-        .try_state::<DeviceStore>()
-        .ok_or("the device settings are not loaded")?;
-    let effects = AppEffects { app: app.clone() };
-    set_device_settings(&store, &effects, &json!({ "microphone": name })).await?;
-    Ok(())
-}
-
-pub async fn allow_computer_app(app: &AppHandle, exe: &str, name: &str) -> Result<(), String> {
-    let entry = crate::device_settings::ComputerApp {
-        exe: exe.to_owned(),
-        name: crate::computer::policy::clean(name, 60),
-    };
-    if !entry.is_valid() {
-        return Err("this app cannot be kept".to_owned());
-    }
-    let store = app
-        .try_state::<DeviceStore>()
-        .ok_or("the device settings are not loaded")?;
-    let effects = AppEffects { app: app.clone() };
-    change_device_settings(&store, &effects, |now| {
-        let mut apps = now.computer_apps.clone();
-        if apps.iter().any(|known| known.exe == entry.exe) {
-            return Ok(json!({}));
-        }
-        apps.push(entry);
-        Ok(json!({ "computer_apps": apps }))
-    })
-    .await?;
-    Ok(())
-}
-
-pub async fn remove_computer_app<E: Effects>(
-    store: &DeviceStore,
-    effects: &E,
-    exe: &str,
-) -> Result<DeviceSettings, String> {
-    change_device_settings(store, effects, |now| {
-        let apps: Vec<_> = now
-            .computer_apps
-            .iter()
-            .filter(|known| known.exe != exe)
-            .cloned()
-            .collect();
-        Ok(json!({ "computer_apps": apps }))
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn device_computer_app_remove(
-    app: AppHandle,
-    webview: Webview,
-    store: State<'_, DeviceStore>,
-    exe: String,
-) -> Result<DeviceSettings, String> {
-    require_main(&webview)?;
-    remove_computer_app(&store, &AppEffects { app }, &exe).await
 }
 
 #[tauri::command]
@@ -1731,27 +1627,26 @@ where
         .map_err(|err| format!("a background task failed: {err}"))?
 }
 
+mod voice;
+
 #[tauri::command]
 pub fn window_hotkey(
     webview: Webview,
     hotkeys: State<'_, Arc<HotkeyService>>,
-    kind: WindowHotkey,
+    kind: Option<WindowHotkey>,
     member_id: Option<u64>,
     conversation_id: Option<u64>,
-    destination: Option<String>,
+    composer: Option<voice::Composer>,
 ) -> Result<(), String> {
     require_main(&webview)?;
-    if let (WindowHotkey::AgentDown, Some(conversation)) = (kind, conversation_id) {
-        return hotkeys.conversation_voice(
-            member_id.unwrap_or(0),
-            conversation,
-            typed_quick(destination.as_deref())?,
-        );
-    }
-    if matches!(kind, WindowHotkey::AgentDown) && member_id.is_some() {
-        return Err("the composer must name its conversation before recording".into());
-    }
-    hotkeys.window_hotkey(kind)
+    voice::route(
+        webview,
+        &hotkeys,
+        kind,
+        member_id,
+        conversation_id,
+        composer,
+    )
 }
 
 #[tauri::command]
@@ -1782,7 +1677,7 @@ pub fn overlay_rehearse(
     let overlay = app
         .try_state::<Arc<Overlay>>()
         .ok_or("the overlay is not running")?;
-    crate::overlay::OverlayApi::say(overlay.inner().as_ref(), &prefix, &text);
+    overlay.say(&prefix, &text);
     Ok(())
 }
 
@@ -1821,7 +1716,7 @@ pub fn mic_access(webview: Webview) -> Result<MicAccess, String> {
     }
 }
 
-const OPENABLE_LINKS: [&str; 10] = [
+const OPENABLE_LINKS: [&str; 9] = [
     "https://t.me/BotFather",
     "https://api.slack.com/apps",
     "https://discord.com/developers/applications",
@@ -1830,7 +1725,6 @@ const OPENABLE_LINKS: [&str; 10] = [
     "ms-settings:privacy-microphone",
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-    "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
     "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
 ];
 
@@ -1901,20 +1795,24 @@ fn is_external_url(url: &str) -> bool {
         && parsed.password().is_none()
 }
 
+mod attachment;
+
+#[tauri::command]
+pub async fn attachment_bytes(
+    app: AppHandle,
+    webview: Webview,
+    id: Option<String>,
+    file: Option<Value>,
+) -> Result<tauri::ipc::Response, String> {
+    require_main(&webview)?;
+    attachment::bytes(&app, id.as_deref(), file).await
+}
+
 #[tauri::command]
 pub async fn open_attachment(app: AppHandle, webview: Webview, id: String) -> Result<(), String> {
     require_main(&webview)?;
-    let core = app
-        .try_state::<Arc<CoreProcess>>()
-        .ok_or(CORE_NOT_RUNNING)?;
-    let result = core
-        .call("attachments.path", json!({"id": id}))
-        .await
-        .map_err(|_| "attachment unavailable".to_owned())?;
-    let path = result
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or("attachment unavailable")?;
+    let result = attachment::approved(&app, Some(&id), None).await?;
+    let path = attachment::path(&result)?;
     launch_link(path)
 }
 
@@ -1965,17 +1863,8 @@ pub async fn attachment_source(
     id: String,
 ) -> Result<String, String> {
     require_main(&webview)?;
-    let core = app
-        .try_state::<Arc<CoreProcess>>()
-        .ok_or(CORE_NOT_RUNNING)?;
-    let result = core
-        .call("attachments.path", json!({"id": id}))
-        .await
-        .map_err(|_| "attachment unavailable")?;
-    let path = result
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or("attachment unavailable")?;
+    let result = attachment::approved(&app, Some(&id), None).await?;
+    let path = attachment::path(&result)?;
     let grants = app
         .try_state::<crate::media_protocol::MediaGrants>()
         .ok_or("attachment unavailable")?;
@@ -2003,10 +1892,7 @@ pub async fn open_team_file(
         )
         .await
         .map_err(|_| "file unavailable".to_owned())?;
-    let found = result
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or("file unavailable")?;
+    let found = attachment::path(&result)?;
     if result.get("reads").and_then(Value::as_bool) == Some(true)
         || result.get("opens_folder").and_then(Value::as_bool) == Some(true)
     {
@@ -2178,11 +2064,7 @@ pub async fn open_library_file(
         )
         .await
         .map_err(|_| "file unavailable".to_owned())?;
-    let found = result
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or("file unavailable")?;
-    launch_link(found)
+    launch_link(attachment::path(&result)?)
 }
 
 const REPORT_FILE_MAX: usize = 2 * 1024 * 1024;
@@ -2551,7 +2433,6 @@ async fn restore_from(app: &AppHandle) {
         None => None,
     };
     restore_core(core.inner().as_ref(), microphone.as_deref(), &MONITORING).await;
-    crate::tray::rescan(app);
 }
 
 async fn restore_core<C: CoreApi>(core: &C, microphone: Option<&str>, monitoring: &AtomicBool) {
@@ -2617,10 +2498,8 @@ mod tests {
 
     #[test]
     fn floating_controls_are_allowlisted_only_for_their_own_passive_windows() {
-        for label in ["overlay", "learned"] {
-            assert!(floating_controls_allowed(label));
-        }
-        for label in ["main", "worker", "", "other"] {
+        assert!(floating_controls_allowed("learned"));
+        for label in ["overlay", "main", "worker", "", "other"] {
             assert!(!floating_controls_allowed(label));
         }
     }
@@ -2685,11 +2564,11 @@ mod tests {
                 "agent_question_open",
                 "agent_retract",
                 "agent_voice_composed",
+                "attachment_bytes",
                 "attachment_source",
                 "clipboard_text",
                 "copy_attachment",
                 "core_call",
-                "device_computer_app_remove",
                 "device_settings_get",
                 "device_settings_set",
                 "floating_controls",
@@ -2758,6 +2637,7 @@ mod tests {
     #[test]
     fn a_report_is_saved_through_its_own_command_alone() {
         assert!(!is_allowed_method("pages.export"));
+        assert!(is_allowed_method("pages.file_frame"));
         assert!(is_allowed_method("pages.open"));
         assert!(is_allowed_method("pages.video_base"));
         assert!(is_allowed_method("pages.viewing"));
@@ -2776,15 +2656,6 @@ mod tests {
             json!({"text":"x".repeat(20_001), "author":"Teacher"}),
         ] {
             assert!(typed_quote(Some(bad)).is_err());
-        }
-    }
-
-    #[test]
-    fn a_typed_question_names_the_quick_destination_or_none() {
-        assert_eq!(typed_quick(None), Ok(false));
-        assert_eq!(typed_quick(Some("quick")), Ok(true));
-        for bad in ["", "Quick", "formal", "main"] {
-            assert!(typed_quick(Some(bad)).is_err(), "{bad}");
         }
     }
 
@@ -3081,19 +2952,14 @@ mod tests {
 
     #[test]
     fn the_window_hears_a_question_open_and_close() {
+        use crate::dictation::QuestionNews;
         let prompt = AskPrompt {
-            member_id: None,
-            conversation_id: None,
-            always: None,
-            drafts: None,
-            groups: None,
             id: "c-1".to_owned(),
             tier: crate::overlay::Tier::T3,
-            prefix: "問".to_owned(),
             text: "要寄出這封信嗎？".to_owned(),
             yes: "寄出".to_owned(),
             no: "取消".to_owned(),
-            timeout_ms: 30_000,
+            ..AskPrompt::sample()
         };
         assert_eq!(
             serde_json::to_value(MainEvent::from(QuestionNews::Open(Box::new(prompt)))).unwrap(),
@@ -3377,7 +3243,6 @@ mod tests {
         for pane in [
             "Privacy_Microphone",
             "Privacy_Accessibility",
-            "Privacy_ListenEvent",
             "Privacy_ScreenCapture",
         ] {
             let url = format!("x-apple.systempreferences:com.apple.preference.security?{pane}");
@@ -3528,13 +3393,13 @@ mod tests {
             )
         };
         assert_eq!(
-            filled("Local", vec!["quick"]),
+            filled("Local", vec!["answer"]),
             Some(MainEvent::ModelsFilled {
                 source: "Local".into(),
-                roles: vec!["quick".into()]
+                roles: vec!["answer".into()]
             })
         );
-        assert_eq!(filled("", vec!["quick"]), None);
+        assert_eq!(filled("", vec!["answer"]), None);
         assert_eq!(filled("Local", vec![]), None);
         assert_eq!(filled("Local", vec!["agent"]), None);
         assert_eq!(filled("Local", vec!["stt", "stt"]), None);
@@ -3645,6 +3510,7 @@ mod tests {
     #[test]
     fn the_whole_list_of_allowed_methods() {
         for method in [
+            "attachments.read",
             "owner_questions.answer",
             "owner_questions.bring",
             "connectors.catalog",
@@ -3724,7 +3590,7 @@ mod tests {
             "members.set_cover",
             "members.avatar_generate",
             "members.library",
-            "members.library_file",
+            "computer.file_view",
             "members.read",
             "members.viewing",
             "members.tool_choices",
@@ -4294,19 +4160,27 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&MainEvent::TrayOpen {
-                page: TrayPage::Dictionary,
-                action: Some(TrayAction::AddWord)
+                page: TrayPage::Agent,
+                action: Some(TrayAction::Search)
             })
             .unwrap(),
-            r#"{"type":"TrayOpen","page":"dictionary","action":"add-word"}"#
+            r#"{"type":"TrayOpen","page":"agent","action":"search"}"#
         );
         assert_eq!(
             serde_json::to_string(&MainEvent::TrayOpen {
-                page: TrayPage::History,
+                page: TrayPage::Agent,
+                action: Some(TrayAction::New)
+            })
+            .unwrap(),
+            r#"{"type":"TrayOpen","page":"agent","action":"new"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&MainEvent::TrayOpen {
+                page: TrayPage::Settings,
                 action: None
             })
             .unwrap(),
-            r#"{"type":"TrayOpen","page":"history"}"#
+            r#"{"type":"TrayOpen","page":"settings"}"#
         );
         assert_eq!(
             serde_json::to_string(&MainEvent::TemplateFile).unwrap(),
@@ -4385,9 +4259,12 @@ mod tests {
             HotkeyEvent::PasteLast,
             HotkeyEvent::Tidy,
         ] {
-            assert!(acts_on(event, false), "{event:?} acts when not practising");
             assert!(
-                !acts_on(event, true),
+                acts_on(event.clone(), false),
+                "{event:?} acts when not practising"
+            );
+            assert!(
+                !acts_on(event.clone(), true),
                 "{event:?} is only reported while practising"
             );
         }
@@ -4744,11 +4621,7 @@ mod tests {
         apply_changes(&fake, &old, &new).await.unwrap();
         assert_eq!(
             fake.done(),
-            [
-                "microphone 耳機麥克風",
-                "overlay 150 off zh-TW",
-                "tray_menu"
-            ]
+            ["microphone 耳機麥克風", "overlay 150 off zh-TW"]
         );
 
         let fake = Fake::default();
@@ -4793,7 +4666,7 @@ mod tests {
         off.apply_patch(&json!({"dictation": false})).unwrap();
 
         apply_changes(&fake, &on, &off).await.unwrap();
-        assert_eq!(fake.done(), ["bindings F9", "tray_menu"]);
+        assert_eq!(fake.done(), ["bindings F9"]);
         let disabled = fake.bound.lock().unwrap().clone().unwrap();
         assert_ne!(disabled, bindings_of(&on));
         assert_eq!(disabled.agent, ["F8"]);
@@ -4919,15 +4792,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_tray_menu_follows_the_microphone_and_the_language_and_nothing_else() {
+    async fn only_a_saved_language_change_redraws_the_tray_menu() {
         let fake = Fake::default();
         let (old, new) = changed(json!({"microphone": "耳機麥克風"}));
         apply_changes(&fake, &old, &new).await.unwrap();
-        assert_eq!(fake.done(), ["microphone 耳機麥克風", "tray_menu"]);
+        assert_eq!(fake.done(), ["microphone 耳機麥克風"]);
 
         let fake = Fake::default();
         apply_changes(&fake, &new, &old).await.unwrap();
-        assert_eq!(fake.done(), ["microphone default", "tray_menu"]);
+        assert_eq!(fake.done(), ["microphone default"]);
 
         let fake = Fake::default();
         let (old, new) = changed(json!({"ui_language": "en"}));
@@ -4955,33 +4828,6 @@ mod tests {
             changed(json!({"ui_language": "en", "microphone": "x", "autostart": false}));
         assert!(apply_changes(&fake, &old, &new).await.is_err());
         assert!(!fake.done().contains(&"tray_menu".to_owned()));
-    }
-
-    #[tokio::test]
-    async fn always_allowed_apps_removed_at_once_are_all_gone() {
-        let app = |exe: &str| crate::device_settings::ComputerApp {
-            exe: exe.to_owned(),
-            name: exe.trim_end_matches(".exe").to_owned(),
-        };
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("device.json");
-        let settings = DeviceSettings {
-            computer_apps: vec![app("a.exe"), app("b.exe"), app("c.exe")],
-            ..DeviceSettings::default()
-        };
-        let store = DeviceStore::new(path.clone(), settings);
-        let fake = Fake::default();
-        let (first, second) = tokio::join!(
-            remove_computer_app(&store, &fake, "a.exe"),
-            remove_computer_app(&store, &fake, "b.exe"),
-        );
-        assert!(first.is_ok() && second.is_ok());
-        assert_eq!(store.get().await.computer_apps, [app("c.exe")]);
-        assert_eq!(DeviceSettings::load(&path).computer_apps, [app("c.exe")]);
-        let same = remove_computer_app(&store, &fake, "nothing.exe")
-            .await
-            .unwrap();
-        assert_eq!(same.computer_apps, [app("c.exe")]);
     }
 
     #[tokio::test]

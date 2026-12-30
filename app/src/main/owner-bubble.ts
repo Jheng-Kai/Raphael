@@ -21,6 +21,23 @@ export function ownerBubble(color: string): { fill: string; words: "light" | "da
   return { fill: hexOf(rgb), words: "light" };
 }
 
+export function paintCountButton(button: HTMLElement, color?: string): void {
+  if (color) {
+    const { fill, words } = ownerBubble(color);
+    button.style.setProperty("--member-bubble", fill);
+    button.style.setProperty("--member-ink", "var(--on-tint-" + words + ")");
+  } else {
+    button.style.removeProperty("--member-bubble");
+    button.style.removeProperty("--member-ink");
+  }
+}
+
+export function paintOwnerBubble(host: HTMLElement, color: string): void {
+  const bubble = ownerBubble(color);
+  host.dataset.memberBubble = bubble.words;
+  host.style.setProperty("--member-bubble", bubble.fill);
+}
+
 export const memberColor = (member: { id: number; avatar?: string | null }): string =>
   slimeColorOf(member.id === 0 ? { id: 0, avatar: RAPHAEL_SLIME } : member);
 

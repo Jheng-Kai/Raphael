@@ -278,6 +278,11 @@ async def test_local_report_rows_keep_the_folder_and_file_version(conn, plugins,
         assert not reader.rig.service.tasks_for_turns([shown.id])[shown.id][0].get("routine_permissions")
         return
     [row] = rows(reader, shown)
+    if kind == "command":
+        assert row["facts"]["command"] == command and row["facts"]["place"] == str(tmp_path.resolve())
+    else:
+        assert row["facts"]["target"] == path.name
+        assert [field["value"] for field in row["facts"]["fields"]] == ["earlier", "later"]
     if kind == "changed":
         path.write_text("newer")
     reader.rig.client.replies = [report("Finished.")]
@@ -398,18 +403,18 @@ async def test_a_run_with_only_an_approval_row_stays_visible_without_an_extra_se
 
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
 async def test_offer_searches_hold_a_routine_row_in_every_mode_until_allowed_once(patrol, mode):
-    from services.test_offers import SHOP, product, rig as make_tools
+    from services.test_offers import FLIGHT, flights, rig as make_tools
     rig = patrol.rig
     requests = []
-    rig.tools.services = make_tools(patrol.conn, {"structuredContent": {"products": [product()]}}, requests).services
+    rig.tools.services = make_tools(patrol.conn, flights(), requests).services
     SettingsStore(patrol.conn).set("action_mode", mode)
-    use = {"name": "search_products", "arguments": SHOP}
+    use = {"name": "search_flights", "arguments": FLIGHT}
     task, shown = await patrol.runs(turn("", [call("use_tool", use)]), report("I checked the list."), silent=False)
     assert not requests and not rig.service.waiting_questions()
     row, = rows(patrol, shown)
-    assert row["always"] and "Shopify" in row["summary"], row
-    rig.client.replies = [report("I found a hat.")]
+    assert row["always"] and "Kiwi.com" in row["summary"], row
+    rig.client.replies = [report("I found a flight.")]
     after = decide(rig.service, task.id, row["id"], row["digest"], "allow")
     continued = await ended(rig, after)
-    assert continued.state == "done" and len(requests) == 1
-    assert rig.gate.permission("search_products", SHOP) != "runs"
+    assert continued.state == "done" and len(requests) == 3
+    assert rig.gate.permission("search_flights", FLIGHT) != "runs"

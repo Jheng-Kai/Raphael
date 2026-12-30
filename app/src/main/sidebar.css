@@ -12,6 +12,13 @@
 .side .btn.mb-tool { flex: none; width: 36px; min-height: 36px; border-radius: var(--r-sm); }
 .side .mb-scroll { padding: 4px 0 var(--side-fade); scroll-padding-block: var(--sp-5) var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); }
 .side .mb-scroll[data-under] { mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-5), var(--text) calc(100% - var(--side-fade)), transparent); }
+.side .unread-edge { position: relative; z-index: 4; flex: none; height: 0; }
+.side .btn.unread-more { position: absolute; left: 50%; translate: -50% 0; gap: var(--sp-1); height: var(--h-tab); min-height: var(--h-tab); max-width: 100%; padding: 0 12px 0 9px; border: 0; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: var(--weight-medium); white-space: nowrap; box-shadow: var(--pop); }
+.side .btn.unread-more, .side .btn.unread-more:is(:hover, :active):not(:disabled) { background: var(--member-bubble); color: var(--member-ink); }
+.side .btn.unread-more .i { flex: none; width: 16px; height: 16px; }
+.side .btn.unread-more span { overflow: hidden; text-overflow: ellipsis; }
+.side .is-above > .unread-more { top: 4px; }
+.side .is-below > .unread-more { bottom: 14px; }
 .side .mb-sec:has(> .mb-ghead) { margin-top: var(--sp-3); }
 .side .mb-list > .mb-sec:first-child { margin-top: 0; }
 .side .mb-ghead { min-height: 30px; margin-bottom: var(--sp-1); padding-top: 2px; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
@@ -47,6 +54,8 @@
 :root[data-sidebar-collapsed] .side .au-room-row { justify-content: center; }
 :root[data-sidebar-collapsed] .side :is(.mb-row > .av, .mb-row > .room-avatar, .mb-pinned .nav.mb-tile.mb-row > .av) { --av: var(--side-face) !important; margin-bottom: 0; }
 :root[data-sidebar-collapsed] .side .mb-row-main, :root[data-sidebar-collapsed] .side .nav.mb-tile b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root[data-sidebar-collapsed] .side .btn.unread-more { width: var(--h-menu); height: var(--h-menu); min-height: var(--h-menu); padding: 0; }
+:root[data-sidebar-collapsed] .side .btn.unread-more span { display: none; }
 :root[data-sidebar-collapsed] .side .mb-row .mb-dot { position: absolute; top: 6px; right: 6px; }
 :root[data-sidebar-collapsed] .side .side-foot { grid-template-columns: var(--side-row); justify-content: center; gap: var(--sp-3); padding: 0; }
 :root[data-sidebar-collapsed] .side .side-foot > .sidebar-update { grid-column: 1 / -1; justify-self: center; }

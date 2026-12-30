@@ -18,17 +18,13 @@ use crate::dictation::ModeCell;
 const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
 const NOT_RUNNING: &str = "the hotkey service is not running";
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum HotkeyEvent {
+    Composer(crate::dictation::ComposerEdge),
     DictationDisabled,
     DictationDown,
     DictationUp,
     AgentDown,
-    ConversationDown {
-        member: u64,
-        conversation: u64,
-        quick: bool,
-    },
     AgentUp,
     Cancel,
     CancelKey,
@@ -38,7 +34,13 @@ pub enum HotkeyEvent {
 }
 
 impl HotkeyEvent {
-    fn is_dictation_action(self) -> bool {
+    pub fn discard(&self) {
+        if let Self::Composer(edge) = self {
+            edge.discard();
+        }
+    }
+
+    fn is_dictation_action(&self) -> bool {
         matches!(
             self,
             Self::DictationDown | Self::DictationUp | Self::PasteLast | Self::Tidy
@@ -282,18 +284,9 @@ impl HotkeyService {
             .map_err(|_| NOT_RUNNING.to_string())
     }
 
-    pub fn conversation_voice(
-        &self,
-        member: u64,
-        conversation: u64,
-        quick: bool,
-    ) -> Result<(), String> {
+    pub fn chat_voice(&self, event: crate::dictation::ComposerEdge) -> Result<(), String> {
         self.commands
-            .send(Command::ConversationVoice {
-                member,
-                conversation,
-                quick,
-            })
+            .send(Command::ChatVoice(event))
             .map_err(|_| NOT_RUNNING.to_string())
     }
 
@@ -330,11 +323,7 @@ impl Drop for HotkeyService {
 enum Command {
     Wake,
     WindowHotkey(WindowHotkey),
-    ConversationVoice {
-        member: u64,
-        conversation: u64,
-        quick: bool,
-    },
+    ChatVoice(crate::dictation::ComposerEdge),
     Update {
         wanted: Wanted,
         reply: Sender<Result<(), String>>,
@@ -670,22 +659,11 @@ impl<B: Backend> Worker<B> {
     fn handle(&mut self, command: Command) {
         self.pump();
         match command {
-            Command::ConversationVoice {
-                member,
-                conversation,
-                quick,
-            } => {
-                if !self.paused {
-                    self.key_edge(
-                        HotkeyEvent::ConversationDown {
-                            member,
-                            conversation,
-                            quick,
-                        },
-                        EventSource::Window,
-                        false,
-                        false,
-                    );
+            Command::ChatVoice(event) => {
+                if self.paused {
+                    event.discard();
+                } else {
+                    self.report(HotkeyEvent::Composer(event), EventSource::Window);
                 }
             }
             Command::WindowHotkey(kind) => {
@@ -797,7 +775,10 @@ impl<B: Backend> Worker<B> {
         if !self.wanted.dictation_enabled && event.is_dictation_action() {
             return;
         }
-        if !self.duplicates.accept(event, source, Instant::now()) {
+        if !self
+            .duplicates
+            .accept(event.clone(), source, Instant::now())
+        {
             log::debug!("hotkey duplicate ignored: {event:?} source={source:?}");
             return;
         }
@@ -1475,29 +1456,19 @@ mod tests {
         ] {
             w.handle(Command::WindowHotkey(kind));
         }
-        w.handle(Command::ConversationVoice {
-            member: 3,
-            conversation: 42,
-            quick: false,
-        });
+        let voice = crate::dictation::ComposerEdge::Start(crate::dictation::VoiceBox::new(
+            8,
+            tauri::ipc::Channel::new(|_| Ok(())),
+            Some((3, 42)),
+        ));
+        w.handle(Command::ChatVoice(voice.clone()));
         assert!(
             drain(&mut rx).is_empty(),
             "the recorder must receive every key"
         );
         pause(&mut w, false);
-        w.handle(Command::ConversationVoice {
-            member: 3,
-            conversation: 42,
-            quick: false,
-        });
-        assert_eq!(
-            drain(&mut rx),
-            vec![HotkeyEvent::ConversationDown {
-                member: 3,
-                conversation: 42,
-                quick: false
-            }]
-        );
+        w.handle(Command::ChatVoice(voice.clone()));
+        assert_eq!(drain(&mut rx), vec![HotkeyEvent::Composer(voice)]);
         w.handle(Command::WindowHotkey(WindowHotkey::DictationDown));
         assert_eq!(drain(&mut rx), vec![HotkeyEvent::DictationDown]);
         w.handle(Command::WindowHotkey(WindowHotkey::Cancel));
@@ -1662,9 +1633,9 @@ mod tests {
                 (EventSource::Window, EventSource::Hook),
             ] {
                 let mut gate = DuplicateGate::default();
-                assert!(gate.accept(event, first, now));
-                assert!(!gate.accept(event, second, now + Duration::from_millis(100)));
-                assert!(gate.accept(event, second, now + Duration::from_millis(101)));
+                assert!(gate.accept(event.clone(), first, now));
+                assert!(!gate.accept(event.clone(), second, now + Duration::from_millis(100)));
+                assert!(gate.accept(event.clone(), second, now + Duration::from_millis(101)));
             }
         }
         let mut gate = DuplicateGate::default();

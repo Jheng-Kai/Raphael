@@ -8,6 +8,10 @@ from ..clock import wall_clock_ms
 
 _LIMIT = re.compile(r"quota|usage.?limit|limit.{0,24}(?:reached|exceeded)|resource_exhausted|out of.{0,10}(?:usage|credits)|hit your limit", re.I)
 
+CLAUDE_PERIODS = {"five_hour": "fiveHour", "seven_day": "weekly", "seven_day_opus": "weeklyOpus",
+                  "seven_day_sonnet": "weeklySonnet"}
+CODEX_PERIODS = {300: "fiveHour", 10080: "weekly", 43200: "monthly"}
+PERIODS = (*CLAUDE_PERIODS.values(), *CODEX_PERIODS.values())
 WARN_AT_REMAINING = 10
 REARM_AT_REMAINING = 20
 _WARNED = "quota_warned"
@@ -45,7 +49,7 @@ def can_use_credits(state: dict | None) -> bool:
     return bool(state and (state.get("has_credits") is True or state.get("unlimited") is True))
 
 
-def _timestamp(value):
+def timestamp(value):
     if isinstance(value, (float, int)) and not isinstance(value, bool):
         return int(value * 1000) if 1000000000 < value < 100000000000 else int(value) if value > 100000000000 else None
     if isinstance(value, str):
@@ -62,11 +66,10 @@ def parse_quota(packet: dict, now_ms: int) -> dict | None:
         if not isinstance(info, dict):
             return None
         status = info.get("status")
-        period = {"five_hour": "fiveHour", "seven_day": "weekly", "seven_day_opus": "weeklyOpus",
-                  "seven_day_sonnet": "weeklySonnet"}.get(info.get("rateLimitType", info.get("rate_limit_type")))
+        period = CLAUDE_PERIODS.get(info.get("rateLimitType", info.get("rate_limit_type")))
         if status not in ("allowed", "allowed_warning", "rejected") or not period:
             return None
-        reset = _timestamp(info.get("resetsAt", info.get("resets_at")))
+        reset = timestamp(info.get("resetsAt", info.get("resets_at")))
         used = info.get("utilization")
         remaining = round(100 * (1 - used), 2) if type(used) in (int, float) and math.isfinite(used) and 0 <= used <= 1 else None
         exhausted = status == "rejected" and (reset is None or reset > now_ms)
@@ -87,9 +90,9 @@ def parse_quota(packet: dict, now_ms: int) -> dict | None:
                 denied = True
             percent = item.get("usedPercent", item.get("used_percent"))
             if type(percent) in (int, float) and math.isfinite(percent):
-                reset = _timestamp(item.get("resetsAt", item.get("resets_at")))
+                reset = timestamp(item.get("resetsAt", item.get("resets_at")))
                 windows.append((percent >= 100, reset))
-                period = {300: "fiveHour", 10080: "weekly"}.get(item.get("windowDurationMins"))
+                period = CODEX_PERIODS.get(item.get("windowDurationMins"))
                 if period and 0 <= percent <= 100:
                     reported.append({"period": period, "remaining_percent": 100 - percent,
                                      "resets_at": reset // 1000 if reset else None,
@@ -119,7 +122,7 @@ def parse_quota(packet: dict, now_ms: int) -> dict | None:
         if isinstance(item, dict):
             for key, value in item.items():
                 if key in ("resetsAt", "resetAt", "reset_at", "reset_at_ms", "resets_at", "resetTime"):
-                    if stamp := _timestamp(value):
+                    if stamp := timestamp(value):
                         resets.append(stamp)
                 elif key in ("retryAfter", "retry_after", "reset_after_seconds") and type(value) in (int, float):
                     resets.append(now_ms + int(value * 1000))
@@ -130,7 +133,7 @@ def parse_quota(packet: dict, now_ms: int) -> dict | None:
 
     dates(packet)
     for iso in re.findall(r"\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?(?:Z|[+-]\d\d:\d\d)", text):
-        if stamp := _timestamp(iso):
+        if stamp := timestamp(iso):
             resets.append(stamp)
     relative = re.search(r"(?:retry|resets?|try again)\s+(?:in|after)\s+((?:\d+\s*(?:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\s*)+)", text, re.I)
     if relative:
@@ -166,7 +169,7 @@ class Quotas:
         with self.conn:
             for window in data.get("windows", []):
                 period, status = window.get("period"), window.get("status")
-                if period not in ("fiveHour", "weekly", "weeklyOpus", "weeklySonnet") or status not in ("allowed", "allowed_warning", "rejected"):
+                if period not in PERIODS or status not in ("allowed", "allowed_warning", "rejected"):
                     continue
                 remaining, stamp = window.get("remaining_percent"), window.get("resets_at")
                 remaining = remaining if type(remaining) in (int, float) and math.isfinite(remaining) and 0 <= remaining <= 100 else None

@@ -1,8 +1,8 @@
 import * as api from "./api";
 import { getLocale } from "./i18n";
-import type { WireAttachment } from "./types";
+import type { RoomPassage, WireAttachment } from "./types";
 
-interface RoomWords { room: number; thread?: number; text: string; files: WireAttachment[]; quote?: number }
+interface RoomWords { room: number; thread?: number; text: string; files: WireAttachment[]; quote?: number | RoomPassage }
 
 const refused = new Map<string, string>(), lines = new Map<string, Promise<void>>();
 

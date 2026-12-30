@@ -1,9 +1,10 @@
 import httpx
 import pytest
+from harness_kit import cli_send
 
 from agent.test_narration import chat, use
 from .test_answering import client, setup, typed, live_said, member  # noqa: F401
-from .test_admin import member_rpc  # noqa: F401
+from .test_admin import greeting, member_rpc as member_rpc
 
 
 @pytest.fixture(autouse=True)
@@ -17,22 +18,23 @@ def brain(request, setup, client, tmp_path, monkeypatch):
     rig, team = setup
     operations, runs = [], []
     if request.param == "cli":
+        from cli_signin_kit import command as signed_cli
         from raphael_core.agent.cli.discovery import CliBrains
         from raphael_core.agent.cli.drivers import Driver, Event
 
-        (tmp_path / ".codex").mkdir()
-        (tmp_path / ".codex/auth.json").touch()
-        rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["fake-driver"]})
+        rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex")})
         rig.settings.set("agent_model", "cli:codex:test")
 
         async def run(driver, **kwargs):
             runs.append(kwargs["user"])
             if kwargs.get("no_tools"):
-                yield Event("final", "Hello, I am ready to help.")
+                await cli_send(kwargs, "Hello, I am ready to help.")
+                yield Event("final", "Private.")
                 return
             if "team_changes" in kwargs["user"] or "management_changes" in kwargs["user"]:
                 yield Event("session", "codex-thread-1")
-                yield Event("final", prepare.then)
+                await cli_send(kwargs, prepare.then)
+                yield Event("final", "Private.")
                 return
             before = await rig.call("members.list", {})
             proposing = rig.settings.get("action_mode") != "direct" or any("ask_first" in args for _, args in operations)
@@ -46,7 +48,9 @@ def brain(request, setup, client, tmp_path, monkeypatch):
                     assert ("pending_approval" in str(result)) == (proposing and not immediate_read)
                     assert (await rig.call("members.list", {}) == before) == proposing
             yield Event("session", "codex-thread-1")
-            yield Event("final", "草稿已準備好，等待確認。" if proposing else prepare.then)
+            if not proposing:
+                await cli_send(kwargs, prepare.then)
+            yield Event("final", "Private.")
 
         monkeypatch.setattr(Driver, "run", run)
 
@@ -59,7 +63,7 @@ def brain(request, setup, client, tmp_path, monkeypatch):
             if rig.settings.get("action_mode") == "direct":
                 replies = [chat("Preparing proposals.", *used), live_said(then)]
             def answer(**kwargs):
-                return replies.pop(0) if kwargs["tools"] else live_said("Hello, I am ready to help.")
+                return live_said("Hello, I am ready to help.") if greeting(kwargs) else replies.pop(0)
             client.chats = [answer] * (len(replies) + len(calls))
 
     def continued():
@@ -68,7 +72,7 @@ def brain(request, setup, client, tmp_path, monkeypatch):
         return str(turn_calls()[-1]["messages"])
 
     def turn_calls():
-        return [call for call in client.chat_calls if call["tools"]]
+        return [call for call in client.chat_calls if not greeting(call)]
     prepare.cli = request.param == "cli"
     prepare.continued = continued
     prepare.turn_calls = turn_calls

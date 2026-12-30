@@ -10,7 +10,6 @@ PARITY_EXCEPTIONS = {
     "first_contact": "The current primary contact receives and coordinates incoming work.",
     "room_wrap_up": "The current chief pins decisions and closes room discussions.",
     "team_incidents": "The current chief coordinates shared team incidents.",
-    "quick_voice": "Alt+Space is Raphael's quick dictation entry and answers in a short caption.",
 }
 COORDINATION_TOOLS = {"room_meeting": "room_wrap_up"}
 MEMBER_ONLY_TOOLS = {"share_template": "member_recipe"}

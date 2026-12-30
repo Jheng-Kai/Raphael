@@ -11,7 +11,7 @@ from raphael_core.agent.narration import NarratedLoop
 from raphael_core.brain.openrouter import OpenRouterClient, OpenRouterError
 from raphael_core.brain.providers.bedrock import BedrockProvider
 from raphael_core.brain.providers.clients import AnthropicProvider, CompatibleProvider
-from raphael_core.brain.reasoning import split_notes, split_reasoning
+from raphael_core.brain.reasoning import spoken, split_notes, split_reasoning, without_breaks
 from raphael_core.brain.spend import SpendTracker
 
 MESSAGES = [{"role": "system", "content": "Work."}, {"role": "user", "content": "AAPL?"}]
@@ -56,6 +56,30 @@ THOUGHT = "The user asks about a ticker, so I should check the price first."
 ])
 def test_what_leads_a_reply_as_reasoning_is_told_apart_from_the_answer(text, answer, reasoning):
     assert split_reasoning(text) == (answer, reasoning)
+
+
+@pytest.mark.parametrize("mark", [
+    "<<<next message>>>", "<<next message>>", "<< next message >>", "<<<Next Message>>>", "<<<next_message>>>", "<<<next-message>>>",
+    "**<<<next message>>>**", "- <<next message>>", "> <<<next message>>>", "\\<\\<next message\\>\\>", "&lt;&lt;next message&gt;&gt;",
+    "\uff1c\uff1cnext message\uff1e\uff1e", "<next message>",
+])
+def test_the_old_line_between_two_messages_is_never_shown_however_it_is_written(mark):
+    assert without_breaks(f"First.\n{mark}\nSecond.") == "First.\n\nSecond."
+    assert without_breaks(f"First.\n\n{mark}\n\nSecond.\n{mark}") == "First.\n\nSecond."
+    assert without_breaks(mark) == ""
+    assert spoken(f"\u597d\u4e86\u3002\n{mark}\n\u8981\u7e7c\u7e8c\u55ce\uff1f", "zh-TW") == ("\u597d\u4e86\u3002\n\n\u8981\u7e7c\u7e8c\u55ce\uff1f", "")
+
+
+def test_the_old_line_inside_a_sentence_ends_the_paragraph():
+    assert without_breaks("First. <<next message>> Second.") == "First.\n\nSecond."
+
+
+@pytest.mark.parametrize("text", [
+    "```\n<<<next message>>>\n```", "```text\na\n\n\n<<next message>>\nb\n```\nThat is the line.", "It wrote `<<<next message>>>` there.",
+    "Your next message starts a new turn.", "x << next message", "cat <<EOF\nnext message\nEOF", "Press <next message> to go on.",
+])
+def test_words_and_code_that_only_mention_it_stay_whole(text):
+    assert without_breaks(text) == text
 
 
 def test_a_ticker_or_order_number_is_never_taken_for_reasoning():

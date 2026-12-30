@@ -11,14 +11,17 @@ During creation or a participants or roles update, try a second submit, changing
 ## Room cards, side-thread pages and the composer's voice (R-ROOM-15, R-ROOM-16, R-COMPOSER-02)
 
 - `mountConversationCardActions` (rooms and side threads) sends pairing, template, computer-suggestion and bot-link buttons
-  through `chatCardAction`, a failed connection's settings button to the connection settings, and a computer run's
-  permission (`data-source="run"`) to `permissionAnswer`. Other permission cards are drawn with their buttons off in a room
+  through `chatCardAction`, and a failed connection's settings button to the connection settings. Permission cards are drawn with their buttons off in a room
   (`conversationCardsHTML`), since the room's background question list answers them. A computer suggestion whose setup
   needs the container engine installed is only passed to the core.
 - Retry on a key that failed to save focuses its field, the key still in it, so it can be checked with the eye and fixed.
 - A room's side thread mounts the page host (`mountPages` in `room-thread.ts`), so its page cards load. Drag a file onto a reply. Only the side thread shows the drop target and takes the file. Close and reopen the thread, room and private conversation in turn. Each closed target loses its overlay and listeners and the next drop adds one copy.
-- `setTaskState` cancels voice that is starting or being written out when the conversation starts working, so Send and the
-  voice button work once it is idle.
+- Use the shell microphone in a group and a thread (R-MP-06, R-VC-05, R-VC-06). Leave during listening and come back.
+  The meter moves to the emblem and back. Stop and change groups during recognition. The draft belongs to its starting
+  group or thread. Repeat with Send. Delivery waits for files and keeps its quote. A page draft waits for Send.
+  Exercise `group-words.test.ts` and `group-chats.test.ts`.
+- Dictate in a working room and thread with words and a picture already attached. Check the microphone beside Send or Stop.
+  Work starting during setup, listening or recognition leaves the recording alone and the combined draft sends once.
 
 Offline checks from `app/`: `npx vitest run src/main/conversation-card-actions.test.ts src/main/group-chats.test.ts
 src/main/chat-composer.test.ts`.
@@ -143,7 +146,7 @@ raw `{"text","detail"}` envelope.
 
 There is no Team page, route or spatial canvas.
 The global sidebar owns folder creation, rename, collapse, member moves and order.
-Details shows routines and messaging channels. The plus offers new members
+Details shows routines and messaging channels, followed by any saved side chats in a private conversation. Rooms keep their own thread panel. The plus offers new members
 and group chats. Everyone is the existing all-member `is_team` room in the room list.
 Opening an uncreated Everyone entry creates it once through production rooms.create.
 A group's avatar in the list draws up to four participants' own faces in one 36px square (`--side-face`),
@@ -160,10 +163,7 @@ the face beside it says who spoke, its name in the face's tooltip and for a scre
 stays in the markup, visually hidden); a message with nothing else in its meta line has no meta line.
 The face stands beside the message, never above it, small (24 px) at its lower left, level with the last
 line of its last bubble of words, also with cards under it, or at the foot of its last card when there are no words (R-ROOM-17); of the owner's messages in a row only the
-last shows the owner's face. Whom a message answers is quoted above its bubble
-(a bare `rooms.reply` ("Reply") label with a name above it would not show who answered whom): the shared conversation quote, one
-outlined pill with the source's name and its first words on one line (Markdown marks dropped), a press jumps to it; a source that
-is gone says so without a name. The side thread lays its replies out the same way.
+last shows the owner's face. A reply carries its source inside its bubble, with the name before the passage. A press jumps to the original. A missing source has no name. In a room or thread select words and press Quote, including a passage of the parent message. The selection and message stay separate. This bar has no side action (R-QUOTE-01, R-QUOTE-02).
 Each finished bubble in either view has Read aloud immediately after Copy when speech is on
 (R-UI-189). The message's other controls follow them in one row beside the bubble at every width; the bubble gives up the
 room that row needs, down to 240 px. They stand in a row under it under a message with a card, and on a screen without hover
@@ -315,13 +315,14 @@ delegating member management through handoff or ask_member, which remains refuse
 guardian_manifest.json maps the read-only work_status tool to S08.completion.
 
 Follow-up 1 authorizes the selected offline look matrix below. Network and paid APIs
-remain forbidden. The status board is a compact pending-question-style row pinned
+remain forbidden. The status board is a compact row pinned
 under the header, outside the scrolling thread. It opens the shared popover with
 member faces, the title of each member's current work (never its stage_id or a task number, R-TEXT-02), shared state pills and plain decision lines. Empty
 meetings hide the row. Report cards reuse conversation-card and the shared file chip,
 never display digests, and retain the private work destination. A chip uses an opaque
-task/evidence handle through the existing native open_team_file boundary; TaskStore
-resolves only recorded artifacts inside their stored root whose bytes still match.
+task/evidence handle for the shared file page. TaskStore resolves only recorded artifacts
+inside their stored root whose bytes still match. Check a readable report file, its return
+to the room, and the existing open_team_file action for a file without a reader.
 Executable files retain the existing show-in-folder policy. Tests also cover
 core/tests/background/test_tasks.py and core/tests/computer/test_team_file.py.
 The existing runner and mock IPC boundary include deterministic assertions:

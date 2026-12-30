@@ -3,7 +3,6 @@ from raphael_core.background.brief import (
     TaskBrief,
     ToolUse,
     background_block,
-    background_line,
 )
 
 from .conftest import NOW_MS, TASK_TEXT
@@ -29,7 +28,7 @@ def make(rig, text=TASK_TEXT, *, state="running", steps=(), ago_min=None, report
 def test_nothing_to_tell_when_there_are_no_tasks(make_rig):
     rig = make_rig()
     assert rig.service.brief_for_assistant() == []
-    assert background_line([]) == "" and background_block([]) == ""
+    assert background_block([]) == ""
 
 
 def test_a_running_task_is_told_with_its_step_and_the_tools_with_how_each_ended(make_rig):
@@ -75,19 +74,6 @@ def test_only_the_newest_few_are_told(make_rig):
     ids = [make(rig, f"task {n}", state="done", ago_min=1, report="r") for n in range(5)]
     assert [b.id for b in rig.service.brief_for_assistant(limit=3)] == ids[::-1][:3]
     assert len(rig.service.brief_for_assistant()) == 3
-
-
-def test_the_router_gets_one_short_line(make_rig):
-    running = TaskBrief(7, "t", "running", 4, (ToolUse("Notion", "search", "ok"),), None, None)
-    waiting = TaskBrief(8, "t", "queued", 0, (), None, None)
-    done = TaskBrief(6, "t", "done", 9, (), "ok", 3)
-    failed = TaskBrief(5, "t", "failed", 2, (), "x", 12)
-    assert background_line([running]) == "1 running (step 4, last: Notion search)"
-    assert background_line([running, waiting, done]) == (
-        "1 running (step 4, last: Notion search), 1 queued, 1 done 3 min ago"
-    )
-    assert background_line([failed]) == "1 failed 12 min ago"
-    assert "\n" not in background_line([running, waiting, done, failed])
 
 
 def test_the_answer_gets_a_block_of_facts_that_says_a_cut_off_call_is_not_known(make_rig):

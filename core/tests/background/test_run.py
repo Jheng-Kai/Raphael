@@ -8,6 +8,7 @@ from datetime import timezone
 import pytest
 
 from agent.test_tools import nominatim
+from raphael_core.agent.chat_messages import Delivery
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.owner_questions import SYSTEM
@@ -440,6 +441,20 @@ async def test_arguments_that_are_far_too_long_are_refused_before_the_tool_with_
     assert tuple(event) == ('Notes__look', 'bad_arguments')
 
 
+async def test_a_woken_turn_goes_on_after_handing_more_work_over_and_reads_its_result_with_the_next_call(rig, monkeypatch):
+    rig.run.delivery = Delivery(lambda reply: None, woken=True)
+    ready = ["", "The second part is done."]
+    rig.run.ended_work = lambda: ready.pop(0)
+
+    async def call(params):
+        return {"ok": True, "content": "ran", "note": "Go on.", "handed_over": params["name"] == "delegate_task"}
+
+    monkeypatch.setattr(rig.run, "_call", call)
+    assert (await rig.tool("send_message", {"message": "The second part has started."}))["ok"]
+    assert (await rig.tool("delegate_task"))["note"] == "Go on." and rig.run.delivery.ending("") == ""
+    assert (await rig.tool("local_time"))["note"] == "Go on.\n\nThe second part is done."
+
+
 @pytest.mark.parametrize("params", [{"name": 1, "arguments": {}}, {"name": "x", "arguments": "no"}, {}])
 async def test_a_tool_call_that_is_not_one_is_invalid(rig, params):
     with pytest.raises(RpcError) as error:
@@ -633,16 +648,15 @@ async def test_nothing_of_the_task_is_logged(rig, caplog, monkeypatch):
         assert private not in logged
 
 
-async def test_a_task_in_the_background_may_not_open_anything_even_when_it_is_put_in_the_snapshot(
-    rig, calls
-):
+async def test_a_snapshot_cannot_give_an_unknown_action_a_tier_or_permission_to_run(rig):
     from raphael_core.agent.policy import Tier
     from raphael_core.background.snapshot import BUILTIN, ToolRef
 
-    rig.run.snapshot.refs["open"] = ToolRef(BUILTIN, "open", "Raphael", "open", Tier.T1)
-    reply = await rig.tool("open", {"target_kind": "url", "target": "https://example.com/"})
+    name = "unregistered_action"
+    rig.run.snapshot.refs[name] = ToolRef(BUILTIN, name, "Raphael", name, Tier.T1)
+    reply = await rig.tool(name, {})
     assert (reply["ok"], reply["kind"]) == (False, "blocked")
-    assert rig.audit() == [("Raphael", "open", "T1", "none", "blocked", rig.task_id)]
+    assert rig.audit() == [("Raphael", name, None, "none", "blocked", rig.task_id)]
 
 
 async def test_a_model_call_that_runs_out_of_the_tasks_time_is_the_time_limit_whatever_the_clock_says(
@@ -671,14 +685,14 @@ async def test_a_tool_call_that_runs_out_of_the_tasks_time_stops_the_task_whatev
 
 
 async def test_tasks_share_the_external_offer_search_and_its_read_gate(rig):
-    from services.test_offers import SHOP, product, rig as make_tools
+    from services.test_offers import URL, site
     requests = []
-    rig.tools.services = make_tools(rig.conn, {"structuredContent": {"products": [product()]}}, requests).services
-    assert rig.gate.remember("search_products", SHOP, "en", None, rig.gate.scopes("search_products", SHOP))
+    rig.tools.services = site(rig.conn, requests).services
+    rig.run.seen_urls.add(URL)
     found = await rig.tool("find_tools", {"query": "products"})
-    assert found["ok"] and "search_products" in found["content"]
-    reply = await rig.tool("use_tool", {"name": "search_products", "arguments": SHOP})
+    assert found["ok"] and "read_offers" in found["content"]
+    reply = await rig.tool("use_tool", {"name": "read_offers", "arguments": {"urls": [URL]}})
     assert reply["ok"] and "Loom" in reply["content"] and len(requests) == 1
     assert rig.run._memory_untrusted
-    assert rig.audit() == [("Raphael", "search_products", "T0", "auto", "ok", rig.task_id)]
+    assert rig.audit() == [("Raphael", "read_offers", "T0", "auto", "ok", rig.task_id)]
     assert rig.gate.read_outside(rig.steps())

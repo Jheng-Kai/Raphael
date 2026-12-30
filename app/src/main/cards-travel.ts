@@ -9,6 +9,7 @@ const detail = (value: string): string => `<span class="trip-meta">${esc(value)}
 const fact = (label: string, value: string): string => `<span><span class="trip-label">${esc(label)}</span> ${esc(value)}</span>`;
 const link = (url?: string, label = t("card.details")): string => url
   ? `<a class="message-link" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}" rel="noreferrer noopener">${esc(label)}</a>` : "";
+const seller = (url?: string, label?: string): string => url ? link(url, label || new URL(url).hostname) : label ? detail(label) : "";
 const unit = (amount: number, unit: "hour" | "minute"): string => amount.toLocaleString(getLocale(), { style: "unit", unit, unitDisplay: "short" });
 const day = (date: string): string => `<span class="trip-date">${esc(formatDay(date))}</span>`;
 const clock = (iso: string): string => `<time datetime="${esc(iso)}" title="${esc(iso)}">${esc(iso.slice(11, 16))}</time>`;
@@ -38,7 +39,7 @@ function flight(f: Flight, index: number, point: Point): string {
     `<span class="trip-terms">${(f.tags ?? []).map(tag => `<span class="trip-tag">${esc(tag)}</span>`).join("")}` +
     (rules ? `<button type="button" class="btn sm" data-rich-act="trip-rules" aria-expanded="false">${esc(t("cards.show"))}</button>` : "") + `</span>` +
     (rules ? `<span class="trip-rules" hidden>${rules}</span>` : "") +
-    `<span class="trip-fare"><strong>${esc(formatAmount(f.fare, f.currency))}</strong>${link(f.url)}</span></article>`;
+    `<span class="trip-fare"><strong>${esc(formatAmount(f.fare, f.currency))}</strong>${seller(f.url, f.seller)}</span></article>`;
 }
 
 function hotel(h: Hotel, single: boolean, point: Point): string {
@@ -49,7 +50,7 @@ function hotel(h: Hotel, single: boolean, point: Point): string {
     `<span class="trip-gallery">${pictures?.map(picture).join("") ?? ""}</span><strong>${esc(h.name)}</strong>` +
     `<span class="trip-score">${h.stars ? `<span class="trip-stars">${"★".repeat(h.stars)}</span>` : ""}${stars(h.rating)}</span>` +
     detail([h.area, h.distance].filter(Boolean).join(" · ")) + `<span class="trip-meta">${day(h.check_in)} – ${day(h.check_out)}</span>` +
-    `<span class="trip-cost">${cost}${link(h.url, h.seller)}</span></article>`;
+    `<span class="trip-cost">${cost}${seller(h.url, h.seller)}</span></article>`;
 }
 
 function rental(c: Rental, index: number, point: Point): string {

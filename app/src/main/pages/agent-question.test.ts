@@ -71,6 +71,6 @@ describe("the question card", () => {
     const card = /askCard\.innerHTML =([\s\S]*?);\r?\n/.exec(page)![1];
     expect(card.indexOf("ask-yes")).toBeLessThan(card.indexOf("ask-always"));
     expect(card.indexOf("ask-always")).toBeLessThan(card.indexOf("ask-no"));
-    expect(card).toMatch(/ask-always" data-act="always" hidden/);
+    expect(card).toContain("labels.always ? btn(esc(labels.always)");
   });
 });

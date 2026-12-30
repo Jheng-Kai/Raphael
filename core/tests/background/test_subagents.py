@@ -48,7 +48,9 @@ async def test_public_words_and_actions_survive_in_order_without_enlarging_the_t
     await plugins.connect(note="T1")
     goal = "Check these items. " * 24
     gate = Gate()
-    rig.client.replies.extend([turn("I found two entries.", [use("Notes__note", {"text": ARGUMENT}, "c1")]), gate.hold])
+    from .conftest import call
+    rig.client.replies.extend([turn("Private.", [call("send_message", {"message": "I found two entries."}, "opening"),
+                                                use("Notes__note", {"text": ARGUMENT}, "c1")]), gate.hold])
     pending = asyncio.create_task(delegate(rig, member, source, goal=goal.strip(), context="Use the whole list."))
     await until(lambda: gate.active)
     try:

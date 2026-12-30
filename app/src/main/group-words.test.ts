@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
+import { recording } from "./test-support/voice";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, Member, RoomMessage } from "./types";
 
 const api = vi.hoisted(() => Object.fromEntries([
-  "membersList", "roomsCreate", "roomsList", "roomMessages", "roomSend", "roomsDelete", "roomsUpdate", "roomStop", "roomTranscribe", "core",
+  "membersList", "roomsCreate", "roomsList", "roomMessages", "roomSend", "roomsDelete", "roomsUpdate", "roomStop", "composerVoice", "core",
   "pagesOpen", "pagesViewing", "ownerQuestionBring", "openTeamFile", "agentSent",
 ].map(name => [name, vi.fn()])));
 vi.mock("./api", () => api);
@@ -41,8 +42,9 @@ const open = async (id: number): Promise<void> => { await view.open(id); await f
 const openThread = async (): Promise<void> => { $('[data-room-act="thread"][data-message="12"]').click(); await flush(); };
 const speak = async (place: string): Promise<void> => {
   const mic = $<HTMLButtonElement>(`${place} .cmp-voice`);
-  mic.click(); await flush(); mic.click(); await flush();
-  expect(api.roomTranscribe).toHaveBeenCalledOnce();
+  mic.click(); voice.send({ phase: "listening" }); await flush();
+  mic.click(); voice.send({ phase: "processing" }); await flush();
+  expect(api.composerVoice).toHaveBeenCalledOnce();
 };
 const held = <T>(): { promise: Promise<T>; resolve(value: T): void; reject(error: Error): void } => {
   let resolve!: (value: T) => void, reject!: (error: Error) => void;
@@ -52,16 +54,13 @@ const SAID = "Let us move the launch to the third of March and tell the printer 
 const GROUP = ".au-room-pane > .ra-stage", THREAD = ".room-side-thread";
 let view: ReturnType<typeof createRoomPane>;
 let threadId = 3;
-let written: ReturnType<typeof held<{ text: string }>>;
+let voice: ReturnType<typeof recording>;
 
 beforeEach(async () => {
   setLocale("en"); localStorage.clear(); document.body.innerHTML = ""; threadId++;
   for (const fn of Object.values(api)) fn.mockReset();
-  written = held();
-  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop() {} }] }) } });
-  vi.stubGlobal("MediaRecorder", class { state = "inactive"; onstop?: () => void; start() { this.state = "recording"; } stop() { this.state = "inactive"; this.onstop?.(); } });
-  vi.stubGlobal("AudioContext", class { decodeAudioData = async () => ({ numberOfChannels: 1, sampleRate: 16000, getChannelData: () => new Float32Array([0]) }); close = async () => {}; });
-  api.roomTranscribe.mockImplementation(() => written.promise);
+  voice = recording();
+  api.composerVoice.mockImplementation(voice.open);
   api.membersList.mockImplementation(async () => ({ members: [member(1, "Alice"), member(2, "Bob")], groups: [], team_context: { primary_id: 1 } }));
   api.roomsList.mockImplementation(async () => ({ rooms: [1, 2].map(id => ({ id, name: `Group ${id}`, member_ids: [1, 2], group_id: null, created: 1, is_team: 0 })) }));
   api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) =>
@@ -69,7 +68,7 @@ beforeEach(async () => {
   api.roomSend.mockImplementation(async () => ({ message_id: 20, duplicate: false }));
   api.roomStop.mockResolvedValue({ stopped: true }); api.roomsUpdate.mockResolvedValue({}); api.agentSent.mockResolvedValue([]);
   api.core.mockImplementation(async (method: string) => method === "rooms.thread_open" ? { thread_id: threadId } : { questions: [] });
-  const app = { onEvent: vi.fn(() => () => {}), go: vi.fn() } as unknown as AppContext;
+  const app = { device: () => ({ dictation_mode: "toggle" }), onEvent: vi.fn(() => () => {}), go: vi.fn() } as unknown as AppContext;
   configureRooms(app); clearRoomSelection();
   view = createRoomPane(app, vi.fn()); document.body.append(view.el);
   await open(1);
@@ -80,7 +79,7 @@ test.each(["another group", "a member's conversation"])("a spoken group message 
   write(room(), "About the launch:"); await attach(GROUP, "plan.txt");
   await speak(GROUP);
   if (place === "another group") await open(2); else view.close();
-  written.resolve({ text: SAID }); await flush();
+  voice.send(SAID); await flush();
   expect(sends()).toEqual([[1, `About the launch: ${SAID}`, 1, undefined, undefined]]);
   await open(1);
   expect([room().value, files(GROUP)]).toEqual(["", []]);
@@ -91,10 +90,11 @@ test.each(["nothing was understood", "the speech could not be written out", "the
   await speak(GROUP);
   await open(2);
   if (how === "the message could not be sent") api.roomSend.mockRejectedValueOnce(new Error("offline"));
-  if (how === "the speech could not be written out") written.reject(new Error("offline")); else written.resolve({ text: how === "nothing was understood" ? "" : SAID });
+  voice.send(how === "the speech could not be written out" ? { phase: "failed" } : how === "nothing was understood" ? "" : SAID);
   await flush();
   expect([room().value, notice()]).toEqual(["", null]);
-  expect($(".toast").textContent).toBeTruthy();
+  if (how === "the message could not be sent") expect($(".toast").textContent).toBeTruthy();
+  else expect([sends(), document.querySelector(".toast")]).toEqual([[], null]);
   await open(1);
   expect([room().value, notice() !== null]).toEqual(how === "the message could not be sent" ? [`About the launch: ${SAID}`, true] : ["About the launch:", false]);
 });
@@ -179,8 +179,58 @@ test("words waiting in a side thread are there when it is opened again", async (
 test("a message spoken in a side thread is sent there when the thread is closed before it is written out", async () => {
   await openThread(); await speak(THREAD);
   $("[data-thread-close]").click(); await flush();
-  written.resolve({ text: SAID }); await flush();
+  voice.send(SAID); await flush();
   expect(sends()).toEqual([[1, SAID, 0, undefined, threadId]]);
   await openThread();
   expect(side().value).toBe("");
+});
+
+test.each([GROUP, THREAD])("Stop keeps the spoken draft in %s even when recognition finishes elsewhere", async where => {
+  if (where === THREAD) await openThread();
+  const field = where === THREAD ? side : room;
+  const mic = $<HTMLButtonElement>(`${where} .cmp-voice`);
+  mic.click();
+  voice.send({ phase:"listening" });
+  expect(field().placeholder).toBe("Listening…");
+  write(field(), "First");
+  $(`${where} .cmp-keep`).click();
+  expect(voice.edge).toHaveBeenLastCalledWith("keep");
+  voice.send({phase:"processing"});
+  if (where === THREAD) $("[data-thread-close]").click();
+  else await open(2);
+  await flush();
+  voice.send("second");
+  await flush();
+  expect(room().value).toBe("");
+  if (where === THREAD) await openThread();
+  else await open(1);
+  expect(field().value).toBe("First second");
+  expect(sends()).toEqual([]);
+});
+
+test("the recording row returns to its own group and thread with the overlay hidden", async () => {
+  await openThread();
+  $(`${THREAD} .cmp-voice`).click();
+  voice.send({phase:"listening"});
+  write(side(), "In this thread");
+  $("[data-thread-close]").click(); await flush();
+  expect(voice.edge).toHaveBeenLastCalledWith("hidden");
+  expect(room().closest("form")!.dataset.recording).toBeUndefined();
+  await openThread();
+  expect(voice.edge).toHaveBeenLastCalledWith("visible");
+  expect(side().closest("form")!.dataset.recording).toBe("listening");
+  $(`${THREAD} .cmp-voice`).click();
+  voice.send("only"); await flush();
+  expect(sends()).toEqual([[1, "In this thread only", 0, undefined, threadId]]);
+});
+
+test("a group shows the date and time first, after a pause and on a new day, and its thread does the same", async () => {
+  const start = new Date(2026, 9, 20, 9, 0).getTime();
+  const said = [0, 14, 29, 24 * 60].map((minutes, i) => ({ ...message(12 + i, i % 2 ? null : 1, `Words ${i}`), created: start + minutes * 60_000 }));
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === undefined ? { messages: said } : { parent: said[0], messages: said.slice(1) });
+  const rows = (place: string): (string | undefined)[] => [...document.querySelectorAll<HTMLElement>(`${place} .thread > li`)]
+    .map(row => row.matches(".day") ? "day" : row.dataset.roomMessage ?? row.dataset.sideMessage);
+  await open(2); await open(1); await openThread();
+  expect(rows(GROUP + ":not(.room-side-thread)")).toEqual(["day", "12", "13", "day", "14", "day", "15"]);
+  expect(rows(THREAD)).toEqual(["day", "12", "13", "day", "14", "day", "15"]);
 });

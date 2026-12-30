@@ -77,9 +77,6 @@ describe("a computer card", () => {
       expect(html).not.toContain("data-computer-card");
       expect(visible(html)).not.toContain("已取消");
     }
-    const still = computerCardHTML(card({ note: "still" }));
-    expect(visible(still)).toContain("看起來還沒完成，請再試一次");
-    expect(actions(still)).toEqual(["card-stop", "card-takeover", "card-takeover", "card-done"]);
   });
 
   test("the waiting computer card keeps one close button after an action fails", () => {

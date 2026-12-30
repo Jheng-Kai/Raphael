@@ -43,6 +43,15 @@ export function formatClock(ms: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const TWO_HALVES: Record<string, string> = { "zh-TW": "zh-HK" };
+
+function withTime(ms: number, day: Intl.DateTimeFormatOptions = {}): string {
+  const locale = getLocale();
+  return new Intl.DateTimeFormat(TWO_HALVES[locale] ?? locale, { ...day, hour: "numeric", minute: "2-digit" }).format(ms);
+}
+
+export const formatTime = (ms: number): string => withTime(ms);
+
 export function formatShortDateTime(ms: number, nowMs = Date.now()): string {
   const date = new Date(ms);
   if (!originalLocale()) return new Intl.DateTimeFormat(getLocale(), {
@@ -91,6 +100,15 @@ export function dayLabel(ms: number, nowMs: number, inSentence = false): string 
   }).format(d);
   const date = t("format.003", { p0: d.getMonth() + 1, p1: d.getDate() });
   return d.getFullYear() === new Date(nowMs).getFullYear() ? date : t("format.004", { p0: d.getFullYear(), p1: date });
+}
+
+export function momentLabel(ms: number, nowMs: number): string {
+  const days = dayNumber(nowMs) - dayNumber(ms);
+  if (days === 0 || days === 1) return `${dayLabel(ms, nowMs)} ${formatTime(ms)}`;
+  return withTime(ms, {
+    calendar: "gregory", weekday: "short", month: "short", day: "numeric",
+    ...(new Date(ms).getFullYear() === new Date(nowMs).getFullYear() ? {} : { year: "numeric" }),
+  }).replace(/(?<=日) (?=[週周])/, "");
 }
 
 export function formatSeconds(ms: number): string {

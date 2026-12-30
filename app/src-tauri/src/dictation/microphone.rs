@@ -24,8 +24,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 Kind::Agent => state.agent_holdtap.reset(),
             }
         }
-        self.tell(DictationPhase::Failed, kind == Kind::Agent);
-        self.show(notice);
+        self.recording_failed(kind == Kind::Agent, Some(notice));
         true
     }
 }

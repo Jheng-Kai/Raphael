@@ -3,7 +3,7 @@ import pytest
 from agent.test_narration import chat
 from agent.test_service import until
 from members.test_answering import live_said
-from raphael_core.agent.answers import MESSAGE_BREAK, parse_reply
+from raphael_core.agent.answers import parse_reply
 from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.messaging.cards import LINKS
 from raphael_core.messaging.service import member_account
@@ -96,7 +96,7 @@ async def test_reconnect_reports_existing_bot_and_shows_waiting_card_without_tok
 @pytest.mark.parametrize("brain", ["api", "codex", "claude", "gemini"])
 @pytest.mark.parametrize("owner", [0, 1])
 @pytest.mark.parametrize("ui", ["zh-TW", "en"])
-async def test_own_japanese_language_and_english_progress_survive_other_interface(rig, monkeypatch, brain, owner, ui):
+async def test_an_authored_reply_keeps_its_language_and_private_text_stays_private(rig, monkeypatch, brain, owner, ui):
     instruction = "Always reply in Japanese, including progress and thinking."
     if owner:
         rig.team.members.store.update_member(owner, instructions=instruction)
@@ -134,11 +134,8 @@ async def test_own_japanese_language_and_english_progress_survive_other_interfac
     assert result["text"] == "日本語で答えます。"
     messages = rig.agent.history.messages([result["turn_id"]])[result["turn_id"]]
     replies = [m["text"] for m in messages if m["kind"] == "reply"]
-    assert len(replies) == 2 and "Checking now." in replies[0] and "日本語で答えます。" in replies[-1]
-    [progress] = [m["text"] for m in messages if m["kind"] == "progress"]
-    assert "Still checking." in progress
-    kinds = [m["kind"] for m in messages]
-    assert kinds.index("reply") < kinds.index("progress")
+    assert len(replies) == 1 and result["text"] in replies[0]
+    assert not any(m["kind"] == "progress" for m in messages)
 
 
 @pytest.mark.parametrize("ui", ["en", "zh-TW", "ja"])
@@ -163,15 +160,15 @@ async def test_greeting_obeys_own_language_not_app_language(rig):
     ("zh-TW", "這個軟體已檢查。"), ("zh-HK", "這個軟件已檢查。"),
     ("zh-CN", "这个软件已检查。"), ("en-US", "这个软件已检查。"),
 ])
-async def test_owner_script_covers_api_cli_messages_and_public_narration(rig, monkeypatch, brain, owner, variant, expected):
+async def test_owner_script_covers_messages_across_brains_without_publishing_notes(rig, monkeypatch, brain, owner, variant, expected):
     import json
     rig.agent.settings.set("languages", [variant])
     original = "这个软件已检查。"
     japanese = "日本の学校へ行きます。"
-    payload = json.dumps({"text": original, "messages": [original, japanese], "detail": original})
+    from agent.test_narration import send
     if brain == "api":
         rig.brain.chats = [chat(json.dumps({"thinking": original, "progress": original}), ("local_time", {})),
-                           chat(json.dumps({"progress": "再" + original}), ("local_time", {})), chat(payload)]
+                           chat(json.dumps({"progress": "再" + original}), ("local_time", {})), chat("", send(original), send(japanese)), chat("Private.")]
     else:
         rig.agent.settings.set("agent_model", "cli:" + brain)
         monkeypatch.setattr(rig.agent.service._cli_brains, "command", lambda name: ["fake-only"])
@@ -185,7 +182,10 @@ async def test_owner_script_covers_api_cli_messages_and_public_narration(rig, mo
             yield Event("text_delta", text="再" + original)
             yield Event("tool_start", data={"id": "again", "name": "local_time"})
             yield Event("tool_end", data={"id": "again", "name": "local_time", "ok": True})
-            yield Event("final", text=f"{original}\n{MESSAGE_BREAK}\n{japanese}")
+            [loop] = rig.agent.service._cli_loops
+            await loop._tool("one", *send(original))
+            await loop._tool("two", *send(japanese))
+            yield Event("final", "Private.")
 
         monkeypatch.setattr(Driver, "run", run)
     result = await rig.agent.call("agent.ask", {"session_id": "script", "member_id": owner, "source": "app",
@@ -193,15 +193,11 @@ async def test_owner_script_covers_api_cli_messages_and_public_narration(rig, mo
     saved = rig.agent.history.get(result["turn_id"])
     assert result["text"] == saved.text == expected + "\n\n" + japanese
     assert result["messages"] == [expected, japanese]
-    assert saved.detail == (expected if brain == "api" else None)
+    assert saved.detail is None
     messages = rig.agent.history.messages([saved.id])[saved.id]
-    for kind, sentence in (("thinking", expected), ("progress", "再" + expected)):
-        lines = [m["text"] for m in messages if m["kind"] == kind]
-        assert len(lines) == 1 and sentence in lines[0]
+    assert not [m for m in messages if m["kind"] == "progress"]
     replies = [m["text"] for m in messages if m["kind"] == "reply"]
     assert len(replies) == 2 and expected in replies[0] and japanese in replies[-1]
-    kinds = [m["kind"] for m in messages]
-    assert kinds.index("reply") < kinds.index("progress")
 
 
 @pytest.mark.parametrize("brain", ["api", "codex", "claude", "gemini"])

@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import os
 import re
@@ -9,12 +8,14 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from .process import Child, subscription_env
-from .records import members_root, workspace_root
+from .process import Child, login_file
+from .records import members_root, purge, workspace_root
+from .signin import HOMES, PROFILE, SignIns, digest, hidden, scoped
 from .terminal_login import TerminalSignIn
-from .models import ANSI, runnable_model, claude_cli_models, antigravity_models, find_model
+from .models import runnable_model, claude_cli_models, antigravity_models, find_model
 from ...brain.model_ref import CLI_NAMES as NAMES, CODEX_ONLY_EFFORTS, EFFORTS
 from ...brain.windows import reported_window
 
@@ -87,7 +88,6 @@ SIGNIN_LOST_S = 30 * 60
 SIGNIN_WATCH_S = 10
 SIGNED_OUT_WATCH_S = 3
 SIGNED_OUT_WATCH_FOR_S = 15 * 60
-SIGNED_OUT_ASK_S = 5 * 60
 _UNREAD = object()
 SIGNIN_LOOK_S = 2
 SIGNIN_ASK_S = 10
@@ -203,18 +203,6 @@ def _path_node(environ):
     return shutil.which("node", path=path_value)
 
 
-def cursor_verdict(text):
-    said = ANSI.sub("", text or "")
-    start, end = said.find("{"), said.rfind("}")
-    try:
-        value = json.loads(said[start:end + 1]) if 0 <= start < end else None
-    except ValueError:
-        return None
-    if not isinstance(value, dict) or value.get("status") == "error" or not isinstance(value.get("isAuthenticated"), bool):
-        return None
-    return value["isAuthenticated"]
-
-
 def owners_keychain(home):
     return keychain_stamp if home is None and sys.platform == "darwin" else None
 
@@ -236,19 +224,22 @@ class CliBrains:
             return None
 
     def __init__(self, *, home=None, environ=None, commands=None, notify=None, settings=None, clock=time.monotonic, keychain=None,
-                 credentials=None):
+                 credentials=None, profile=None):
         self._keychain = keychain if keychain is not None else owners_keychain(home)
         self._credentials = credentials if credentials is not None else owners_credentials(home)
         self._store_seen = {}
-        self._status_seen = {}
-        self._verdict = {}
-        self._agy_lock = asyncio.Lock()
         self.home = Path.home() if home is None else Path(home)
         self.members = None
         self.environ = dict(os.environ if environ is None else environ)
+        if home is None and environ is None:
+            profile = PROFILE
+        self._profile_keys = set(profile or ())
+        self._apply_profile(profile)
         self.commands = commands
         self.notify = notify
         self.settings = settings
+        self.signins = SignIns(self)
+        self._rejected = {}
         self._disconnected = set()
         self._signing = {}
         self._signed = {}
@@ -278,11 +269,27 @@ class CliBrains:
         self._discovery_generation = {}
         self._command_lock = threading.RLock()
 
-    def command(self, name):
+    def _apply_profile(self, profile):
+        if isinstance(profile, dict):
+            for key in self._profile_keys:
+                value = profile.get(key)
+                if isinstance(value, str) and value and "\0" not in value:
+                    self.environ[key] = value
+                elif key != "PATH":
+                    self.environ.pop(key, None)
+
+    def discovered_command(self, name):
         with self._command_lock:
             cached = self._commands_cache.get(name)
             if cached and self._clock() < cached[0]:
-                return list(cached[1]) if cached[1] is not None else None
+                if not cached[1]:
+                    return None
+                if self.commands is not None or Path(cached[1][0]).is_file():
+                    return list(cached[1])
+            return self.command(name)
+
+    def command(self, name):
+        with self._command_lock:
             command = self._find_command(name)
             self._commands_cache[name] = (self._clock() + DISCOVERY_TTL_S, tuple(command) if command else None)
             return list(command) if command else None
@@ -293,7 +300,7 @@ class CliBrains:
                 self._commands_cache.pop(identifier, None)
                 self._versions.pop(identifier, None)
                 self._store_seen.pop(identifier, None)
-                self._status_seen.pop(identifier, None)
+                self.signins.expire(identifier)
                 self._fast_off.pop(identifier, None)
                 self._discovery_generation[identifier] = self._discovery_generation.get(identifier, 0) + 1
 
@@ -314,19 +321,31 @@ class CliBrains:
             roots.extend([local / "Microsoft" / "WinGet" / "Links", local / "Programs" / executable, local / "npm"])
         candidates = _path_candidates(executable, self.environ)
         candidates.extend(root / (executable + suffix) for root in [*roots, *extra] for suffix in _suffixes(self.environ))
+        windows_codex = sys.platform == "win32" and executable == "codex"
+
+        def blocked(path):
+            return windows_codex and any(part.lower() == "windowsapps" for part in path.parts)
+
         for path in candidates:
-            if path.is_file() and path.parent.name.lower() != shim:
-                try:
-                    return resolve_command(path, self.environ)
-                except (ValueError, OSError):
+            try:
+                if path.parent.name.lower() == shim or blocked(path) or not path.is_file():
                     continue
+                command = resolve_command(path, self.environ)
+                if not any(blocked(Path(item)) for item in command):
+                    return command
+            except (ValueError, OSError):
+                continue
         return None
 
     def _credential_files(self, name):
         return brain(name).credential_files(self)
 
     def logged_in(self, name):
-        return brain(name).logged_in(self)
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return self.signins.read(brain(name))
+        return self.signins.current(name).signed
 
     def _store(self, name):
         return brain(name).store(self)
@@ -344,7 +363,7 @@ class CliBrains:
         seen = self._store_seen.get(name)
         return seen[1] if seen else None
 
-    def _credential_stamp(self, name, *, fresh=True):
+    def _credential_stamp(self, name, *, fresh=True, tokens=None):
         stamp = []
         for path in self._credential_files(name):
             try:
@@ -353,16 +372,21 @@ class CliBrains:
                 stamp.append(None)
         if self._store(name) is not None:
             stamp.append(self._store_item(name, fresh=fresh))
+        tokens = self.signins.tokens(name) if tokens is None else tokens
+        stamp.extend((key, digest(value)) for key, value in tokens.items())
         return tuple(stamp)
 
     def sign_in_lost(self, name, cause):
         if name not in NAMES or cause not in ("expired", "signed_out"):
             return
-        if brain(name).listing_signs_in:
-            self._models_at.pop(name, None)
-        self._status_seen.pop(name, None)
+        self._models_at.pop(name, None)
+        selected = self.signins.current(name)
+        if selected.variable:
+            self._rejected[name] = {selected.fingerprint()}
+        stamp = self.signins.stamp(name)
+        self.signins.expire(name)
         before = self._lost.get(name)
-        self._lost[name] = (cause, self._clock(), self._credential_stamp(name))
+        self._lost[name] = (cause, self._clock(), stamp if stamp is not None else self._credential_stamp(name))
         if before is None or before[0] != cause:
             self._changed()
         self._watch_lost()
@@ -465,12 +489,12 @@ class CliBrains:
         else:
             self._disconnected.discard(name)
 
-    def available(self, name, *, command=None, logged_in=None):
+    def available(self, name, *, command=None, logged_in=_UNREAD):
         if command is None:
-            command = self.command(name)
-        if logged_in is None:
+            command = self.discovered_command(name)
+        if logged_in is _UNREAD:
             logged_in = self.logged_in(name) if command else False
-        return cli_available(command, logged_in, self.disconnected(name))
+        return cli_available(command, logged_in, self.disconnected(name)) and self.signins.permitted(name)
 
     def _claude_folder(self):
         return Path(self.environ.get("CLAUDE_CONFIG_DIR", self.home / ".claude"))
@@ -532,20 +556,31 @@ class CliBrains:
     def _fill_models(self, name, models=None):
         from ...brain.settings import SettingsStore
         if isinstance(self.settings, SettingsStore):
-            choices = {role: model for role, model in self._recommended_models(name, models).items() if role in ("answer", "quick")}
+            choices = {role: model for role, model in self._recommended_models(name, models).items() if role == "answer"}
             self.settings.fill_models(NAMES[name], choices, self.notify)
 
     async def _one(self, name):
-        command = await asyncio.to_thread(self.command, name)
-        if command:
-            self._read_stamps[name] = await asyncio.to_thread(self._credential_stamp, name, fresh=False)
-        logged_in = await asyncio.to_thread(self.logged_in, name) if command else False
+        command = await asyncio.to_thread(self.discovered_command, name)
+        if self._signing_in(name):
+            logged_in = self.signins.current(name).signed
+        else:
+            logged_in = await asyncio.to_thread(self.logged_in, name) if command else False
+            if (stamp := self.signins.stamp(name)) is not None:
+                self._read_stamps[name] = stamp
         disconnected = self.disconnected(name)
-        available = cli_available(command, logged_in, disconnected)
+        selected = self.signins.current(name)
+        available = cli_available(command, logged_in, disconnected) and self.signins.permitted(name)
+        if selected.models is not None and logged_in:
+            self._models[name] = selected.models
+            self._models_at[name] = self._last_used
+        elif logged_in is False:
+            self._models.pop(name, None)
+            self._models_at.pop(name, None)
         models = [with_reported_window(row) for row in await asyncio.to_thread(self._known_models, name)] if available else []
         item = {"id": name, "name": NAMES[name], "installed": bool(command),
                 "logged_in": logged_in, "disconnected": disconnected, "available": available,
-                "login_command": brain(name).login_command, "models": models,
+                "login_command": brain(name).executable if selected.legacy else brain(name).login_command, "models": models,
+                "pay_per_use": selected.paid,
                 "signing_in": self._signing_in(name), "login_result": self._signed.get(name),
                 "sign_in_lost": self.sign_in_cause(name), "fast_off": self._fast_off.get(name)}
         if command:
@@ -561,14 +596,16 @@ class CliBrains:
         return item
 
     async def _read_version(self, name, command):
-        child = Child([*command, "--version"], environ=self.environ)
+        child = Child([*command, "--version"], environ=scoped(self.environ, name))
         try:
             async with asyncio.timeout(VERSION_CHECK_S):
                 await child.start()
                 line = await child.process.stdout.readline()
                 await child.process.wait()
             if child.process.returncode == 0:
-                return {"version": " ".join(line.decode("utf-8", errors="replace").split())[:120]}
+                text = " ".join(line.decode("utf-8", errors="replace").split())
+                if not any(part and part in text for part in (*hidden(self.environ), self.signins.current(name).token)):
+                    return {"version": text[:120]}
         except (OSError, ValueError, TimeoutError):
             return {"notes": "Version check unavailable"}
         finally:
@@ -576,6 +613,10 @@ class CliBrains:
         return {}
 
     async def list(self, _params=None):
+        if _params and _params.get("refresh") is True:
+            self._apply_profile(_params.pop("_cli_profile", None))
+            self.invalidate()
+            self._models_at.clear()
         self._last_used = asyncio.get_running_loop().time()
         async with self._lock:
             waiting = set(self._signed_out())
@@ -599,52 +640,32 @@ class CliBrains:
         return value
 
     def _needs_models(self, name):
-        verdict = self._verdict.get(name)
-        if self._models.get(name):
-            lifetime = 3600
-        elif verdict is not None and verdict[0] is False:
-            if verdict[1] != self._store_seen_item(name):
-                return True
-            lifetime = SIGNED_OUT_ASK_S
-        else:
-            lifetime = 60
+        lifetime = 3600 if self._models.get(name) else 60
         return name not in self._models_at or self._last_used - self._models_at[name] > lifetime
 
-    async def _may_list(self, name, command):
-        if brain(name).listing_signs_in:
-            return bool(command) and not self.disconnected(name)
-        return await self._available_for_command(name, command)
-
     async def _available_for_command(self, name, command):
-        logged_in = await asyncio.to_thread(self.logged_in, name) if command else False
-        return cli_available(command, logged_in, self.disconnected(name))
+        if not command or self.disconnected(name):
+            return False
+        logged_in = await asyncio.to_thread(self.logged_in, name)
+        return cli_available(command, logged_in, self.disconnected(name)) and self.signins.permitted(name)
 
-    def _antigravity_folder(self):
-        return workspace_root(self.home) / "models" / "antigravity" / ".gemini"
+    @asynccontextmanager
+    async def antigravity_home(self, name):
+        folder = workspace_root(self.home) / "models" / name / ".gemini"
+        await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
+        source, = self._credential_files("gemini")
+        with login_file(source, folder / "antigravity-cli"):
+            yield folder, source.with_name("settings.json")
 
     async def _ask_antigravity(self, command):
-        async with self._agy_lock:
-            stamp = await asyncio.to_thread(self._store_item, "gemini", fresh=True)
-            folder = self._antigravity_folder()
-            await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
-            try:
-                models = await antigravity_models(command, self.environ,
-                    self.home / ".gemini" / "antigravity-cli" / "settings.json", gemini_dir=folder, cwd=folder.parent)
-            except ValueError as error:
-                if str(error) != "signed_out":
-                    raise
-                models = None
-            was = await asyncio.to_thread(self.logged_in, "gemini")
-            self._verdict["gemini"] = (models is not None, stamp)
-            if models is None:
-                self._models.pop("gemini", None)
-            if await asyncio.to_thread(self.logged_in, "gemini") != was:
-                self._changed()
-            return models
+        async with self.antigravity_home("antigravity") as (folder, settings):
+            return await antigravity_models(command, scoped(self.environ, "gemini"), settings, gemini_dir=folder, cwd=folder.parent)
 
     async def _refresh_one(self, name):
-        command = await asyncio.to_thread(self.command, name)
-        if not self._needs_models(name) or not await self._may_list(name, command):
+        if self._previous and not any(item["id"] == name and item["available"] for item in self._previous["clis"]):
+            return
+        command = await asyncio.to_thread(self.discovered_command, name)
+        if not self._needs_models(name) or not await self._available_for_command(name, command):
             return
         try:
             models = await brain(name).list_models(self, command)
@@ -672,18 +693,14 @@ class CliBrains:
             self._model_refresh = None
 
     def _purge_raphael_credentials(self, name):
-        if brain(name).purge is None:
-            return
-        root = members_root(self)
-        for path in list(root.glob(brain(name).purge)):
-            if not path.parent.resolve().is_relative_to(root.resolve()):
-                raise ValueError("cli_credential_path")
-            path.unlink(missing_ok=True)
+        purge(members_root(self), brain(name).purge)
 
     def disconnect(self, name):
         self._drop_login(name)
         self.invalidate(name)
         self._set_disconnected(name, True)
+        self.signins.remember(name, connected=False)
+        self.signins.expire(name, forget=True)
         self._purge_raphael_credentials(name)
         self._previous = None
         if self.notify:
@@ -701,9 +718,10 @@ class CliBrains:
         self._sign_in_start.pop(name, None)
         self._signed.pop(name, None)
 
-    async def sign_in(self, name, *, again=False):
+    async def sign_in(self, name, *, again=False, profile=None):
         if name not in NAMES:
             raise ValueError("cli_unknown")
+        self._apply_profile(profile)
         asked = self._asked[name] = object()
         self.invalidate(name)
         signed_in = await asyncio.to_thread(self.logged_in, name)
@@ -716,12 +734,13 @@ class CliBrains:
             raise ValueError("cli_unknown")
         if signed_in is _UNREAD:
             self.invalidate(name)
-        command = self.command(name)
+        command = self.discovered_command(name)
         if not command:
             raise ValueError("cli_missing")
         if self._signing_in(name):
             return {"started": True, "running": True}
         if (self.logged_in(name) if signed_in is _UNREAD else signed_in) is True and not again:
+            self.signins.remember(name, connected=True)
             self._reconnect(name)
             self._fill_models(name)
             if self.notify:
@@ -729,12 +748,20 @@ class CliBrains:
             return {"started": False, "reconnected": True}
         if os.name != "nt" and sys.platform != "darwin":
             raise ValueError("cli_missing")
-        listing = brain(name).listing_signs_in
+        selected = self.signins.current(name)
+        listing = selected.legacy
+        if again and selected.variable:
+            self._rejected.setdefault(name, set()).add(selected.fingerprint())
+        if selected.signed is False:
+            self._rejected.setdefault(name, set()).update(map(digest, self.signins.tokens(name).values()))
+        argv = command if listing else [*command, *brain(name).login]
         start = self._store_seen_item(name) if listing else None
         if sys.platform == "darwin":
-            process = TerminalSignIn([*command, *brain(name).login])
+            if (key := HOMES.get(name)) and self.environ.get(key):
+                argv = ["/usr/bin/env", f"{key}={self.environ[key]}", *argv]
+            process = TerminalSignIn(argv)
         else:
-            process = subprocess.Popen([*command, *brain(name).login], env=subscription_env(self.environ),
+            process = subprocess.Popen(argv, env=scoped(self.environ, name),
                                        creationflags=subprocess.CREATE_NEW_CONSOLE, close_fds=True)
         self._signing[name] = process
         self._signed.pop(name, None)
@@ -768,13 +795,14 @@ class CliBrains:
 
     async def _sign_in_there(self, name, start, *, ask=True):
         stamp = await asyncio.to_thread(self._store_item, name, fresh=True)
-        if stamp is not None and stamp != start:
-            return True
-        if not ask:
+        if not ask and (stamp is None or stamp == start):
             return False
         try:
-            command = await asyncio.to_thread(self.command, name)
-            return bool(command) and await brain(name).list_models(self, command) is not None
+            command = await asyncio.to_thread(self.discovered_command, name)
+            if not command:
+                return False
+            self.signins.expire(name)
+            return await asyncio.to_thread(self.logged_in, name) is True
         except (OSError, ValueError, TimeoutError):
             return False
 
@@ -853,7 +881,7 @@ class CliBrains:
             return
         del self._signing[name]
         self._stop_looking(name)
-        start = self._sign_in_start.pop(name, None)
+        start = self._sign_in_start.pop(name, _UNREAD)
         if process in self._cancelled:
             self._cancelled.discard(process)
             self.invalidate(name)
@@ -861,19 +889,23 @@ class CliBrains:
             if self.notify:
                 self.notify("brains.changed", {})
             return
-        if not brain(name).listing_signs_in:
+        if start is _UNREAD:
             self._settle_login(name, code == 0)
             return
         try:
             self._checking[name] = asyncio.get_running_loop().create_task(self._check_sign_in(name, start))
         except RuntimeError:
-            stamp = self._store_item(name, fresh=True)
-            self._settle_login(name, stamp is not None and stamp != start or self.logged_in(name) is True)
+            self.signins.expire(name)
+            self._settle_login(name, self.logged_in(name) is True)
 
     def _settle_login(self, name, done):
         self.invalidate(name)
         self._signed[name] = "done" if done else "stopped"
         if done:
+            rejected = self._rejected.pop(name, ())
+            self.signins.remember(name, connected=False, rejected=rejected)
+            if rejected:
+                self.signins.expire(name, forget=True)
             self._came_back(name, always=True)
             self._reconnect(name)
             self._fill_models(name)

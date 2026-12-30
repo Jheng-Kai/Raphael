@@ -1,12 +1,14 @@
 import asyncio
 import inspect
-import threading
+import json
 
 import pytest
+from harness_kit import message_args
 
-from raphael_core.agent.commands import NONE
 from raphael_core.background.tasks import Refused
-from raphael_core.brain.openrouter import Completion, Decision, ToolCall, ToolPlan
+from raphael_core.brain.meter import Usage
+from raphael_core.brain.catalog import CatalogEntry, ModelPrice
+from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, Completion
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +22,21 @@ def unseen_run(conn, turn_id):
     with conn:
         conn.execute("INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,turn_id,schedule_provenance)"
                      " VALUES(1,'running','routine:1','en','Look',?,'{\"silent\": true}')", (turn_id,))
+
+
+def prediction_reply(text="The outline is ready.", *, cache_read=300, calls=()):
+    usage = Usage(input=17, cache_read=cache_read, cache_write=7, output=8)
+    return ChatTurn(text, list(calls), "openai/gpt-6-luna", 0.001, usage.prompt, usage.output, 1, usage=usage)
+
+
+def prediction_args():
+    return message_args("The outline is ready.")
+
+
+def prediction_delivery(cache_read=300):
+    args = prediction_args()
+    sent = prediction_reply("", calls=[ChatToolCall("answer", "send_message", args, json.dumps(args))])
+    return sent, prediction_reply("Private.", cache_read=cache_read)
 
 
 class FakeBackground:
@@ -74,61 +91,25 @@ class FakeBackground:
         }
 
 
-class FakeActions:
-    def __init__(self, apps=()):
-        self.apps = list(apps)
-        self.calls = []
-        self.threads = []
-        self.listed = 0
-        self.fail = {}
-
-    def _do(self, name, *args):
-        self.calls.append((name, *args))
-        self.threads.append(threading.get_ident())
-        if name in self.fail:
-            raise self.fail[name]
-
-    def open_url(self, url):
-        self._do("open_url", url)
-
-    def open_settings(self, uri):
-        self._do("open_settings", uri)
-
-    def press_key(self, name, times=1):
-        self._do("press_key", name, times)
-
-    def lock_screen(self):
-        self._do("lock_screen")
-
-    def list_start_apps(self):
-        self.listed += 1
-        self._do("list_start_apps")
-        return list(self.apps)
-
-    def launch_app(self, app_id):
-        self._do("launch_app", app_id)
-
-    def copy_to_clipboard(self, text):
-        self._do("copy_to_clipboard", text)
+def use(name, arguments):
+    return ("use_tool", {"name": name, "arguments": arguments})
 
 
-@pytest.fixture
-def actions():
-    return FakeActions()
+def chat(text, *calls, call_id=None):
+    return ChatTurn(text, [ChatToolCall(call_id or f"unnamed_call_{n}", name, args, json.dumps(args))
+                           for n, (name, args) in enumerate(calls)], "fake/model", 0.3, 10, 10, 1)
 
 
 class FakeOpenRouter:
     def __init__(self):
-        self.decisions = []
+        from harness_kit import DeliveryReminders
+        self.reminders = DeliveryReminders()
         self.replies = []
         self.texts = []
-        self.plans = []
         self.chats = []
-        self.decide_calls = []
         self.chat_calls = []
         self.json_calls = []
         self.text_calls = []
-        self.plan_calls = []
         self.delay = 0.0
 
     async def _answer(self, queue, calls, kwargs, kind):
@@ -145,64 +126,25 @@ class FakeOpenRouter:
             raise answer
         return answer
 
-    async def decide(self, **kwargs):
-        return await self._answer(self.decisions, self.decide_calls, kwargs, "decide")
-
     async def complete_json(self, **kwargs):
         return await self._answer(self.replies, self.json_calls, kwargs, "complete_json")
 
     async def chat_text(self, **kwargs):
         return await self._answer(self.texts, self.text_calls, kwargs, "chat_text")
 
-    async def plan_tools(self, **kwargs):
-        return await self._answer(self.plans, self.plan_calls, kwargs, "plan_tools")
-
     async def chat_tools(self, **kwargs):
+        if self.reminders.handles(kwargs["messages"]):
+            return await self.reminders.answer(kwargs)
         return await self._answer(self.chats, self.chat_calls, kwargs, "chat_tools")
 
     @property
     def calls(self):
-        return (
-            len(self.decide_calls)
-            + len(self.json_calls)
-            + len(self.text_calls)
-            + len(self.plan_calls)
-        )
+        return len(self.json_calls) + len(self.text_calls)
 
 
 @pytest.fixture
 def client():
     return FakeOpenRouter()
-
-
-def choice(name, confidence=0.93):
-    return {
-        "type": "choice",
-        "choice": name,
-        "confidence": confidence,
-        "probabilities": {name: confidence},
-    }
-
-
-def noul(value):
-    return {"type": "noul", "noul": value}
-
-
-def answers(
-    route="chat", command=NONE, weather=0.01, search=0.02, time=0.03, route_confidence=0.93,
-    command_confidence=0.9,
-):  # fmt: skip
-    return {
-        "route": choice(route, route_confidence),
-        "command": choice(command, command_confidence),
-        "needs_weather": noul(weather),
-        "needs_search": noul(search),
-        "needs_time": noul(time),
-    }
-
-
-def decision(route="chat", command=NONE, *, cost=0.00004, **kwargs):
-    return Decision(answers=answers(route, command, **kwargs), cost_usd=cost, latency_ms=600)
 
 
 def completion(data, cost=0.0003, model="openai/gpt-6-luna"):
@@ -212,24 +154,27 @@ def completion(data, cost=0.0003, model="openai/gpt-6-luna"):
     )  # fmt: skip
 
 
-def classification(**overrides):
-    data = {
-        "route": "chat",
-        "command": "none",
-        "needs_weather": False,
-        "needs_search": False,
-        "needs_time": False,
-        "target": "",
-    }
-    return {**data, **overrides}
+JSON_ROLES = {"structured_output", "reasoning", "reasoning_off", "max_tokens"}
 
 
-def tool_plan(*calls, cost=0.0004):
-    return ToolPlan(
-        calls=[ToolCall(name, arguments) for name, arguments in calls],
-        model="openai/gpt-6-luna",
-        cost_usd=cost,
-        prompt_tokens=400,
-        completion_tokens=20,
-        latency_ms=700,
+def llm(model_id: str, *, tools: bool = True, kind: str = "llm") -> CatalogEntry:
+    capabilities = JSON_ROLES | ({"tool_calling"} if tools else set())
+    return CatalogEntry(
+        id=model_id,
+        kind=kind,
+        name=model_id.split("/")[-1],
+        provider="Maker",
+        price=ModelPrice(input_per_mtok=0.1, output_per_mtok=0.5),
+        variable_price=False,
+        context_length=None,
+        created_at_ms=None,
+        capabilities=frozenset(capabilities),
     )
+
+
+async def resume_connected(rig, turn_id, done=()):
+    from types import SimpleNamespace
+
+    saved = SimpleNamespace(name="Sample", state="connected", done=done, language="en")
+    rig.service._cards = SimpleNamespace(cards_of=lambda turn: [saved] if turn == turn_id else [], views=lambda ids: {})
+    return await rig.service.resume_turn(turn_id)

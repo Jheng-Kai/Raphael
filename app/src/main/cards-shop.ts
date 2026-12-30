@@ -25,14 +25,14 @@ function options(label: string, choices?: string[]): string {
 function product(p: Product | ListedProduct, point: Point): string {
   const listed = "line" in p;
   const details = listed ? undefined : p;
-  const money = (value: number) => esc(formatAmount(value, details!.currency));
-  const price = listed ? esc(p.price) : money(p.price);
+  const money = (value: number) => esc(formatAmount(value, details!.currency!));
+  const price = listed ? esc(p.price) : p.price === undefined ? "" : money(p.price);
   const amount = details?.sold_out ? `<s>${price}</s><b>${esc(t("forms.soldOut"))}</b>` : `<b>${price}</b>`;
-  const deal = details?.old_price ? `<span class="shop-deal"><s>${money(details.old_price)}</s> <span class="shop-off">▼ ${esc(formatPercent(discount(details.price, details.old_price)))}</span></span>` : "";
+  const deal = details?.old_price && details.price !== undefined ? `<span class="shop-deal"><s>${money(details.old_price)}</s> <span class="shop-off">▼ ${esc(formatPercent(discount(details.price, details.old_price)))}</span></span>` : "";
   const line = listed ? p.line : productLine(p) + "\n   " + p.url;
   return `<article class="shop-item" tabindex="0"${details?.sold_out ? " data-sold-out" : ""}${point(p.title, line)}>${photo(details?.photo, listed ? p.url : undefined)}` +
     `<div class="shop-info"><strong class="shop-title" title="${esc(p.title)}">${esc(p.title)}</strong>` +
-    (price ? `<div class="shop-price">${amount}${deal}</div>` : "") + rating(details?.rating) + `<div class="shop-rest">` +
+    (price || details?.sold_out ? `<div class="shop-price">${amount}${deal}</div>` : "") + rating(details?.rating) + `<div class="shop-rest">` +
     `${options(t("forms.size"), details?.sizes)}${options(t("forms.colour"), details?.colours)}` +
     (p.about ? `<div class="shop-about">${listed ? "" : `<b>${esc(t("forms.about"))}</b> `}${esc(p.about)}</div>` : "") +
     `<div class="shop-links">${link(p.url, p.store, "btn sm shop-store")}</div></div></div></article>`;

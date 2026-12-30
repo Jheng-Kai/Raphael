@@ -2,13 +2,12 @@ import json
 
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.narration import NarratedLoop
-from raphael_core.agent.routing import Router
 from raphael_core.brain.meter import Usage
-from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, Completion, Decision, ToolCall, ToolPlan, _to_decision, _to_tool_plan, _Reply
+from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.worker.makeup import text_parts
 
-from .conftest import FakeOpenRouter, answers, classification
+from .conftest import FakeOpenRouter
 from .test_service import make_rig  # noqa: F401
 
 NOW = 1_800_000_000_000
@@ -90,30 +89,10 @@ async def test_accounting_an_owner_turn_names_its_conversation_and_turn(make_rig
     result = await rig.call("agent.ask", {"session_id": "s", "text": "What time is it?", "ui_language": "en",
                                           "source": "app", "member_id": 0})
     main = rig.service.conversations.main(0)
-    assert rows(conn, "job, member_id, conversation_id, turn_id, grain") == [("chat", 0, main, result["turn_id"], "request")] * 2
-    first, second = (json.loads(text) for (text,) in rows(conn, "makeup"))
+    assert rows(conn, "job, member_id, conversation_id, turn_id, grain") == [("chat", 0, main, result["turn_id"], "request")] * 3
+    assert len(client.chat_calls) == 2 and len(client.reminders.calls) == 1
+    first, second, reminder = (json.loads(text) if text else None for (text,) in rows(conn, "makeup"))
+    assert reminder is None and rows(conn, "cost_usd") == [(0.2,), (0.3,), (0.0,)]
     assert total(first) == 1000 and total(second) == 1900
     assert list(second["tool_results"]) == ["local_time"] and second["tool_results"]["local_time"] > 0
     assert second["system"] > 0 and second["messages"] > 0 and second["tools"]["builtin"] > 0
-
-
-async def test_accounting_a_routing_call_for_a_turn_is_named_and_carries_that_turn(conn):
-    client = FakeOpenRouter()
-    client.decisions = [Decision(answers=answers(), cost_usd=0.0001, latency_ms=5, usage=Usage(input=300, output=40))]
-    client.replies = [Completion(classification(), "vendor/model", 0.0002, 0, 0, 5, usage=Usage(input=250, output=30))]
-    router = Router(client, jev_total_s=1.0, jev_first_s=0.6, luna_s=1.0)
-    ledger = worked(conn)
-    await router.ask_jev("What time is it?", ledger)
-    await router.ask_luna("What time is it?", "vendor/model", ledger)
-    assert rows(conn, "job, turn_id, prompt_tokens, completion_tokens") == [("route", 11, 300, 40), ("route", 11, 250, 30)]
-    assert all(json.loads(text)["estimated"] for (text,) in rows(conn, "makeup"))
-
-
-def test_accounting_plan_and_decision_replies_carry_their_usage():
-    body = {"model": "vendor/model", "usage": {"prompt_tokens": 500, "completion_tokens": 7, "cost": 0.001,
-                                                "prompt_tokens_details": {"cached_tokens": 400}}}
-    decision = _to_decision(_Reply(200, {**body, "answers": answers()}, 5))
-    plan = _to_tool_plan(_Reply(200, {**body, "choices": [{"message": {"tool_calls": [
-        {"function": {"name": "web_search", "arguments": "{}"}}]}}]}, 5), "vendor/model")
-    assert decision.usage == plan.usage == Usage(input=100, cache_read=400, output=7, reported_cost=0.001)
-    assert isinstance(plan, ToolPlan) and plan.calls == [ToolCall("web_search", {})]

@@ -287,7 +287,8 @@ class Running:
         if job.state not in WORKING_STATES:
             return
         task = self._background.task(worker_task_id)
-        if state == "cancelled" or state == "done" and task is not None and (task.full_report or "").strip():
+        if state == "cancelled" or state == "done" and task is not None and (
+                (task.full_report or "").strip() or self._history.silent(job.report_turn_id)):
             self.review(job)
         else:
             self.plain_report(job)

@@ -34,6 +34,8 @@ def runs(*plays, brain="codex"):
             yield Event("session", "native-1")
             for name, arguments in play[:-1]:
                 await loop._tool(f"call-{name}-{len(arguments)}", "computer__" + name, arguments)
+            if play is plays[-1]:
+                await loop._tool("answer", "send_message", {"message": play[-1]})
             yield Event("message", play[-1], data={"id": play[-1], "final": brain == "codex"})
             yield Event("final", play[-1])
         return run
@@ -60,17 +62,17 @@ async def test_a_cli_member_that_changed_code_is_reminded_once_and_its_next_answ
     turn = cli(monkeypatch, tmp_path, [WRITE, FIRST], [TEST, SECOND], brain=brain)
     outcome = await turn.loop.run()
     assert len(turn.calls) == 2 and turn.calls[1]["user"].startswith(NOTE_HEAD + " (app.py) and no check has run")
-    assert outcome.status == "done" and outcome.final == SECOND and turn.loop.reply(outcome).text == SECOND
-    assert turn.shown[-1] == SECOND and turn.shown.count(SECOND) == 1 and (FIRST in turn.shown) == (brain == "codex")
+    assert outcome.status == "done" and not outcome.final and turn.loop.reply(outcome).text == SECOND
+    assert turn.shown == [SECOND]
 
 
 async def test_a_cli_member_is_reminded_only_once_and_never_for_a_document(monkeypatch, tmp_path):
     once = cli(monkeypatch, tmp_path, [WRITE, FIRST], [("write_file", {**WRITE[1], "content": "x = 2\n"}), SECOND])
-    assert (await once.loop.run()).final == SECOND and len(once.calls) == 2
+    assert once.loop.reply(await once.loop.run()).text == SECOND and len(once.calls) == 2
     notes = cli(monkeypatch, tmp_path, [("write_file", {"path": "notes.md", "content": "# Plan (draft\n"}), FIRST])
-    assert (await notes.loop.run()).final == FIRST and len(notes.calls) == 1
+    assert notes.loop.reply(await notes.loop.run()).text == FIRST and len(notes.calls) == 1
     checked = cli(monkeypatch, tmp_path, [WRITE, TEST, FIRST])
-    assert (await checked.loop.run()).final == FIRST and len(checked.calls) == 1
+    assert checked.loop.reply(await checked.loop.run()).text == FIRST and len(checked.calls) == 1
 
 
 @pytest.mark.parametrize("brain", ["codex", "gemini"])
@@ -84,13 +86,13 @@ async def test_a_cli_run_that_fails_after_the_note_ends_with_the_members_first_a
     turn = rig(monkeypatch, tmp_path, brain, [*runs([WRITE, FIRST], brain=brain), broken, broken])
     turn.loop.execute = owner_files(tmp_path)
     outcome = await turn.loop.run()
-    assert outcome.status == "done" and outcome.final == FIRST and turn.shown.count(FIRST) == 1
+    assert outcome.status == "done" and turn.shown == [FIRST]
     assert turn.loop.reply(outcome).text == FIRST and turn.loop.failure is None
 
 
 async def test_both_brains_read_a_syntax_error_their_edit_made_in_the_edits_own_result(monkeypatch, tmp_path):
     turn = cli(monkeypatch, tmp_path, [WRITE, BREAK, TEST, FIRST])
-    assert (await turn.loop.run()).final == FIRST
+    assert turn.loop.reply(await turn.loop.run()).text == FIRST
     [edited] = [message["content"] for message in turn.loop.tool_messages
                 if message["role"] == "tool" and "has been updated" in message["content"]]
     assert BROKE in edited

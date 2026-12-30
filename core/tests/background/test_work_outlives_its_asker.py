@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from agent.conftest import FakeActions, client  # noqa: F401
+from agent.conftest import client  # noqa: F401
 from agent.test_narration import chat
 from agent.test_service import Rig as AgentRig
 from harness_kit import Wait
@@ -20,7 +20,7 @@ async def office(make_rig, conn, tmp_path, client):  # noqa: F811
     team = Team(conn, tmp_path)
     editor, writer, other = (member(team, name=name).id for name in ("Editor", "Writer", "Other"))
     team.members._background = rig.service
-    agent = AgentRig(conn, client, FakeActions(), team=team.members, background=rig.service, gate=rig.gate)
+    agent = AgentRig(conn, client, team=team.members, background=rig.service, gate=rig.gate)
     team.members.register(agent.rpc)
     rig.service.use_team(team.members, agent.service.team_tool)
     rig.service.use_owner_tools(agent.service.background_owner_tool)

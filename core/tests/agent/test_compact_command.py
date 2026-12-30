@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from harness_kit import cli_send
+
 from raphael_core.agent.cli import compact as compacting
 from raphael_core.agent.cli import loop as loop_module
 from raphael_core.agent.cli.drivers import Event
@@ -67,7 +69,7 @@ async def test_compact_summarizes_the_earlier_conversation_now_and_keeps_the_lat
 async def test_words_beside_compact_are_an_ordinary_message(make_rig):
     rig = make_rig()
     assert not rig.service._compacts(type("Ask", (), {"original_text": None, "text": "/compact now", "attachments": (),
-                                                      "nested": False, "source": "app"})())
+                                                      "nested": False, "source": "app", "side": None})())
 
 
 async def test_compact_typed_while_the_member_works_waits_for_the_turn_to_end_and_never_reaches_its_model(make_rig, client):
@@ -95,13 +97,14 @@ async def test_compact_typed_while_the_member_works_waits_for_the_turn_to_end_an
     assert (turn.route, turn.status) == ("compact", "done") and events(rig, turn.id) == [NOTHING_COMPACTED_EVENT]
 
 
+@pytest.mark.parametrize("source", ["app", "voice"])
 @pytest.mark.parametrize("approved", [True, False])
-async def test_compact_typed_while_a_card_waits_says_no_to_nothing_and_runs_once_the_turn_ends(make_rig, plugins, calls, client, approved):
+async def test_compact_typed_while_a_card_waits_says_no_to_nothing_and_runs_once_the_turn_ends(make_rig, plugins, calls, client, source, approved):
     await plugins.connect(note="T2")
     rig = make_rig(plugins=plugins.hub)
     rig.settings.set("action_mode", "ask")
     client.chats = [chat("I will save the example.", use("Notes__note", {"text": "example"})), chat("The notebook is up to date.")]
-    asked = await typed(rig, "Save an example")
+    asked = await rig.call("agent.ask", {"session_id": "note", "text": "Save an example", "ui_language": "en", "source": source})
     card = asked["confirm"]["id"]
     command = await rig.call("agent.ask", {"session_id": "compact", "text": "/compact", "ui_language": "en", "source": "app"})
     await until(lambda: not rig.service._drains)
@@ -116,11 +119,11 @@ async def test_compact_typed_while_a_card_waits_says_no_to_nothing_and_runs_once
 
 
 def command_waiting_for_a_yes(rig):
-    asked = rig.seed("Lock the screen", "", status="confirm")
-    return asked, rig.service._confirmations.open("voice", asked, Action("lock_screen", {}), Tier.T2, "en")
+    asked = rig.seed("Change the role", "", status="confirm")
+    return asked, rig.service._confirmations.open("voice", asked, Action("member_update", {}), Tier.T2, "en")
 
 
-@pytest.mark.parametrize("end", ["allowed", "denied", "expired"])
+@pytest.mark.parametrize("end", ["denied", "expired"])
 async def test_compact_typed_while_a_command_waits_for_a_yes_runs_once_the_yes_is_settled(make_rig, end):
     rig = make_rig()
     asked, pending = command_waiting_for_a_yes(rig)
@@ -132,10 +135,10 @@ async def test_compact_typed_while_a_command_waits_for_a_yes_runs_once_the_yes_i
         rig.clock.now += CONFIRM_TIMEOUT_S + 1
         await rig.call("agent.history.list", {"limit": 5})
     else:
-        await rig.call("agent.confirm", {"id": pending.id, "approved": end == "allowed"})
+        await rig.call("agent.confirm", {"id": pending.id, "approved": False})
     await until(lambda: rig.history.get(command["turn_id"]).status == "done")
     assert rig.history.get(command["turn_id"]).route == "compact"
-    assert rig.history.get(asked).status == ("done" if end == "allowed" else end)
+    assert rig.history.get(asked).status == end
 
 
 async def test_a_message_typed_after_a_waiting_compact_is_not_held_back_by_the_yes_it_waits_for(make_rig, client):
@@ -184,7 +187,7 @@ async def test_compact_answers_no_question_the_member_asked(make_rig):
     rig.service._background = SimpleNamespace(owner_questions=SimpleNamespace(
         close_for_message=lambda **fields: said.append(fields["said"]), for_turns=lambda ids: {}))
     for text in ("/compact", "Monday"):
-        rig.service._close_waiting_question(SimpleNamespace(original_text=None, text=text, attachments=[], nested=False, source="app",
+        rig.service._close_waiting_question(SimpleNamespace(original_text=None, text=text, attachments=[], nested=False, source="app", side=None,
                                                             conversation_id=1, speaker=SimpleNamespace(id=0)))
     assert said == ["Monday"]
 
@@ -282,7 +285,8 @@ async def test_a_cli_that_cannot_summarize_itself_gets_raphaels_summary_before_i
         async def run(self, **kwargs):
             calls.append(kwargs)
             yield Event("session", "fresh-session")
-            yield Event("final", "好的。")
+            await cli_send(kwargs, "好的。")
+            yield Event("final", "Private.")
     monkeypatch.setattr(loop_module, "Driver", Driver)
     result = await rig.call("agent.ask", {"session_id": "after", "text": "接著做", "ui_language": "zh-TW", "source": "app"})
     lines = rig.history.messages([result["turn_id"]]).get(result["turn_id"], [])
@@ -319,7 +323,8 @@ async def test_forced_folds_summarize_without_background_memory(make_rig, conn, 
                     yield Event("final", json.dumps(answer.data))
                 else:
                     yield Event("session", "fresh")
-                    yield Event("final", "Done.")
+                    await cli_send(kwargs, "Done.")
+                    yield Event("final", "Private.")
 
             monkeypatch.setattr(loop_module.Driver, "run", run)
             await rig.call("agent.ask", {"session_id": "after", "text": "Continue", "ui_language": "en", "source": "app"})

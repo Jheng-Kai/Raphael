@@ -11,6 +11,7 @@ from ..brain.db import NEXT_AGENT_TURN_ID
 from ..clock import wall_clock_ms
 from ..paths import local_storage_root
 from ..agent.conversations import Conversations
+from ..agent.history import silent_task_sql
 from ..agent.steps import reason_of
 from ..worker.stall_guards import stalled
 
@@ -103,7 +104,6 @@ class Task:
     model_calls: int
     tool_calls: int
     cost_usd: float
-    announced: int = 1
     rerun_of: int | None = None
     member_id: int = 0
     routine_id: int | None = None
@@ -136,6 +136,10 @@ class Task:
     @property
     def handed_on(self) -> bool:
         return self.state == WAITING and self.continuation == "{}"
+
+    @property
+    def conversation_turn_id(self) -> int | None:
+        return self.source_turn_id if self.turn_id is None and self.mode == "delegate" else self.turn_id
 
     @property
     def full_report(self) -> str:
@@ -180,6 +184,17 @@ class Question:
     state: str
     answered_at_ms: int | None = None
 
+    def view(self):
+        return {
+            "id": self.id,
+            "task_id": self.task_id,
+            "member_id": self.member_id,
+            "prefix": self.prefix,
+            "text": self.text,
+            "tier": self.tier,
+            "created_at_ms": self.created_at_ms,
+            "expires_at_ms": self.expires_at_ms,
+        }
 
 _QUESTION_COLUMNS = (
     "id, task_id, member_id, prefix, text, tier, created_at_ms, expires_at_ms, remaining_s, state,"
@@ -188,7 +203,7 @@ _QUESTION_COLUMNS = (
 _TASK_COLUMNS = (
     "id, created_at_ms, started_at_ms, finished_at_ms, state, session_id, turn_id, language, text,"
     " report_prefix, report_text, report_detail, reason, model_calls, tool_calls, cost_usd,"
-    " announced, rerun_of, member_id, routine_id, scope, room_id, thread_id,"
+    " rerun_of, member_id, routine_id, scope, room_id, thread_id,"
     " parent_task_id, root_task_id, stage_id, from_member_id, source_turn_id, model_ref, mode,"
     " done_when, idempotency_key, ready_at_ms, dispatch_policy, schedule_provenance, continuation, generation, requires_artifact,"
     " report_room_id, report_thread_id, handback"
@@ -264,7 +279,7 @@ class TaskStore:
     def attach_turn(self, task_id: int, turn_id: int, *, in_transaction: bool = False) -> None:
         with nullcontext() if in_transaction else self._conn:
             attached = self._conn.execute(
-                "UPDATE worker_tasks SET turn_id = ?, scope=COALESCE((SELECT scope FROM agent_turns WHERE id=?),scope),"
+                "UPDATE worker_tasks SET turn_id = ?, scope=COALESCE((SELECT CASE WHEN source IN ('panel','side') THEN 'private' ELSE scope END FROM agent_turns WHERE id=?),scope),"
                 " room_id=COALESCE((SELECT room_id FROM agent_turns WHERE id=?),room_id),"
                 " thread_id=COALESCE((SELECT thread_id FROM agent_turns WHERE id=?),thread_id) WHERE id = ? RETURNING room_id,rerun_of",
                 (turn_id or None, turn_id, turn_id, turn_id, task_id)
@@ -614,6 +629,7 @@ class TaskStore:
         reason: str | None,
         publish=None,
         handback: str | None = None,
+        passed: bool = False,
     ) -> None:
         if state not in FINAL_STATES:
             raise ValueError(f"{state!r} is not a state a task ends in")
@@ -632,6 +648,9 @@ class TaskStore:
                 'missing_artifact','artifact_unreadable','artifact_changed','work_without_action','missing_terminal','child_work_incomplete') else 'blocked'
             self._conn.execute('UPDATE task_stage_owners SET state=?,reason=? WHERE owner_task_id=?',
                                (stage_state,reason or '',task_id))
+            if passed:
+                self._conn.execute("UPDATE worker_tasks SET schedule_provenance=json_set(schedule_provenance,'$.passed',1)"
+                                   " WHERE id=?", (task_id,))
             if publish is not None:
                 publish()
             self._conn.execute("UPDATE task_executions SET state=?,ended_at_ms=?,outcome=? WHERE task_id=? AND state='running'",
@@ -828,7 +847,7 @@ class TaskStore:
                         and resume(self.get(row["id"]))):
                     self._conn.execute(
                         "UPDATE worker_tasks SET state='interrupted', finished_at_ms=?, reason='restart_resumed',"
-                        " report_prefix='', report_text='', announced=1 WHERE id=?", (self._now_ms(), row["id"]))
+                        " report_prefix='', report_text='' WHERE id=?", (self._now_ms(), row["id"]))
                     continue
                 if report is None:
                     self._conn.execute(
@@ -841,8 +860,8 @@ class TaskStore:
                 prefix, text = ("", "") if quiet else report(row["language"], self.tool_steps(row["id"]))
                 self._conn.execute(
                     "UPDATE worker_tasks SET state = ?, finished_at_ms = ?,"
-                    " reason = ?, report_prefix = ?, report_text = ?, announced = ? WHERE id = ?",
-                    (state, self._now_ms(), ended, prefix, text, 1 if quiet else 0, row["id"]),
+                    " reason = ?, report_prefix = ?, report_text = ? WHERE id = ?",
+                    (state, self._now_ms(), ended, prefix, text, row["id"]),
                 )
                 self._conn.execute("INSERT OR IGNORE INTO task_outbox "
                     "SELECT CAST(id AS TEXT)||':result',id,'result',source_turn_id,COALESCE(report_room_id,room_id),COALESCE(report_thread_id,thread_id),?,NULL,NULL "
@@ -869,7 +888,7 @@ class TaskStore:
     def for_brief(self, since_ms: int, limit: int, *, member_id: int = 0) -> list[Task]:
         rows = self._conn.execute(
             f"SELECT {_TASK_COLUMNS} FROM worker_tasks WHERE text != '' AND member_id = ? AND mode IS NOT 'delegate'"
-            " AND scope='private'"
+            f" AND scope='private' AND NOT {silent_task_sql('worker_tasks')}"
             " AND (turn_id IS NULL OR EXISTS(SELECT 1 FROM agent_turns t WHERE t.id=worker_tasks.turn_id AND t.scope='private'"
             " AND t.status != 'withdrawn'))"
             " AND (state IN ('queued', 'running', 'waiting') OR finished_at_ms >= ?)"
@@ -878,22 +897,12 @@ class TaskStore:
         )
         return [Task(**dict(row)) for row in rows]
 
-    def unannounced(self) -> list[Task]:
-        rows = self._conn.execute(
-            f"SELECT {_TASK_COLUMNS} FROM worker_tasks WHERE announced = 0 ORDER BY id DESC"
-        )
-        return [Task(**dict(row)) for row in rows]
-
-    def mark_announced(self) -> None:
-        with self._conn:
-            self._conn.execute("UPDATE worker_tasks SET announced = 1 WHERE announced = 0")
-
     def finish_interrupted(self, task_id: int, *, prefix: str, text: str, reason: str) -> None:
         self.settle_in_progress(task_id)
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_tasks SET state = 'interrupted', finished_at_ms = ?, reason = ?,"
-                " report_prefix = ?, report_text = ?, report_detail = NULL, announced = 0"
+                " report_prefix = ?, report_text = ?, report_detail = NULL"
                 " WHERE id = ?",
                 (self._now_ms(), reason, prefix, text, task_id),
             )

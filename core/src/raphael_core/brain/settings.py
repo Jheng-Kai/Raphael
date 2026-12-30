@@ -53,10 +53,8 @@ DEFAULTS: dict[str, Any] = {
     "stt_service": "",
     "stt_model": "",
     "agent_model": "",
-    "quick_model": "",
     "image_model": "",
     "video_model": "",
-    "quick_effort": "low",
     "agent_city": "",
     "action_mode": "direct",
     "next_message_prediction": True,
@@ -111,7 +109,7 @@ _CHOICES: dict[str, tuple[Any, ...]] = {
     "pdf_service": PDF_SERVICES,
 }
 MODEL_SETTINGS = ("cleanup_model", "stt_cloud_model", "agent_model")
-OPTIONAL_MODEL_SETTINGS = ("vision_model", "quick_model", "image_model", "video_model")
+OPTIONAL_MODEL_SETTINGS = ("vision_model", "image_model", "video_model")
 _TRIMMED = (*MODEL_SETTINGS, "agent_city")
 
 
@@ -137,7 +135,7 @@ def _allowed(key: str, value: Any) -> Any:
         raise ValueError("Webhook port must be between 0 and 65535")
     if key == "proactive_routines" and (set(value) - {"brief", "patrol"} or any(type(item) is not int or item <= 0 for item in value.values())):
         raise ValueError("Built-in routines are kept by key and routine id")
-    choices = ("none", "minimal", "low", "medium", "high", "xhigh", "max") if key == "quick_effort" else _CHOICES.get(key)
+    choices = _CHOICES.get(key)
     if choices is not None and value not in choices:
         raise ValueError(f"Setting {key!r} must be one of {', '.join(str(c) for c in choices)}")
     return value
@@ -330,6 +328,15 @@ class SettingsStore:
     def _saved(self, key: str) -> Any:
         row = self._conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return None if row is None else json.loads(row["value"])
+
+    def cli_access(self, name):
+        value = self._saved("cli_access." + name)
+        return value if isinstance(value, dict) else {}
+
+    def save_cli_access(self, name, access):
+        with self._conn:
+            self._conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)",
+                               ("cli_access." + name, json.dumps(access)))
 
     def _languages(self) -> list[str]:
         saved = self._saved("languages")

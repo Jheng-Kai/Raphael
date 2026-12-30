@@ -292,7 +292,7 @@ test("a picture growing under the header fade keeps the readable reply in place"
   expect(root.scrollTop).toBe(320);
 });
 
-test("repainting a streaming reply above the reader restores the same persisted turn and content anchor", async () => {
+test("repainting a reply above the reader restores the same persisted turn and content anchor", async () => {
   const root = document.createElement("div"); root.innerHTML = '<li class="tn" data-id="12"><div class="message-text">Still reading this reply</div></li>';
   document.body.append(root);
   Object.defineProperties(root, { scrollHeight: { value: 1800 }, clientHeight: { value: 500 } });
@@ -611,18 +611,18 @@ test("a new reply whose question stands more than half a view above it stops wit
   expect(richScrollFollows(thread.root)).toBe(false);
 });
 
-test("a reply that streams as one text and ends as paced bubbles is still the new reply, held at its first bubble's top", () => {
+test("complete replies arriving in the same turn hold the first bubble in view when they outgrow it", () => {
   const thread = stickThread();
   const list = thread.root.querySelector(".thread")!;
   list.innerHTML = TURN;
   const turn = list.querySelector(".tn")!;
   vi.spyOn(turn.querySelector<HTMLElement>(".me")!, "getBoundingClientRect").mockImplementation(() => ({ top: 1500 - thread.view.top } as DOMRect));
-  preserveRichScroll(thread.root, () => turn.insertAdjacentHTML("beforeend", '<div class="chat-message" data-message="reply" data-reply="true"><div class="message-text">Start</div></div>'));
-  vi.spyOn(turn.querySelector<HTMLElement>('[data-message="reply"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
+  preserveRichScroll(thread.root, () => turn.insertAdjacentHTML("beforeend", REPLY(4)));
+  vi.spyOn(turn.querySelector<HTMLElement>('[data-seq="4"] [data-reply="true"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
   thread.change({ height: 2300 });
   expect(thread.gap()).toBe(0);
-  preserveRichScroll(thread.root, () => { turn.querySelector('[data-message="reply"]')!.remove(); turn.insertAdjacentHTML("beforeend", REPLY(4) + REPLY(5)); });
-  vi.spyOn(turn.querySelector<HTMLElement>('[data-seq="4"] [data-reply="true"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 1950 - thread.view.top } as DOMRect));
+  preserveRichScroll(thread.root, () => turn.insertAdjacentHTML("beforeend", REPLY(5, "Next")));
+  vi.spyOn(turn.querySelector<HTMLElement>('[data-seq="5"] [data-reply="true"]')!, "getBoundingClientRect").mockImplementation(() => ({ top: 2300 - thread.view.top } as DOMRect));
   thread.change({ height: 2700 });
   expect(thread.view.top).toBe(1950);
   expect(richScrollFollows(thread.root)).toBe(false);

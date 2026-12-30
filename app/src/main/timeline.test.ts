@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
 import { setReplySpeechEnabled } from "./reply-speech";
-import { threadItems } from "./conversation";
+import { sourceOf, threadItems } from "./conversation";
 import type { MentionTarget } from "./mention-text";
 import { ico } from "./ui";
 import { genericGlyph } from "./service-mark";
@@ -23,8 +22,6 @@ import {
   toolAccess,
   reasonText,
   requestStop,
-  sourceIcon,
-  sourceName,
   stepTitle,
   stepsHTML,
   stepsOpen,
@@ -89,7 +86,7 @@ test("a picked quote jumps to its source and a saved task quote stays still with
   const quote = { author: "Sample idea", text: "Why it helps" };
   for (const [source, tag, again] of [["app", "BUTTON", "true"], ["proactive", "SPAN", "false"]] as const) {
     document.body.innerHTML = turnHTML(turn(93, { source, question: "Start", quote }), emptyTimelineState(), false, { ...LOOK, regenerateTurnId: 93 });
-    expect([document.querySelector(".owner-message > .message-quote")?.tagName, document.querySelector<HTMLElement>(".ra [data-regenerate]")?.dataset.regenerate]).toEqual([tag, again]);
+    expect([document.querySelector(".owner-message > .bubble > .message-quote")?.tagName, document.querySelector<HTMLElement>(".ra [data-regenerate]")?.dataset.regenerate]).toEqual([tag, again]);
   }
 });
 
@@ -207,6 +204,42 @@ test("a permission card is drawn only while it waits: once answered, run out or 
   expect(document.querySelector('[data-permission-card="pending"]')).not.toBeNull();
 });
 
+test("an answered or expired permission leaves one shut line at its place in the conversation, a cancelled one nothing", () => {
+  setLocale("zh-TW");
+  const card = (state: PermissionCard["state"], n: number): PermissionCard => ({ id: `${state}-${n}`, source: "ask", kind: "local_command", service: "Alex",
+    tool: "local_exec", summary: "git status", reason: "/example", digest: "digest", always: false, state, expires_at_ms: 0, after_seq: 1,
+    facts: { area: "computer", action: "command", machine: "local", place: "/example", description: "查看變更", command: "git status" } });
+  for (const [state, word] of [["allowed", "已允許一次"], ["always", "已一律允許"], ["denied", "已拒絕"], ["expired", "已逾時"], ["cancelled", ""]] as const) {
+    document.body.innerHTML = turnHTML(turn(74, { status: "done", permissions: [card(state, 1)], text: "看完了。", messages: [
+      { seq: 1, kind: "reply", text: "我先看一下。", at_ms: 100 }, { seq: 2, kind: "reply", text: "看完了。", at_ms: 200 }] }), emptyTimelineState(), false, LOOK);
+    const line = document.querySelector<HTMLElement>("[data-permission-card]");
+    if (state === "cancelled") { expect(line).toBeNull(); continue; }
+    expect(line!.querySelector("button.approval-head")!.textContent).toBe(`電腦 ${word} · 查看變更`);
+    expect(line!.querySelector<HTMLElement>(".card-detail")!.hidden).toBe(true);
+    expect(line!.querySelector("[data-act]")).toBeNull();
+    const [first, last] = [...document.querySelectorAll("[data-seq]")];
+    expect(first.compareDocumentPosition(line!) & 4).toBe(4);
+    expect(line!.compareDocumentPosition(last) & 4).toBe(4);
+  }
+});
+
+test("an archived spoken turn keeps the saved desktop step and approval without reopening the handback", () => {
+  setLocale("en");
+  const saved = turn(75, { route: "operate", question: "Open the report", text: "The report is open.",
+    steps: [step({ kind: "computer", tool: "click", server: "Browser" })],
+    permissions: [{ id: "saved", source: "run", kind: "step", service: "Browser", tool: "click",
+      summary: "Open the report in the active tab", state: "allowed", digest: "saved", reason: null, always: false, expires_at_ms: 0, after_seq: 0 }],
+    computers: [{ id: "earlier", seq: 1, state: "done", reason: "sign_in", app: "Browser", note: null, error: null, expires_at_ms: 0 }],
+    messages: [{ seq: 1, kind: "reply", text: "The report is open.", at_ms: T0 + 2000 }] });
+  document.body.innerHTML = turnHTML(saved, emptyTimelineState(), false, LOOK);
+  expect(document.body.textContent).toContain(saved.text);
+  expect(document.body.textContent).toContain(t("work.computer"));
+  const receipt = document.querySelector('[data-permission-card="saved"]');
+  expect(receipt?.textContent).toContain("Open the report in the active tab");
+  expect(receipt?.querySelector("[data-act]")).toBeNull();
+  expect(document.querySelector("[data-computer-card]")).toBeNull();
+});
+
 test("desktop owner handoff keeps the current line and never restores a ticking clock", () => {
   for (const messages of [[], [{ seq: 1, kind: "thinking", text: "Reviewing the sample plan", at_ms: 200 }]] as AgentTurn["messages"][]) {
     const item = turn(73, { status: "running", text: "", messages, steps: [], task: { id: 73, state: "running" } as AgentTask });
@@ -250,8 +283,8 @@ test("a learned skill renders one localized event without exposing its internal 
   const lines = html.match(/<div class="conversation-event-line timeline-event"[^>]*>.*?<\/div>/g)!;
   expect(lines).toHaveLength(1);
   expect(lines[0]).toContain('class="sys event-line"');
-  expect(lines[0]).toContain(ico("check"));
-  expect(visible(lines[0]).replace(/\s/g, "")).toContain("學會了：research-summary");
+  expect(lines[0]).not.toContain("<svg");
+  expect(visible(lines[0]).replace(/\s/g, "")).toContain("學會了技能research-summary");
   expect(html).not.toContain("skill_learned");
   expect(html.indexOf('class="conversation-event-line timeline-event"')).toBeGreaterThan(html.indexOf('class="ra"'));
 });
@@ -264,9 +297,55 @@ test("a skill changed more than once in one turn is one line, where it first cha
     const root = document.createElement("div"); root.innerHTML = turnHTML(turn(20, { messages }), emptyTimelineState(), false, LOOK);
     return [...root.querySelectorAll<HTMLElement>(".conversation-event-line")].map(line => [line.dataset.timelineEvent, line.textContent!.replace(/\s/g, "")]);
   };
-  expect(lines([skill(1, "lookbook", "updated"), reply(2), skill(3, "lookbook", "updated"), reply(4)])).toEqual([["20:1", "更新了：lookbook"]]);
-  expect(lines([skill(1, "lookbook"), reply(2), skill(3, "lookbook", "updated")])).toEqual([["20:1", "學會了：lookbook"]]);
-  expect(lines([skill(1, "lookbook", "updated"), reply(2), skill(3, "start-task", "updated")])).toEqual([["20:1", "更新了：lookbook"], ["20:3", "更新了：start-task"]]);
+  expect(lines([skill(1, "lookbook", "updated"), reply(2), skill(3, "lookbook", "updated"), reply(4)])).toEqual([["20:1", "更新了技能lookbook"]]);
+  expect(lines([skill(1, "lookbook"), reply(2), skill(3, "lookbook", "updated")])).toEqual([["20:1", "學會了技能lookbook"]]);
+  expect(lines([skill(1, "lookbook", "updated"), reply(2), skill(3, "start-task", "updated")])).toEqual([["20:1", "更新了技能lookbook"], ["20:3", "更新了技能start-task"]]);
+});
+
+test("two or three skill names share a line and five or mixed changes open by kind", () => {
+  const draw = (updated: string[], learned: string[] = []) => {
+    const messages = [...updated, ...learned].map((name, i) => ({ seq: i + 1, kind: "event" as const, at_ms: T0,
+      text: JSON.stringify({ type: "skill_learned", name, action: i < updated.length ? "updated" : "created" }) }));
+    const root = document.createElement("div");
+    root.innerHTML = turnHTML(turn(20, { messages }), emptyTimelineState(), false, LOOK);
+    return root;
+  };
+  setLocale("zh-TW");
+  expect(draw(["A", "A", "B"]).querySelector(".event-line")?.textContent).toBe("更新了技能 A、B");
+  expect(draw([], ["A", "B", "C"]).querySelector(".event-line")?.textContent).toBe("學會了技能 A、B、C");
+  const mixed = draw(["A", "B", "C"], ["D", "E"]).querySelector<HTMLDetailsElement>("details.event-group")!;
+  expect(mixed.open).toBe(false);
+  expect(mixed.querySelector("summary")?.textContent).toBe("更新了 3 個技能，學會了 2 個");
+  mixed.querySelector("summary")!.click();
+  expect(mixed.open).toBe(true);
+  expect([...mixed.querySelectorAll(".handoff-detail .event-line")].map(row => row.textContent)).toEqual(["更新了 A、B、C", "學會了 D、E"]);
+  expect(mixed.querySelector("svg")).toBeNull();
+  setLocale("en");
+  expect(draw(["A", "B"]).querySelector(".event-line")?.textContent).toBe("Updated the skills A and B");
+  expect(draw(["A"], ["B"]).querySelector("summary")?.textContent).toBe("Updated 1 skill, learned 1");
+  const long = "<tag>" + "x".repeat(160);
+  const five = draw(["A", "B", "C", "D", long]);
+  expect(five.querySelector("summary")?.textContent).toBe("Updated 5 skills");
+  expect(five.querySelector(".handoff-detail")?.textContent).toContain(long);
+  expect(five.querySelector("tag")).toBeNull();
+  expect(five.querySelectorAll(".handoff-detail .event-line")).toHaveLength(1);
+  setLocale("zh-TW");
+});
+
+test("neighbouring notices share a line until the next bubble and keep each meeting target", () => {
+  setLocale("en");
+  const event = (seq: number, data: object): TurnMessage => ({ seq, kind: "event", at_ms: T0, text: JSON.stringify(data) });
+  const messages: TurnMessage[] = [event(1, { type: "job_set", name: "Editor" }), event(2, { type: "action" }),
+    event(3, { type: "renamed", name: "Review" }), event(4, { type: "meeting", name: "Draft", room_id: 4 }),
+    { seq: 5, kind: "reply", text: "First draft", at_ms: T0 }, event(6, { type: "meeting", name: "Copy", room_id: 6 })];
+  const root = document.createElement("div");
+  root.innerHTML = turnHTML(turn(20, { messages }), emptyTimelineState(), false, LOOK);
+  const rows = root.querySelectorAll(".timeline-event");
+  expect([...rows].map(row => row.textContent)).toEqual(["Role set to Editor · Renamed to Review · Opened the meeting Draft", "Opened the meeting Copy"]);
+  expect(rows[0].querySelector('button[data-meeting-room="4"]')?.textContent).toBe("Draft");
+  expect(rows[1].querySelector('button[data-meeting-room="6"]')?.textContent).toBe("Copy");
+  expect(root.querySelector(".timeline-event svg")).toBeNull();
+  setLocale("zh-TW");
 });
 
 const at = (iso: string): number => Date.parse(iso);
@@ -340,7 +419,7 @@ test("only existing routines open from grouped receipts", () => {
   const state = { ...emptyTimelineState(), hasRoutine: (id: number) => id === 8 };
   const root = document.createElement("div");
   root.innerHTML = turnHTML(turn(1, { messages }), state, false, LOOK);
-  expect(root.querySelector(".event-group")?.textContent).toContain("Review 7");
+  expect(root.querySelector(".work-body .timeline-event")?.textContent).toContain("Review 7");
   expect(root.querySelector('[data-routine="7"]')).toBeNull();
   expect(root.querySelector('button[data-routine="8"]')?.textContent).toContain("Review 8");
 });
@@ -442,7 +521,7 @@ const visible = (html: string): string =>
 
 const running = (over: Partial<AgentTask> = {}): AgentTask => ({ id: 41, state: "running", started_at_ms: T0, finished_at_ms: null, ...over });
 
-test("a spoken quick answer with public progress shows its answer after the work line", () => {
+test("a spoken answer with public progress shows its answer after the work line", () => {
   const spoken = turn(7, { text: "下午兩點有專案會議。", messages: [{ seq: 1, kind: "progress", text: "《告。正在查看今天下午的行程。》", at_ms: T0 + 500 }] });
   const html = turnHTML(spoken, emptyTimelineState(), false, { face: () => "" });
   expect(visible(html)).toContain("下午兩點有專案會議。");
@@ -829,7 +908,7 @@ describe("what a turn did", () => {
     expect(html).toContain(`data-since="${T0}"`);
     expect(html).toContain('<span class="step-t shimmer">思考中…</span>');
     expect(html).toContain('class="spin"');
-    expect(html).toContain('<button type="button" class="btn sm stop" data-act="stop" data-task="41">停止</button>');
+    expect(html).toContain(`<button type="button" class="btn sm stop" data-act="stop" data-task="41">${ico("stop")}停止</button>`);
     const host = document.createElement("div"); host.innerHTML = html;
     updateLiveTimes(host, state.nowMs);
     expect(visible(host.innerHTML)).toBe("進行中 42 秒 停止 查天氣 0.4 秒 思考中… 42 秒");
@@ -862,7 +941,7 @@ describe("what a turn did", () => {
     expect(html).toContain('<path d="' + "M");
     expect(html).not.toContain('class="spin"');
     expect(html).not.toContain("data-since");
-    expect(html).toContain('<button type="button" class="btn sm stop" data-act="stop" data-task="41">停止</button>');
+    expect(html).toContain(`<button type="button" class="btn sm stop" data-act="stop" data-task="41">${ico("stop")}停止</button>`);
   });
 
   test("the visible task controls show how many owner answers are waiting", () => {
@@ -913,7 +992,7 @@ describe("停止", () => {
     const asked = requestStop(state, 41, cancel);
     expect(cancel).toHaveBeenCalledWith(41);
     const html = stepsHTML(turn(3, { task: running() }), state);
-    expect(html).toContain('data-act="stop" data-task="41" disabled>正在停止…</button>');
+    expect(html).toContain(`data-act="stop" data-task="41" disabled>${ico("stop")}正在停止…</button>`);
     finish({ cancelled: true });
     expect(await asked).toEqual({ cancelled: true });
     expect(state.stopping.has(41)).toBe(true);
@@ -938,6 +1017,22 @@ describe("停止", () => {
 });
 
 const LOOK: TurnLook = { face: (loop) => `<i class="face${loop ? " loop" : ""}"></i>` };
+
+test("every message keeps the moment it was sent, and a reply without one says none", () => {
+  const messages: TurnMessage[] = [
+    { seq: 1, kind: "reply", text: "First part.", at_ms: T0 + 60_000 },
+    { seq: 2, kind: "media", text: JSON.stringify({ type: "image", url: "https://pics.test/one.png" }), at_ms: T0 + 90_000 },
+    { seq: 3, kind: "reply", text: "Second part.", at_ms: T0 + 120_000 },
+  ];
+  const times = (more: Partial<AgentTurn>): (string | undefined)[] => {
+    document.body.innerHTML = turnHTML(turn(71, more), emptyTimelineState(), false, LOOK);
+    return [...document.querySelectorAll<HTMLElement>(".chat-message")].map(message => message.dataset.at);
+  };
+  expect(times({ messages, text: "Second part." })).toEqual([0, 60_000, 120_000, 90_000].map(late => String(T0 + late)));
+  expect(times({ messages: [] })).toEqual([String(T0), undefined]);
+  document.body.innerHTML = pendingTurnHTML("Question", "text", LOOK, [], { id: "press-1", time: T0 });
+  expect(document.querySelector<HTMLElement>(".owner-message")!.dataset.at).toBe(String(T0));
+});
 
 describe("a turn", () => {
   test("a question asked of a colleague is one 與 X 的 2 則訊息 line naming the colleague, keeping what was said for their conversation", () => {
@@ -967,13 +1062,12 @@ describe("a turn", () => {
 
   test("source data stays available but no source marks are drawn", () => {
     for (const source of ["voice", "telegram", "app"]) {
-      const html = turnHTML(turn(5, { source }), emptyTimelineState(), false, LOOK);
+      const message = turn(5, { source });
+      const html = turnHTML(message, emptyTimelineState(), false, LOOK);
+      expect(sourceOf(message)).toBe(source);
       expect(html).not.toContain('class="me-src"');
       expect(pendingTurnHTML("Pending", source, LOOK)).not.toContain('class="me-src"');
     }
-    expect(new Set(["voice", "telegram", "app"].map(sourceIcon)).size).toBe(3);
-    setLocale("en");
-    expect(sourceName("app")).toBe("Typed");
   });
 
   test("an address in the owner's words is a chip with its mark, in the sent and the pending bubble, and in the reply that names it", () => {
@@ -1272,7 +1366,7 @@ test("live HTML is independent of the clock for turns, task details and pending 
 });
 
 
-test("owner skill and URL links preserve literal words and a skipped skill is one quiet notice", () => {
+test("skill links and addresses stay literal and a skipped skill leaves no visible notice", () => {
   setLocale("en");
   const text = JSON.stringify({ type: "skill_unavailable", name: "code-review", reason: "archive" });
   document.body.innerHTML = turnHTML(turn(97, {
@@ -1296,9 +1390,9 @@ describe("words first, then the cards that go with them", () => {
   const reply = (seq: number, text: string) => ({ seq, kind: "reply" as const, at_ms: seq, text });
   const idea = event(1, { type: "proposal_card", proposal_id: 2, title: "Weekly summary" });
   const base: AgentTurn = { id: 61, created_at_ms: 0, question: "Look around", text: "", prefix: "", route: "answer", source: "app", session_id: "words-first", status: "running", detail: null, steps: [], task: null, messages: [] };
-  const words = (turn: AgentTurn, state = emptyTimelineState(), revealing = false): string[] => {
+  const words = (turn: AgentTurn, state = emptyTimelineState()): string[] => {
     const root = document.createElement("div");
-    root.innerHTML = turnHTML(turn, state, false, { face: () => "", revealing: () => revealing });
+    root.innerHTML = turnHTML(turn, state, false, { face: () => "" });
     return [...root.querySelectorAll(".message-text, .me-file-t, .permission-card")].map(found => found.classList.contains("permission-card") ? "permission" : found.textContent!.trim()).slice(1);
   };
 
@@ -1306,7 +1400,6 @@ describe("words first, then the cards that go with them", () => {
     const state = emptyTimelineState();
     const done: AgentTurn = { ...base, status: "done", text: "One idea for you.", messages: [idea, reply(2, "One idea for you.")] };
     expect(words({ ...base, messages: [idea] }, state)).toEqual([]);
-    expect(words(done, state, true)).toEqual(["One idea for you."]);
     expect(words(done, state)).toEqual(["One idea for you.", "Weekly summary"]);
     expect(words({ ...done, status: "running" }, state)).toEqual(["One idea for you.", "Weekly summary"]);
     expect(words({ ...done, session_id: "again", status: "running", text: "", messages: [idea] }, state)).toEqual([]);
@@ -1345,7 +1438,22 @@ test("a queued file stands directly above its actions without an empty bubble", 
   }
 });
 
-test("the mark of a receipt has one size and tone in a group's head line and in its rows", () => {
-  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
-  expect(css).toContain(".sys.event-line > .i, .sys.event-line .event-lead > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }");
+test("connected apps and saved keys share a line with only known marks", () => {
+  setLocale("en");
+  const item = turn(1, { source: "connector", resumed_apps: ["sample-app"], resumed_app_names: ["Sample"], resumed_secrets: ["Other"] });
+  const root = document.createElement("div");
+  root.innerHTML = turnHTML(item, emptyTimelineState(), false, LOOK);
+  const lines = root.querySelectorAll("[data-resumed]");
+  expect(lines).toHaveLength(1);
+  expect(lines[0].textContent).toBe("Connected Sample · Saved the key for Other");
+  expect(lines[0].querySelector("svg, .logo-generic")).toBeNull();
+  setLocale("zh-TW");
+});
+
+test("a reply that comes a quarter of an hour or more after the words before it has a line with its time above it", () => {
+  const start = new Date(2026, 9, 20, 9, 0).getTime(), said = (seq: number, minutes: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000 });
+  document.body.innerHTML = turnHTML(turn(76, { created_at_ms: start, text: "", messages: [said(1, 1), said(2, 20), said(3, 21)] }), emptyTimelineState(), false, LOOK);
+  const lines = [...document.querySelectorAll(".day, .ans")].map(line => line.matches(".day") ? line.tagName : line.textContent!.trim());
+  expect(lines).toEqual(["Reply 1", "DIV", "Reply 2", "Reply 3"]);
+  expect(document.querySelector(".day")!.textContent).toContain("9:20");
 });

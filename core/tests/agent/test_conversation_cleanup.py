@@ -61,31 +61,31 @@ async def test_clearing_a_conversation_removes_its_exchanges_and_cards(make_rig)
 async def test_clearing_raphaels_conversation_removes_turns_summary_cards_and_cli_but_preserves_identity(make_rig):
     notices = []
     rig = make_rig(notify=lambda method, params: notices.append((method, params)))
-    quick = rig.service.conversations.main(0)
+    other = rig.service.conversations.main(0)
     slime = MemberStore(rig.conn).create_member(name="Writer", role="Writer")
     formal = rig.service.conversations.main(slime.id)
     rig.history.add(session_id="slime", question="Keep this", route="answer", prefix="", text="Formal answer", status="done",
                     member_id=slime.id, conversation_id=formal)
-    turn = rig.history.add(session_id="quick", question="Quick question", route="answer", prefix="", text="Answer", status="done", conversation_id=quick)
+    turn = rig.history.add(session_id="other", question="A spoken question", route="answer", prefix="", text="Answer", status="done", conversation_id=other)
     rig.history.add_message(turn, "reply", "Saved answer")
     with action_scope(rig.history, turn, "en", "read_file", {"path": "/sample/cleared-note.md"}):
         pass
-    blank_exchange = exchange(rig.history, conversation_id=quick, peer_id=None, question="", text="")
-    rig.conn.execute("INSERT INTO conversation_context_summaries VALUES(?, 'Old summary', ?, 1)", (quick, turn))
-    rig.service._cli_sessions.put(0, "cli:codex", "old-native-thread", quick)
-    rig.conn.execute("INSERT INTO connect_cards(id,turn_id,member_id,conversation_id,app,language,state,created_at_ms,updated_at_ms,expires_at_ms) VALUES('quick-card',?,0,?,'notes','en','pending',1,1,2)", (turn, quick))
+    blank_exchange = exchange(rig.history, conversation_id=other, peer_id=None, question="", text="")
+    rig.conn.execute("INSERT INTO conversation_context_summaries VALUES(?, 'Old summary', ?, 1)", (other, turn))
+    rig.service._cli_sessions.put(0, "cli:codex", "old-native-thread", other)
+    rig.conn.execute("INSERT INTO connect_cards(id,turn_id,member_id,conversation_id,app,language,state,created_at_ms,updated_at_ms,expires_at_ms) VALUES('other-card',?,0,?,'notes','en','pending',1,1,2)", (turn, other))
     rig.conn.commit()
-    await rig.call("conversations.clear", {"id": quick})
+    await rig.call("conversations.clear", {"id": other})
     assert ("agent.turn", {"turn_id": 0, "member_id": 0}) in notices
-    assert rig.service.conversations.main(0) == quick
-    assert rig.history.list(conversation_id=quick, exchanges=True) == []
+    assert rig.service.conversations.main(0) == other
+    assert rig.history.list(conversation_id=other, exchanges=True) == []
     for table in ("conversation_context_summaries", "agent_conversation_cli_sessions", "connect_cards"):
-        assert rig.conn.execute(f"SELECT COUNT(*) FROM {table} WHERE conversation_id=?", (quick,)).fetchone()[0] == 0
+        assert rig.conn.execute(f"SELECT COUNT(*) FROM {table} WHERE conversation_id=?", (other,)).fetchone()[0] == 0
     assert rig.history.messages([turn]) == {}
     assert rig.history.get(blank_exchange) is None
     assert rig.history.list(member_id=slime.id, conversation_id=formal)
-    await rig.call("conversations.clear", {"id": quick})
-    assert rig.service.conversations.main(0) == quick
+    await rig.call("conversations.clear", {"id": other})
+    assert rig.service.conversations.main(0) == other
 
 
 def test_member_cleanup_removes_exchanges_with_the_deleted_peer(conn):

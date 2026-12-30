@@ -10,7 +10,6 @@ from raphael_core.protocol import INVALID_PARAMS, RpcError
 
 from .conftest import Rig
 from .test_answering import client, setup, member, typed, live_said  # noqa: F401
-from .test_answering import decision
 from .test_cli_brains import fake_brain
 from .test_exchanges import exchange, finish, history, send, team, meeting_source  # noqa: F401
 
@@ -312,7 +311,6 @@ async def test_a_roster_without_a_primary_that_is_there_says_nothing_about_one()
 async def test_an_api_turn_of_a_member_is_told_the_primary_of_that_moment(setup, client):
     rig, team = setup
     one, other = member(team, name="Teacher"), member(team, name="Coach")
-    client.decisions = [decision("chat"), decision("chat")]
     client.chats = [live_said("First."), live_said("Second.")]
     await typed(rig, "Hello", one.id, language="en")
     team.members.store.set_primary(other.id)
@@ -327,17 +325,20 @@ async def test_a_resumed_cli_thread_is_told_the_primary_it_has_now_not_the_one_i
     rig, team = setup
     teacher = member(team, model="cli:codex")
     writer = member(team, name="Writer", role="Writes")
+    from .test_cli_brains import CODEX_CHAT
     inputs = tmp_path / "inputs.jsonl"
-    fake_brain(rig, tmp_path, '''import json, sys
+    fake_brain(rig, tmp_path, CODEX_CHAT + '''import json, sys
 def send(value): print(json.dumps(value), flush=True)
 for line in sys.stdin:
     msg = json.loads(line)
-    if msg.get("method") == "initialize": send({"id":msg["id"], "result":{}})
+    if msg.get("method") in ("initialize", "account/login/start"): send({"id":msg["id"], "result":{}})
     elif msg.get("method") in ("thread/start", "thread/resume"):
         send({"id":msg["id"], "result":{"thread":{"id":"primary-session"}}})
     elif msg.get("method") == "turn/start":
         with open(INPUTS, "a", encoding="utf-8") as out:
             out.write(json.dumps(msg["params"]["input"][0]["text"]) + "\\n")
+        send({"id":msg["id"],"result":{"turn":{"id":"turn"}}})
+        chat_message("primary-session", "Noted.")
         send({"method":"item/completed", "params":{"item":{"type":"agentMessage", "id":"final", "phase":"final_answer", "text":"Noted."}}})
         send({"method":"turn/completed", "params":{"turn":{"status":"completed"}}})
         break

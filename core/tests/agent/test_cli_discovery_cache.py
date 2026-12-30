@@ -4,6 +4,7 @@ import pytest
 
 from raphael_core.agent.cli import discovery
 from raphael_core.agent.cli.discovery import CliBrains
+from raphael_core.agent.cli.signin import Login
 
 
 async def test_executable_and_version_cache_expires_and_keeps_auth_fresh(tmp_path, monkeypatch):
@@ -19,6 +20,10 @@ async def test_executable_and_version_cache_expires_and_keeps_auth_fresh(tmp_pat
         probes.append(name)
         return {"version": "synthetic 1.0"}
 
+    async def status(cli, command, environ, tokens):
+        return Login((tmp_path / ".codex" / "auth.json").exists())
+
+    monkeypatch.setattr(discovery.brain("codex"), "probe", status)
     monkeypatch.setattr(brains, "_read_version", version)
     try:
         first = await brains.list()
@@ -54,7 +59,7 @@ async def test_cold_discovery_runs_off_the_event_loop_and_missing_commands_are_c
         await brains.aclose()
 
 
-async def test_newly_available_cli_fills_the_answer_and_quick_questions_but_never_the_tidying(conn, tmp_path, monkeypatch):
+async def test_newly_available_cli_fills_the_answer_but_never_the_tidying(conn, tmp_path, monkeypatch):
     from raphael_core.brain.settings import SettingsStore
     settings = SettingsStore(conn)
     notices = []
@@ -70,8 +75,7 @@ async def test_newly_available_cli_fills_the_answer_and_quick_questions_but_neve
         await brains.list()
         await brains.list()
         assert settings.get("agent_model") == "cli:codex:large"
-        assert settings.get("quick_model") == "cli:codex:mini"
         assert settings.get("cleanup_model") == settings.get("stt_cloud_model") == ""
-        assert notices == [("models.filled", {"source": "Codex CLI", "roles": ["answer", "quick"]})]
+        assert notices == [("models.filled", {"source": "Codex CLI", "roles": ["answer"]})]
     finally:
         await brains.aclose()

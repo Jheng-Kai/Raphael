@@ -6,9 +6,11 @@
 .msg-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 var(--sp-1); border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: var(--weight-semibold); }
 .msg .ctl { gap: var(--sp-2); align-items: center; }
 .msg .btn.icon { width: 32px; min-height: 32px; padding: 0; }
-.msg[data-msg-kind="telegram"] .slist > .row:is(.msg-head, .msg-person) { flex-wrap: nowrap; }
-.msg[data-msg-kind="telegram"] .slist > .msg-person > .lbl { min-width: 0; }
-.msg[data-msg-kind="telegram"] :is(.msg-name, .msg-person .msg-pair) { max-width: 100%; }
+.msg .slist > .row:is(.msg-head, .msg-sub) { flex-wrap: nowrap; }
+.msg .slist > .row.msg-sub:not(.msg-pending) > .ctl { flex: none; }
+.msg .slist > .msg-sub > .lbl { min-width: 0; overflow-wrap: anywhere; }
+.msg :is(.msg-name, .msg-person .msg-pair) { max-width: 100%; }
+.msg-head:has(.msg-open) { cursor: pointer; }
 .msg-head > .lbl { flex: 1; min-width: 0; }
 .btn.msg-open { display: flex; justify-content: flex-start; width: 100%; min-width: 0; min-height: var(--h-ctl); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; }
 .btn.msg-open:is(:hover, :active):not(:disabled) { background: transparent; }

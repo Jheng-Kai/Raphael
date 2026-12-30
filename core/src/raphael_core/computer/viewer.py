@@ -261,6 +261,7 @@ class DesktopViewer:
         self.host_locks = WeakValueDictionary()
         self.teaching = None
         self.task_artifact = lambda task, evidence: None
+        self.library_path = None
         self.open_lock = asyncio.Lock()
         self.take_wait_s = TAKE_WAIT_S
         self.host_browser = self.handbacks = None
@@ -277,6 +278,8 @@ class DesktopViewer:
             router.register(f"computer.viewer_{name}", handler)
         router.register("computer.lifecycle", self.lifecycle)
         router.register("computer.team_file", self.team_file)
+        router.register("computer.file_view", self.file_view)
+        router.register("computer.file_path", self.file_path)
         router.register("computer.message_paths", self.message_paths)
         router.register("computer.wallpaper", self.wallpaper)
 
@@ -407,6 +410,53 @@ class DesktopViewer:
         if not found.is_file():
             raise invalid_params("no such team file")
         return {"path": str(found), "reads": found.suffix.lower() in READABLE}
+
+    async def _page_file(self, params):
+        if params.keys() == {"library_id", "member_id"} and self.library_path:
+            return self.library_path({"id": params["library_id"], "member_id": params["member_id"]}), None
+        path = params.get("path")
+        if params.keys() - {"path", "member_id"} or not isinstance(path, str) or path.startswith("member-folder:"):
+            raise invalid_params("file unavailable")
+        checked = await self.team_file(params)
+        return Path(checked["path"]), checked["reads"]
+
+    async def file_view(self, params):
+        from ..services.attachment_store import read_view
+
+        def view(path, reads):
+            mode = path.lstat().st_mode
+            if stat.S_ISDIR(mode):
+                return {"kind": "external"}
+            if not stat.S_ISREG(mode):
+                raise invalid_params("file unavailable")
+            result = read_view(path, path.name, pictures=True)
+            if "name" not in result:
+                return {"kind": "external"}
+            if reads is not None:
+                result["external"] = reads
+                if not reads:
+                    result["reveal"] = True
+            return result
+
+        try:
+            return await asyncio.to_thread(view, *await self._page_file(params))
+        except (OSError, ValueError):
+            raise invalid_params("file unavailable") from None
+
+    async def file_path(self, params):
+        from ..services.attachment_store import document_kind
+
+        try:
+            path, _ = await self._page_file(params)
+            info = await asyncio.to_thread(path.lstat)
+            if stat.S_ISREG(info.st_mode) and document_kind(path.name):
+                grant = {"path": str(path), "size": info.st_size, "modified": info.st_mtime_ns}
+                if os.name == "posix":
+                    grant.update(device=info.st_dev, inode=info.st_ino)
+                return grant
+        except (OSError, ValueError):
+            pass
+        raise invalid_params("file unavailable")
 
     @staticmethod
     def file_root(path):

@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({ core:vi.fn(), agentAskText:vi.fn(), settingsGet:
 vi.mock("./api", () => api);
 import { defaultWallpaper, mountDesktopViewer, type DesktopState } from "./desktop-viewer";
 import { setPageZoom } from "./frame-zoom";
+import { ico } from "./ui";
 import { setLocale, t } from "./i18n";
 import { computerStateText, computerUpdateLine } from './computer-state';
 import { resetAsks } from './chat-ask';
@@ -24,6 +25,7 @@ function teachingItem() {
   return document.querySelector<HTMLButtonElement>('#app-popover [data-pick="teach"]');
 }
 const takeOver = async (): Promise<void> => { enlarge().click(); await flush(); take().click(); await flush(); };
+const stopLabel = (words: string): string => new DOMParser().parseFromString(ico("stop") + words, "text/html").body.innerHTML;
 const handback = (): HTMLButtonElement => host.querySelector('[data-desktop="return"]')!;
 const shownText = (node: Node): string => node.nodeType === 3 ? node.textContent! : node instanceof HTMLElement && (node.hidden || node.classList.contains('desktop-open-pill')) ? '' : [...node.childNodes].map(shownText).join('');
 const expectBareScreen = (scope: ParentNode): void => {
@@ -101,6 +103,7 @@ test('teaching takes the member computer, warns visibly, and opens the shared un
   api.desktopTeach.mockResolvedValueOnce({id:'demo',state:'recording',text:''});
   host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click();await flush();
   expect(api.desktopTeach).toHaveBeenCalledWith({action:'start',session:'one'});
+  expect(host.querySelector('[data-desktop="teach"]')!.innerHTML).toBe(stopLabel(t("teach.stop")));
   expect(host.textContent).toContain('錄製');expect(host.textContent).toContain('私人');
   expect(handback().hidden).toBe(true);
   api.desktopTeach.mockResolvedValueOnce({id:'demo',state:'draft',text:'Draft instructions'});
@@ -1547,6 +1550,7 @@ test('the pill reads watching with Take control, then you are in control with St
   expect(label()).toBe(t('desktop.taking'));
   message('interactive',{held:true}); await flush();
   expect(label()).toBe(t('desktop.operating')); expect(handback().textContent).toBe(t('desktop.release')); expect(handback().hidden).toBe(false);
+  expect(handback().innerHTML).toBe(stopLabel(t("desktop.release")));
   expect(t('desktop.release')).toBe('停止'); expect(t('desktop.operating')).toBe('你正在控制');
   api.desktopControl.mockResolvedValue(running); handback().click(); await flush();
   expect(api.desktopControl).toHaveBeenLastCalledWith('one', false);

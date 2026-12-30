@@ -4,15 +4,17 @@ import json
 import re
 
 import pytest
+from harness_kit import cli_send
 
 from raphael_core.agent import rewind as going_back
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.drafts import DraftStore
+from raphael_core.app import App
 from raphael_core.background.tasks import TaskStore
 from raphael_core.brain.clis import CLI_IDS
 from raphael_core.computer.handback import HandbackStore
-from raphael_core.connectors.cards import CardStore
+from raphael_core.connectors.cards import CardStore, ConnectorCards
 from raphael_core.connectors.secret_cards import SecretCardStore
 from raphael_core.protocol import BUSY, INVALID_PARAMS, RpcError
 from raphael_core.services.attachment_store import AttachmentStore
@@ -84,7 +86,8 @@ async def test_after_restart_the_next_request_has_only_kept_history(make_rig, cl
     async def run(driver, **kwargs):
         calls.append(kwargs)
         yield Event("session", "new")
-        yield Event("final", "Ready.")
+        await cli_send(kwargs, "Ready.")
+        yield Event("final", "Private.")
 
     if brain:
         model = f"cli:{brain}"
@@ -315,7 +318,7 @@ async def test_every_column_that_points_at_a_message_is_decided_for_going_back(m
                "room_exchanges.active_turn", "room_messages.turn_id", "room_reply_intents.turn_id", "secret_cards.turn_id",
                "proactive_tasks.plan_turn_id", "proactive_tasks.report_turn_id", "proactive_tasks.run_turn_id",
                "task_outbox.destination_turn_id", "worker_tasks.source_turn_id", "worker_tasks.turn_id"}
-    removed_or_kept = {"agent_messages.after_turn_id", "agent_messages.turn_id", "agent_steps.turn_id", "agent_turn_versions.turn_id",
+    removed_or_kept = {"agent_side_chat.through_turn", "agent_side_chat.turn_id", "agent_messages.after_turn_id", "agent_messages.turn_id", "agent_steps.turn_id", "agent_turn_versions.turn_id",
                        "computer_suggestions.turn_id", "conversation_context_summaries.through_turn_id", "agent_inbox.steered_into",
                        "attachment_owners.source_turn", "member_unread.unread_from", "run_metrics.run_id",
                        "conversation_summaries.through_turn_id", "message_reactions.turn_id", "messaging_card_accounts.turn_id",
@@ -382,14 +385,27 @@ async def test_expired_cards_do_not_hold_going_back(make_rig, conn):
     cid = rig.service.conversations.main()
     before = rig.seed("Kept", "Z")
     target, last = rig.seed("First", "A"), rig.seed("Last", "B")
-    rig.service._cards = CardStore(conn, rig.wall)
-    rig.service._cards.open(turn_id=before, member_id=0, conversation_id=cid, language="en", app="gmail", reconnect=False)
+    rig.service._cards = ConnectorCards(conn, None, None, now_ms=rig.wall)
+    rig.service._cards.store.open(turn_id=before, member_id=0, conversation_id=cid, language="en", app="gmail", reconnect=False)
     with pytest.raises(RpcError) as error:
         await rewind(rig, target, last)
     assert error.value.message == "card"
     rig.wall.now += 26 * 3_600_000
     await rewind(rig, target, last)
     assert rig.history.get(before) and not rig.history.get(target)
+
+
+async def test_the_running_app_goes_back_with_its_own_cards(tmp_path):
+    app = App(data_dir=tmp_path, fake_llm=True)
+    try:
+        cid = app.agent.conversations.main()
+        kept, target, last = [app.agent._history.add(session_id=text, question=text, route="answer", prefix="", text="Done", status="done",
+                                                     source="app", conversation_id=cid) for text in ("Kept", "First", "Last")]
+        went = await app.call("agent.history.rewind", dict(member_id=0, conversation_id=cid, turn_id=target,
+                                                           expected_last_turn_id=last, expected_last_position=last))
+        assert went["draft"]["text"] == "First" and [turn.id for turn in app.agent._history.list(limit=10)] == [kept]
+    finally:
+        await app.aclose()
 
 
 @pytest.mark.parametrize("case", ["first", "edited", "greeting"])

@@ -6,7 +6,7 @@ import type { AgentTurn, AppContext, MainEvent, Member, MembersList } from "../t
 const api = vi.hoisted(() => ({
   statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })),
   agentHistoryList: vi.fn(), agentHistoryClear: vi.fn(), agentHistorySearch: vi.fn(), agentAskText: vi.fn(), agentRetract: vi.fn(),
-  agentQuestionOpen: vi.fn(), agentQuestionAnswer: vi.fn(), agentVoice: vi.fn(), agentVoiceComposed: vi.fn(), agentStop: vi.fn(), agentSendNow: vi.fn(),
+  agentQuestionOpen: vi.fn(), agentQuestionAnswer: vi.fn(), agentVoiceComposed: vi.fn(), agentStop: vi.fn(), agentSendNow: vi.fn(),
   cancelSession: vi.fn(), workerCancel: vi.fn(), workerRerun: vi.fn(),
   membersList: vi.fn(), membersRead: vi.fn(), membersViewing: vi.fn(), membersToolChoices: vi.fn(), membersSkillsList: vi.fn(), membersCommandsList: vi.fn(),
   membersUpdate: vi.fn(), groupsUpdate: vi.fn(), membersCreate: vi.fn(), membersGreet: vi.fn(async () => ({ turn_id: 99 })), membersDelete: vi.fn(),
@@ -81,7 +81,7 @@ beforeEach(() => {
   api.membersToolChoices.mockResolvedValue({ tools: [], connections: [] });
   api.membersSkillsList.mockResolvedValue({ skills: [] }); api.membersCommandsList.mockResolvedValue({ commands: [] });
   api.toolsetsList.mockResolvedValue({ groups: [] }); api.routinesList.mockResolvedValue({ routines: [] }); api.modelsCatalog.mockResolvedValue(null);
-  api.agentRetract.mockResolvedValue(undefined); api.agentVoice.mockResolvedValue(undefined); api.cancelSession.mockResolvedValue(undefined);
+  api.agentRetract.mockResolvedValue(undefined); api.cancelSession.mockResolvedValue(undefined);
   api.agentStop.mockResolvedValue(undefined); api.workerCancel.mockResolvedValue({ cancelled: true });
   api.agentHistoryList.mockImplementation(async (query: { member_id?: number; limit?: number }) => ({ turns: (query.member_id === 3 ? rows : []).slice(0, query.limit ?? 50) }));
   api.core.mockImplementation(async (method: string, params?: { id?: string; member_id?: number; turn_id?: number; version?: number }) => {

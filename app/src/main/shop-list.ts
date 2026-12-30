@@ -13,6 +13,14 @@ export interface ListedProduct {
 
 const number = String.raw`\p{Nd}+(?:[.,'’\u066b\u066c\u202f\u00a0 ]\p{Nd}+)*`;
 let priceStart: RegExp;
+let sizesFirst: RegExp;
+
+function sizePattern(): RegExp {
+  const units = new Set(Intl.supportedValuesOf("unit").flatMap(unit => (["short", "narrow"] as const).map(unitDisplay =>
+    new Intl.NumberFormat("en", { style: "unit", unit, unitDisplay }).formatToParts(2).find(part => part.type === "unit")!.value)));
+  const unit = [...units].sort((a, b) => b.length - a.length).map(sign => sign.replace(/[.*+?${}()|[\]\\/]/g, "\\$&")).join("|");
+  return new RegExp(String.raw`^(?:[^\p{Nd}\p{P}\p{Sc}]{0,12}${number}\s*(?:${unit})\s*[,，、;；·|｜]\s*)+`, "iu");
+}
 
 function pricePattern(): RegExp {
   const signs = new Set<string>();
@@ -33,7 +41,7 @@ function pricePattern(): RegExp {
   return new RegExp(`^(?:${lead})??(?:${prefix}|${suffix})`, "u");
 }
 
-const separator = /^\s*[,，、:：;；·]?\s*/u;
+const separator = /^\s*[,，、:：;；·|｜]?\s*/u;
 const file = /\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|txt|csv|json|xml|md|zip|rar|gz|7z|dmg|exe|pkg|apk|png|svg|jpe?g|gif|webp|avif|mp[34]|mov|wav|webm)$/i;
 
 function listedItem(source: string): ListedProduct | null {
@@ -48,10 +56,12 @@ function listedItem(source: string): ListedProduct | null {
   } catch { return null; }
   const tail = source.slice(link.end - 1).replace(/\*\*/g, "").replace(separator, "").trimEnd();
   if (tail.includes("](")) return null;
-  const amount = /\p{Nd}/u.test(tail) && (priceStart ??= pricePattern()).exec(tail);
-  const end = amount ? tail.slice(amount[0].length).search(/,(?!\p{Nd})|:\s|[，、;；：·]|\s+[—–]\s/u) : -1;
-  const price = !amount ? "" : end < 0 ? tail : tail.slice(0, amount[0].length + end).trimEnd();
-  const about = tail.slice(price.length).replace(separator, "").replace(/^[—–]\s+/u, "");
+  const sizes = /\p{Nd}/u.test(tail) ? (sizesFirst ??= sizePattern()).exec(tail)?.[0] ?? "" : "", rest = tail.slice(sizes.length);
+  const amount = /\p{Nd}/u.test(rest) && (priceStart ??= pricePattern()).exec(rest);
+  const end = amount ? rest.slice(amount[0].length).search(/,(?!\p{Nd})|[:.]\s|[，、;；：·。|｜]|\s+[—–]\s/u) : -1;
+  const price = !amount ? "" : end < 0 ? rest : rest.slice(0, amount[0].length + end).trimEnd();
+  const words = rest.slice(price.length).replace(/^\s*[.。]\s*/u, "").replace(separator, "").replace(/^[—–]\s+/u, "");
+  const about = price && sizes ? [sizes.replace(/\s*[,，、;；·|｜]\s*$/u, ""), words].filter(Boolean).join(" · ") : sizes + words;
   const title = link.label.trim();
   return { title, price, about, store: page.hostname.replace(/^www\./, ""), url, line: [title, tail, link.target].filter(Boolean).join("\n") };
 }

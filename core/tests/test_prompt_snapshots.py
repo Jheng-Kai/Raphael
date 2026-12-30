@@ -6,8 +6,9 @@ from datetime import timezone
 from pathlib import Path
 
 import pytest
+from harness_kit import message_args
 
-from agent.conftest import FakeActions, FakeOpenRouter
+from agent.conftest import FakeOpenRouter
 from agent.test_service import Rig
 from background.conftest import Plugins, Rig as TaskRig, report, until
 from members.conftest import QuietModel
@@ -16,7 +17,7 @@ from prompt_snapshots import COMMAND, SNAPSHOTS, WRITE, writing
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import NEW_INSTRUCTIONS, Event
 from raphael_core.agent.interruption import RESUME_NOTE
-from raphael_core.agent.progress_updates import IN_MESSAGES, ProgressUpdates
+from raphael_core.agent.progress_updates import ProgressUpdates
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.computer.syntax import introduced
 from raphael_core.failures import failure_ledger
@@ -122,7 +123,7 @@ async def ask(rig, member_id):
 async def test_an_owner_turn_on_an_api_model_sends_the_committed_prompt_and_tools(conn, tmp_path, data, speaker):
     client = FakeOpenRouter()
     team = Team(conn, tmp_path)
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory)
+    rig = Rig(conn, client, team=team.members, memory=team.memory)
     try:
         member = team.members.store.create_member(**MEMBER, model="")
         client.chats = [live_said("Ready.")]
@@ -144,13 +145,15 @@ async def test_an_owner_turn_on_a_command_line_brain_starts_it_with_the_committe
 ):
     client = FakeOpenRouter()
     team = Team(conn, tmp_path)
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory)
+    rig = Rig(conn, client, team=team.members, memory=team.memory)
     started = []
 
     async def run(driver, **kwargs):
         started.append((driver.hidden, kwargs["system"], kwargs["user"]))
         yield Event("session", "snapshot")
-        yield Event("final", "Ready.")
+        [loop] = rig.service._cli_loops
+        await loop._tool("answer", "send_message", message_args("Ready.", end_turn=True))
+        yield Event("final", "Private.")
 
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["never-started"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
@@ -235,14 +238,15 @@ def stopped(messages):
     return messages
 
 
-def reminder(suffix=""):
+def reminder():
     now = [0.0]
     updates = ProgressUpdates(lambda: now[0])
     now[0] = 180.0
-    return updates.reminder(suffix)
+    return updates.reminder()
 
 
 def loop_notes():
+    from raphael_core.agent.chat_messages import AFTER_WORK, MIGRATION, REMINDER
     rates = {"query": "rates"}
     found, page = ok("Rates are unchanged."), ok("The rates page.")
     hint = first_note([("web_search", rates, found)])
@@ -281,6 +285,9 @@ def loop_notes():
         ("a call while delegated work runs", WAITING_FOR_WORK),
         ("an open call when the task is stopped", left_open(stopped)),
         ("an open call when the task reaches its limit", left_open(_settled)),
+        ("an old session", MIGRATION),
+        ("an unsent answer", REMINDER),
+        ("work after sending", AFTER_WORK),
         ("a reply cut off by the output limit", CONTINUE_TEXT),
         ("a reply that promises work and makes no call", CONTINUE_NOW),
         ("a reply that went round in circles, in its place", REPETITION_LOOP_INTERRUPTED),
@@ -296,8 +303,7 @@ def loop_notes():
         ("a task at its limit", WRAP_UP),
         ("screenshots from the computer", json.dumps(shots[-1]["content"], ensure_ascii=False, indent=2)),
         ("a screenshot left out of the saved conversation", without_computer_images(shots)[-1]["content"]),
-        ("a long silence in an owner turn", reminder(IN_MESSAGES)),
-        ("a long silence in a task or a command line turn", reminder()),
+        ("a long silence in a chat turn", reminder()),
         ("a turn continued after an interruption", RESUME_NOTE),
         ("a command line turn continued after a failure", cli.RECOVER),
         ("a command line turn whose computer tools changed", cli.COMPUTER_CHANGED),

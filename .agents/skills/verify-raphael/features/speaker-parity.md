@@ -2,7 +2,7 @@
 
 R-AG-PARITY-01..03 cover the shared tool/capability contract, private long-work lane,
 Raphael owner instructions, draft preference and movable coordination. Models,
-permission cards, approvals and Alt+Space ownership stay unchanged.
+permission cards, approvals and the ownership of Raphael's shortcut stay unchanged.
 
 ## Speaker prompts (R-TOOL-19)
 
@@ -40,7 +40,6 @@ present in these surfaces today; a surface that gains it renders its own system'
   moving the primary, including identity 0 without a role.
 - core/tests/background/test_private_self_lane.py captures actual API/CLI worker offers
   and exercises named-conversation self-work, selected brain, idempotency and cancellation.
-- core/tests/agent/test_answers.py checks the quick voice owner instruction.
 - core/tests/members/test_service.py checks persisted draft preference and real primary role.
 - app/src/main/member-details.test.ts checks the same switch calls for Raphael and members.
 

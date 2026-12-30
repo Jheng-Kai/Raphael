@@ -6,6 +6,11 @@ import { toaster } from "./ui";
 
 const LINK = '[data-act="open-url"]';
 
+export function openWebLink(raw: string, call = false): void {
+  const url = call && raw.startsWith("tel:") && phone(raw.slice(4)) ? raw : messageLinkUrl(raw);
+  if (url) void api.openExternalUrl(url).catch(error => toaster.info(describeError(error)));
+}
+
 let installed = false;
 
 export function installLinkOpener(): void {
@@ -18,8 +23,7 @@ export function installLinkOpener(): void {
     event.preventDefault();
     event.stopPropagation();
     const raw = link.dataset.url ?? "";
-    const url = link.matches(".message-places .shop-links a, .message-cars .trip-row > a") && raw.startsWith("tel:") && phone(raw.slice(4)) ? raw : messageLinkUrl(raw);
-    if (url) void api.openExternalUrl(url).catch(error => toaster.info(describeError(error)));
+    openWebLink(raw, link.matches(".message-places .shop-links a, .message-cars .trip-row > a"));
   };
   document.addEventListener("click", press, true);
   document.addEventListener("auxclick", press, true);

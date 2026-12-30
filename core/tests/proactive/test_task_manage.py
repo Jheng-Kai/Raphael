@@ -23,8 +23,7 @@ def desk(rig, conn):
 @pytest.fixture
 async def app(tmp_path):
     made = App(data_dir=tmp_path, fake_llm=True, load_kit=lambda: SimpleNamespace())
-    for key, value in (("agent_model", "openai/gpt-6-luna"), ("quick_model", "openai/gpt-6-luna")):
-        await made.call("settings.set", {"key": key, "value": value})
+    await made.call("settings.set", {"key": "agent_model", "value": "openai/gpt-6-luna"})
     yield made
     await made.aclose()
 

@@ -14,7 +14,7 @@ import {
 import { formatPerMinute, formatPerMtok } from "./pricing";
 import { modelMark, providerMark } from "./provider-marks";
 import { genericMark } from "./service-mark";
-import { CLIS, cliModels } from "./cli-brains";
+import { CLIS, cliBilling, cliModels, cliStatus } from "./cli-brains";
 import { knownClis } from "./brain-lists";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, ModelCatalog, ModelRole, ModelProvider } from "./types";
 import { btn, closeMenu, dotted, esc, ico, menuIsOpenFor, openMenu, patchHTML, row, sel, setSelection } from "./ui";
@@ -58,7 +58,7 @@ export function fitFor(model: CatalogModel, role: PickerRole): { usable: boolean
 
 export const planRef = (ref: string): boolean => ref.startsWith("cli:") || ref.startsWith("@chatgpt:");
 
-export const onPlan = (model: CatalogModel): boolean => planRef(model.id) || model.billing_source === "subscription";
+export const onPlan = (model: CatalogModel): boolean => model.billing_source !== "api_key" && (planRef(model.id) || model.billing_source === "subscription");
 
 export const usableFor = (model: CatalogModel, role: PickerRole): boolean => fitFor(model, role).usable;
 
@@ -69,6 +69,7 @@ const tokenPair = (m: CatalogModel): string => `${perMtok(m.input_per_mtok)} / $
 const hasTokenPrice = (m: CatalogModel): boolean => m.input_per_mtok !== null || m.output_per_mtok !== null;
 
 export function priceText(model: CatalogModel, role: PickerRole): string {
+  if (model.billing_source === "api_key") return t("providers.apiKey");
   if (onPlan(model)) return t("brains.subscription");
   if (role === "image" || role === "video") return mediaPrice(model);
   if (model.variable_price) return t("picker.varies");
@@ -356,8 +357,6 @@ export interface ModelPickerOptions {
   onDeleteLocal?: (name: string) => void;
   onFavorite?: (id: string, on: boolean) => void;
   lead?: PickerLead;
-  inheritFrom?: string;
-  defaultEffort?: string;
   shipped?: string;
 }
 
@@ -441,10 +440,11 @@ function pickerModels(o: ModelPickerLook): CatalogModel[] {
 
 export function chooserSources(o: ModelPickerLook): ChooserSource[] {
   const models = pickerModels(o);
-  const sources: ChooserSource[] = o.role === "answer" ? CLIS.map((known) => ({
-    id: `cli:${known.id}`, name: known.name, kind: known.mark, group: "subscriptions" as const,
-    cli: o.clis?.find((c) => c.id === known.id), models: models.filter((m) => connectionId(m) === `cli:${known.id}`),
-  })) : [];
+  const sources: ChooserSource[] = o.role === "answer" ? CLIS.map((known): ChooserSource => {
+    const cli = o.clis?.find(c => c.id === known.id), id = `cli:${known.id}`;
+    return { id, name: known.name, kind: known.mark, group: cli?.pay_per_use ? "api" : "subscriptions", cli,
+      models: models.filter(m => connectionId(m) === id) };
+  }) : [];
   const planModels = models.filter((m) => connectionId(m) === "chatgpt");
   if (o.role !== "image" && (o.chatgpt !== undefined || planModels.length)) sources.unshift({ id: "chatgpt", name: "ChatGPT", kind: "openai", group: "subscriptions", account: o.chatgpt, models: planModels });
   for (const provider of o.providers ?? []) {
@@ -460,7 +460,7 @@ export function chooserSources(o: ModelPickerLook): ChooserSource[] {
     }
   }
   if (o.local) sources.push({ id: "local-speech", name: t("chooser.localSpeech"), kind: "", group: "local", models: [] });
-  return sources.filter((source) => source.id === "local-speech" || connectedTo(o, source.id) || (source.group === "subscriptions" && holdsCurrent(o, source)));
+  return sources.filter((source) => source.id === "local-speech" || connectedTo(o, source.id) || ((source.group === "subscriptions" || source.cli) && holdsCurrent(o, source)));
 }
 
 export const holdsCurrent = (o: ModelPickerLook, source: ChooserSource): boolean => {
@@ -471,7 +471,7 @@ export const holdsCurrent = (o: ModelPickerLook, source: ChooserSource): boolean
 export const sourceConnected = (o: ModelPickerLook, source: ChooserSource): boolean => source.id === "local-speech" || connectedTo(o, source.id);
 
 export function chooserPrice(model: CatalogModel, models: readonly CatalogModel[], role: PickerRole): string {
-  if (onPlan(model)) return "";
+  if (onPlan(model) || model.billing_source === "api_key") return "";
   if (role === "image" || role === "video") return priceText(model, role);
   if (model.free || model.variable_price || model.per_minute !== null || hasTokenPrice(model)) return priceText(model, role);
   const raw = model.id.replace(/^@[^:]+:/, "");
@@ -535,17 +535,15 @@ function choiceOf(o: ModelPickerLook): { name: string; source: string; provider:
   if (!baseRef(o.current) && !o.lead && !o.local?.active) return { name: t("media.unset"), source: "", provider: "" };
   if (unconnectedChoice(o)) return { name: t("media.unset"), source: "", provider: "" };
   const models = [...(o.catalog ? modelsFor(o.catalog, o.role).filter((m) => !m.id.startsWith("cli:")) : []), ...cliModels(o.clis ?? [], false)].map(localName);
-  const inherited = baseRef(o.current) === o.lead?.id && o.inheritFrom;
-  const ref = concreteCurrent(inherited ? { ...o, current: inherited } : o, models), model = models.find((m) => m.id === ref);
+  const ref = concreteCurrent(o, models), model = models.find((m) => m.id === ref);
   const local = o.local?.active ? faceTitle(o.local) : null;
   const name = local ? local.split(" · ").slice(1).join(" · ") : o.lead?.id === ref ? o.lead.name : model?.name ?? shortName(ref);
   const cli = CLIS.find((c) => ref.startsWith(`cli:${c.id}`))?.name;
   const from = local ? t("picker.tabLocal") : model ? connectionName(model) : ref.startsWith("cli:") ?
-    `${cli ?? ""} ${t("brains.subscription")}` : o.lead?.id === ref ? o.lead.source ?? t("chooser.same") : "";
+    `${cli ?? ""} ${cliBilling(ref, o.clis)}` : o.lead?.id === ref ? o.lead.source ?? t("chooser.same") : "";
   const stale = !!ref && !!o.catalog && !o.loading && !model && !local && o.lead?.id !== ref;
   if (stale) return { name, source: t("missing.retired"), provider: cli ?? from, model };
-  const source = inherited ? `${from} · ${t("services.sameAsAnswer")}` : from;
-  return { name, source, provider: cli ?? (!model && ref.startsWith("@chatgpt:") ? "ChatGPT" : from), model: local ? undefined : model };
+  return { name, source: from, provider: cli ?? (!model && ref.startsWith("@chatgpt:") ? "ChatGPT" : from), model: local ? undefined : model };
 }
 
 function buttonFace(o: ModelPickerLook): { inner: string; label: string } {
@@ -656,7 +654,7 @@ export function sourceStatus(source: ChooserSource, o: ModelPickerLook): string 
     if (source.account.plan_scope_granted === false) return t("brains.chatgptNoPlanShort");
     return t("brains.ready");
   }
-  return source.id.startsWith("cli:") ? !o.clis ? t("common.loading") : t(source.cli?.disconnected ? "brains.disconnected" : !source.cli?.installed ? "brains.missing" : source.cli.available ? "brains.ready" : "brains.signedOut") :
+  return source.id.startsWith("cli:") ? !o.clis ? t("common.loading") : cliStatus(source.cli) :
     modelCount(source.group === "local", source.id === "local-speech" && Array.isArray(o.local?.models) ? o.local.models.length : source.models.length);
 }
 
@@ -742,7 +740,7 @@ class MountedPicker implements ModelPicker {
     const models = pickerModels(this.o);
     this.draft = unconnectedChoice(this.o) ? "" : concreteCurrent(this.o, models); this.effort = effortOf(this.o.current, models);
     this.localDraft = this.o.local?.active ?? null;
-    const shown = this.inherits() ? this.effortModel()?.id ?? this.draft : this.draft;
+    const shown = this.draft;
     this.source = this.localDraft ? "local-speech" : models.find((m) => m.id === shown)?.provider_id ??
       (shown.startsWith("cli:") ? shown.split(":").slice(0, 2).join(":") : shown.startsWith("@") ? shown.slice(1).split(":")[0] : "openrouter");
     if (!this.sources().some((source) => source.id === this.source)) this.source = this.sources()[0]?.id ?? this.source;
@@ -883,7 +881,9 @@ class MountedPicker implements ModelPicker {
       this.paintFooter(); return;
     }
     if (source.id.startsWith("cli:") && !source.cli?.available) {
-      pane.innerHTML = head + `<div class="mc-empty"><p>${esc(t(source.cli?.disconnected ? "brains.disconnected" : source.cli?.installed ? "chooser.loginNote" : "chooser.installNote"))}</p>${this.o.clis ? btn(esc(t(source.cli?.installed ? "brains.connect" : "brains.install")), "", ' data-dlg="login"') : esc(t("common.loading"))}</div>`;
+      const info = source.cli?.pay_per_use || source.cli?.logged_in === null ? cliStatus(source.cli)
+        : t(source.cli?.disconnected ? "brains.disconnected" : source.cli?.installed ? "chooser.loginNote" : "chooser.installNote");
+      pane.innerHTML = head + `<div class="mc-empty"><p>${esc(info)}</p>${this.o.clis ? btn(esc(t(source.cli?.installed ? "brains.connect" : "brains.install")), "", ' data-dlg="login"') : esc(t("common.loading"))}</div>`;
       this.paintFooter(); return;
     }
     const previous = pane.querySelector(".mc-search");
@@ -931,14 +931,14 @@ class MountedPicker implements ModelPicker {
       if (!list.rows.length) html = `<p class="${loading ? "mc-empty" : "empty-card"}">${loading ? spinnerHTML() : esc(t(missing ? "missing.models" : source.models.length ? "conn.noMatch" : "chooser.empty"))}</p>`;
       patchHTML(listEl, html);
     }
-    if (source.group === "subscriptions" && !source.models.length && (source.cli?.available || source.account?.signed_in)) {
+    if (!source.models.length && (source.cli?.available || source.account?.signed_in)) {
       patchHTML(listEl, `<div class="empty-card mc-unread" role="status"><span>${esc(t("missing.models"))}</span>${btn(esc(t("page.retry")), "sm", ' data-dlg="reload"')}</div>` +
         (this.sources().some((each) => each.models.length) ? "" : noticeHTML("noModels", "models")));
     }
     const model = this.effortModel();
     const supported = model?.reasoning_efforts ?? [];
-    const levels = this.inherits() || source.models.some((m) => m.id === model?.id) ? orderedEfforts(supported) : [];
-    if (!offersEffort(model, this.effort)) this.effort = (this.o.defaultEffort && supported.includes(this.o.defaultEffort) ? this.o.defaultEffort : model?.default_effort) ?? supported[0] ?? "";
+    const levels = source.models.some((m) => m.id === model?.id) ? orderedEfforts(supported) : [];
+    if (!offersEffort(model, this.effort)) this.effort = model?.default_effort ?? supported[0] ?? "";
     const efforts = this.dialog!.el.querySelector(".mc-effort")!;
     efforts.innerHTML = levels.length && this.effort !== "persistent" ? effortSliderHTML(levels, this.effort) : "";
     efforts.querySelector("input")?.setAttribute("data-k", "model-effort");
@@ -958,7 +958,7 @@ class MountedPicker implements ModelPicker {
     const held = this.held;
     this.o = { ...this.o, loading: true }; this.paint();
     try {
-      const [catalog, clis] = await Promise.all([api.modelsCatalog(), api.brainsCli()]);
+      const [catalog, clis] = await Promise.all([api.modelsCatalog(), api.brainsCli(!!this.selectedSource()?.cli)]);
       held.picker.o = { ...held.picker.o, catalog, clis: clis.clis };
     } catch { }
     finally { held.picker.o = { ...held.picker.o, loading: false }; held.picker.paint(); }
@@ -1040,10 +1040,8 @@ class MountedPicker implements ModelPicker {
     const same = ref === this.o.current || (alias && effort === (effortOf(this.o.current, [model!]) || model?.default_effort || ""));
     this.close(); if (!same || this.o.local?.active) this.o.onChoose(ref);
   }
-  private inherits(): boolean { return !!this.o.inheritFrom && this.draft === this.o.lead?.id; }
   private effortModel(): CatalogModel | undefined {
     if (this.o.role === "cleanup") return undefined;
-    const id = this.inherits() ? concreteCurrent({ ...this.o, current: this.o.inheritFrom! }) : this.draft;
-    return pickerModels(this.o).find((m) => m.id === id);
+    return pickerModels(this.o).find((m) => m.id === this.draft);
   }
 }

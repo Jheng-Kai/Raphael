@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from raphael_core.agent.speaker import RAPHAEL
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.team import STOP_WORK, TEAM_TIER, TEAM_TOOLS, team_tool, team_tools_for, worker_definition
@@ -67,14 +69,19 @@ async def test_a_member_cannot_stop_the_work_it_is_running_in(make_rig, monkeypa
     assert rig.task(child).state == "queued" and rig.task(parent).state == "waiting"
 
 
-def test_the_tool_is_one_of_the_team_tools_every_member_finds_but_the_default_prompt_does_not_list():
+@pytest.mark.parametrize("interactive", [True, False], ids=["private", "background"])
+def test_the_tool_is_one_of_the_team_tools_every_member_finds_but_the_default_prompt_does_not_list(interactive):
     assert STOP_WORK in TEAM_TOOLS
     assert team_tool(STOP_WORK).schema == worker_definition(STOP_WORK)["function"]["parameters"]
     assert team_tool(STOP_WORK).schema["properties"].keys() == {"task_id"}
     writer = replace(RAPHAEL, id=1, name="Writer")
     team = team_of(writer)
-    assert STOP_WORK not in team_tools_for(team, writer)
-    snapshot = take_snapshot(None, speaker=writer, team=TEAM_TOOLS, memory=True, interactive=True, max_tier=Tier.T3)
+    tools = team_tools_for(team, writer)
+    snapshot = take_snapshot(None, speaker=writer, team=tools, memory=True, interactive=interactive, max_tier=Tier.T3)
+    before = take_snapshot(None, speaker=writer, team=[name for name in tools if name != STOP_WORK], memory=True,
+                           interactive=interactive, max_tier=Tier.T3)
     assert STOP_WORK in snapshot.work and STOP_WORK not in snapshot.listed()
-    assert STOP_WORK in [item["function"]["name"] for item in snapshot.find("stop one of my background tasks")[0]]
+    assert snapshot.definitions == before.definitions
+    for query in (STOP_WORK, "stop one of my background tasks", "stop the long one"):
+        assert STOP_WORK in [item["function"]["name"] for item in snapshot.find(query)[0]]
     assert snapshot.reveal(STOP_WORK).tier == TEAM_TIER

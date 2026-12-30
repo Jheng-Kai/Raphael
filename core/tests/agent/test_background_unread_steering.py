@@ -70,7 +70,10 @@ def cli_task(agent, background, monkeypatch, tmp_path, *, reads=False, way="answ
                 loop.execute = execute
                 state.results.append(await loop._tool("t1", "local_time", {}))
                 await state.finish.wait()
-            yield Event("final", "The visit is planned.")
+                await loop._tool("answer", "send_message", {"message": "The visit is planned."})
+            elif loop.delivery:
+                loop.delivery.send("answer", {"message": "The visit is planned."})
+            yield Event("final", "Private.")
 
     monkeypatch.setattr(cli, "Driver", Driver)
     brains = agent.service._cli_brains
@@ -118,9 +121,9 @@ async def test_words_said_during_a_background_final_reply_are_read_and_the_reply
     async def finishing(**kwargs):
         started.set()
         await release.wait()
-        return report("The visit is on Sunday.")
+        return turn("", [call("send_message", {"message": "The visit is on Sunday."}, "first")])
 
-    background.client.replies = [finishing, report("The visit is on Monday.")]
+    background.client.replies = [finishing, turn("", [call("send_message", {"message": "The visit is on Monday."}, "second")]), turn("Private.")]
     origin, task_id = start_task(agent, background)
     await asyncio.wait_for(started.wait(), 5)
     said = await asyncio.wait_for(typed(agent, "Make it Monday"), 2)
@@ -490,12 +493,14 @@ async def test_a_private_worker_publishes_the_line_after_owner_input_once(wired)
         await release.wait()
         return turn("", [call("local_time", {}, "first")])
 
-    background.client.replies = [first, turn("Monday works.", [call("local_time", {}, "next")]), report("Leave at nine.")]
+    background.client.replies = [first, turn("", [call("send_message", {"message": "Monday works."}, "update"),
+                                                   call("local_time", {}, "next")]),
+                                 turn("", [call("send_message", {"message": "Leave at nine."}, "end")]), turn("Private.")]
     origin, task_id = start_task(agent, background)
     await asyncio.wait_for(started.wait(), 5)
     await typed(agent, "Use Monday")
     release.set()
     await until(lambda: background.task(task_id).state == "done")
-    assert [str(request["messages"]).count(cli.HANDOVER) for request in background.client.chat_calls] == [0, 1, 0]
+    assert [str(request["messages"]).count(cli.HANDOVER) for request in background.client.chat_calls] == [0, 1, 0, 0]
     lines = [m["text"] for m in agent.history.messages([origin])[origin] if m["kind"] == "reply"]
     assert len(lines) == 2 and "Monday works." in lines[0] and "Leave at nine." in lines[1]

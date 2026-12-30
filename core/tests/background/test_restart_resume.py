@@ -39,7 +39,7 @@ async def test_a_task_cut_by_a_restart_resumes_once_with_its_earlier_steps(make_
     assert new.state == "queued" and new.session_id == "review"
     assert history.get(turn) is None and history.get(new.turn_id).conversation_id == original.conversation_id
     assert [entry["id"] for entry in files.shared_entries(f"turn:{new.turn_id}")] == [shared.stored_id]
-    assert later.task(old).announced and not later.task(old).report_text
+    assert not later.task(old).report_text
     later.service.use_attachment_store(files)
     later.client.replies = [report("Reviewed.")]
     later.service.start()
@@ -62,10 +62,8 @@ async def test_a_resumed_task_cut_by_a_second_restart_ends_interrupted(make_rig)
     second.service._store.start(resumed.id)
 
     third = make_rig()
-    third.service.announce_pending()
-    [ended] = third.reports()
-    assert (ended["task_id"], ended["state"], ended["text"]) == (
-        resumed.id, "interrupted", phrase("en", "worker_interrupted", steps="0"))
+    ended = third.task(resumed.id)
+    assert (ended.state, ended.report_text) == ("interrupted", phrase("en", "worker_interrupted", steps="0"))
     assert third.conn.execute("SELECT COUNT(*) FROM worker_tasks").fetchone()[0] == 2
 
 

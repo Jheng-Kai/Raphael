@@ -11,7 +11,7 @@ icon scenes include `accounts-menu`, `accounts-relogin-menu`, `server-menu`, `me
 `computer-maintenance-menu` and `safety-rules-icons`. The `raphael-skills`,
 `connector-uninstalled` and `project-folder-remove` journeys exercise the red confirmation before removing.
 The recent folder's × uses the ordinary menu icon colour and opens this confirmation (R-UI-184).
-`messaging-paired-aligned` checks the red Telegram unplug and its placement, `telegram-disconnect-ask` checks its
+`messaging-paired-aligned` checks Disconnect beside the person after opening the bot row, `telegram-disconnect-ask` checks its
 confirmation, and `telegram-disconnected` checks cancellation and return to setup. `work-messaging-pairing` shows
 Slack and Discord pairing.
 `missing-provider-repair` shows the provider's Remove button.
@@ -43,9 +43,9 @@ like any other and nothing shows milliseconds, prices are counted in words, a fa
 without MCP or CLI, a model is named by its catalogue name, `auto.awake` ("Stay awake") has its line, and a new person starts with no city,
 no search service that needs a key they have not got, the dictation language of the language they picked in the guide and
 no shipped model shown as chosen while its connection is missing. Selected scenes: usage, usage-empty, usage-allowances-chatgpt,
-usage-owner, quick-model-menu, model-sync, model-choices-local, settings-chatgpt-row,
+usage-owner, model-sync, model-choices-local,
 missing-search, missing-search-repair, missing-vision, missing-pdf, missing-card, missing-card-repair, missing-provider,
-missing-model-list, onboarding-tools, onboarding-abilities,
+onboarding-tools, onboarding-abilities,
 connect-apps-categories and plugins-store (the store rows check knows a connected app's `conn.tab.installed` ("Connected") lives inside its one
 button), both themes at 1120,720,1920x1080. Not changed, and open for a decision: the monthly limit
 (it has no field, and `chat-usage-limit` still points at the usage page), the key beside the usage page, the guide's
@@ -62,7 +62,7 @@ themes at 1120,720,1920x1080.
 ## Delete dialog and the member's colour on switches
 
 See [Conversation](conversation.md#the-delete-dialog) for R-UI-146: the one delete
-dialog is a small one (title, one sentence, Cancel and a red Delete at the right, no × and no lines). See
+dialog is a small one (title, one sentence, Cancel and a red Delete that share its width, no × and no lines). See
 [Members](members.md#a-members-colour-on-its-switches) for R-UI-147: a switch that is on in a
 member's panel or settings page wears the member's colour. Selected scenes: the delete scenes listed in both
 sections, member-maker, member-maker-taken, member-panel-details, details, raphael-details, the member-switch
@@ -98,6 +98,7 @@ See [Agent and external-input security boundaries](security-boundaries.md) for c
 ## Member panel tabs
 
 R-PANEL-01 through R-PANEL-04 cover the member panel. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for Details / Library / Computer navigation, routines, messaging channels, delivered files and local Docker recovery, the selected scene matrix and native/judge limits. [Conversation](conversation.md#member-panel-destinations) and [Daily work](daily-work.md#work-and-files-in-the-member-panel) map the affected consumers.
+Side chat (R-SIDE-CHAT-01 to R-SIDE-CHAT-05) is saved per private conversation and opens in Details. See [Members](members.md#member-panel-tabs) and [Conversation](conversation.md#member-panel-destinations).
 
 ## App updates and attachment limits
 
@@ -183,7 +184,7 @@ containers are in [Member computer](member-computer.md).
 See [Conversation](conversation.md#pending-conversation-questions-and-readable-results)
 for R-OWNER-03, R-CARD-09 and R-CARD-10, page-independent pending questions, the existing
 bring RPC in private/room scope, one-line permission labels and readable result
-projection. The selected seven new scenes and representative shared consumers
+projection. The selected scenes and representative shared consumers
 are listed there. The selected look matrix and visual review apply; native and
 live-provider acceptance remain deferred. Judge requires external references and
 authorized network access.
@@ -246,9 +247,9 @@ details-routines and automation-edit. Use both themes at
 
 ## Owner-PC commands
 
-Every turn and task runs them hidden, with the card; only a quick question shows anything on the owner's screen
+Every turn and task runs them hidden, with the card; one that opens something here needs a request made at this computer
 (R-PC-01, R-PC-02, R-PC-06): see
-[member-computer.md](member-computer.md#the-owners-screen-is-a-quick-questions-hidden-commands-are-every-turns-r-pc-01-r-pc-02-r-pc-06), and
+[member-computer.md](member-computer.md#nothing-operates-the-owners-screen-hidden-commands-are-every-turns-r-pc-01-r-pc-02-r-pc-06), and
 [member-computer.md](member-computer.md#owner-pc-commands-hidden-every-turns-with-the-card-see-above) for the
 stored command mode, first consent, subsequent approvals and background job gate.
 Settings has no control for the mode.
@@ -365,7 +366,7 @@ caller timeout. A failed answer names the selected model, a localized failure an
 an actionable next step; successful history records the actual answering model.
 
 Focused evidence: core/tests/agent/test_composio.py (21), test_persona.py (121),
-test_model_choice.py (11), test_service.py (174), test_routing.py (111),
+test_model_choice.py (11), test_service.py (174),
 core/tests/test_connectors.py (91), core/tests/brain/test_provider_registry.py (26),
 test_providers_more.py (48). All use fakes or mock transports. No live owner
 Composio, Gmail, OpenRouter, judge or live verification was exercised.
@@ -413,7 +414,7 @@ CARGO_TARGET_DIR apply.
 
 The app has no Home page (R-UI-114 is retired): it opens on Raphael's conversation; see [Navigation](navigation.md).
 CLI envelope parsing is shared by
-normal, quick, resumed, failure, room and background routes; see
+normal, resumed, failure, room and background routes; see
 [Conversation](conversation.md). The ordinary orb has no Stop; focused double-Escape
 and permission/question actions remain. See [Dictation](dictation.md).
 
@@ -650,7 +651,7 @@ See member-computer.md and connections-mcp.md for the lifecycle and native steps
 The host adapter is the sole OS-specific Docker launch boundary. Native catalog
 journeys disable the computer adapter, so they cannot start Docker incidentally.
 
-The OpenRouter model chooser uses the existing settings/quick/member
+The OpenRouter model chooser uses the existing settings and member
 chooser scenes and the explicit native `model-picker` journey. See
 settings-appearance.md for model identity, effort, price and fake-provider boundaries.
 Only a public model-list read is authorized; no paid OpenRouter request is accepted.
@@ -840,9 +841,9 @@ without another layout, and newest-page reads skip the earlier-page scroll ancho
 [Members](members.md#motion-cost) maps R-PERF-01, bounded event reads, sampled loops and the mixed-state main-thread budget.
 
 
-## First unseen private turn
+## First unseen message
 
-See [Conversation](conversation.md#first-unseen-private-turn) for R-UI-96, migration 57, visit lifetime, paging, scroll and unchanged-line contracts. Selected scenes: thread-new-divider, thread-new-divider-short, thread-new-divider-stays, thread-new-divider-return, thread-new-divider-latest, chat, busy-team-thread, busy-team-follow and send-prompt, both themes at 1120,720,1920x1080.
+See [Conversation](conversation.md#first-unseen-message) for R-UI-96, the saved message, room receipts, fallback turn, first-frame count, paging and scroll contracts. Selected scenes: thread-new-divider, thread-new-divider-short, thread-new-divider-stays, thread-new-divider-return, thread-new-divider-latest, chat, busy-team-thread, busy-team-follow and send-prompt, both themes at 1120,720,1920x1080.
 
 ## Durable owner inbox
 

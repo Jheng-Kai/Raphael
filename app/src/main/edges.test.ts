@@ -40,7 +40,7 @@ test("the Connections pill wears the rim in the list and none on the rail, and t
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side .side-foot .sidebar-apps")).toContain("box-shadow: inset 0 0 0 1px light-dark(var(--field-edge), var(--edge-rim))");
   expect(rule(sidebar, ':root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn)')).toContain("box-shadow: none");
-  expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach")).toContain("border: var(--hair) solid light-dark(var(--key-edge), var(--float-edge)); background: light-dark(var(--well), var(--float-ctl)); box-shadow: none");
+  expect(rule(styles, ".page-agent .cmp-bar .btn:is(.cmp-attach, .cmp-voice)")).toContain("border: var(--hair) solid light-dark(var(--key-edge), var(--float-edge)); background: light-dark(var(--well), var(--float-ctl)); box-shadow: none");
 });
 
 test("what stands on the page by itself is a step lighter than the page in both themes, with a hairline edge, and grows a little deeper under the pointer", () => {
@@ -52,15 +52,15 @@ test("what stands on the page by itself is a step lighter than the page in both 
   const standing: Record<string, string[]> = {
     "sidebar.css": [".side .btn.icon.mb-tool[data-col], :root:not([data-sidebar-collapsed]) .side .mb-top .rz-entry", ".side .side-foot .sidebar-apps"],
     "conversations.css": [".conversation-trigger .mb-pill::before", ".peer-pill"],
-    "agent.css": [".page-agent .btn.conversation-latest", ".composer"],
+    "agent.css": [".page-agent .btn.waiting-cards, .page-agent .btn.conversation-latest", ".composer"],
     "member-panel.css": [".mb-det .mb-card"],
     "proactive.css": [".rz-card"],
   };
   for (const [file, selectors] of Object.entries(standing)) for (const selector of selectors) expect(rule(read(file), selector), selector).toContain("background: var(--rise)");
-  const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .peer-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon";
-  expect(rule(styles, `${heads}, .page-agent .cmp-bar .btn.cmp-attach`)).toContain("border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise);");
+  const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .peer-chat > header, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon";
+  expect(rule(styles, `${heads}, .page-agent .cmp-bar .btn:is(.cmp-attach, .cmp-voice)`)).toContain("border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise);");
   expect(rule(styles, `${heads}:is(:hover, [aria-expanded="true"]):not(:disabled)`)).toContain("background: var(--rise-wash)");
-  expect(rule(styles, '.page-agent .cmp-bar .btn.cmp-attach:is(:hover, [aria-expanded="true"]):not(:disabled)')).toContain("background: var(--float-ctl-hover)");
+  expect(rule(styles, '.page-agent .cmp-bar .btn:is(.cmp-attach, .cmp-voice):is(:hover, [aria-expanded="true"]):not(:disabled)')).toContain("background: var(--float-ctl-hover)");
   expect(rule(read("members.css"), ".mb-det")).toContain("background: var(--content)");
 });
 
@@ -77,7 +77,7 @@ test("of a row of tabs only the chosen one has a fill, a dialog's title is 17 px
   expect(styles).not.toContain(".modal-body .tabs .tab");
   expect(rule(styles, '.tabs .tab:is([aria-selected="true"], [aria-pressed="true"])')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); ");
   expect(styles).not.toContain(".tabs.plain");
-  expect(styles).toContain("--fs-lg: 17px; --fs-h1: 22px;");
+  expect(styles).toContain("--fs-lg: 17px; --fs-xl: 20px; --fs-h1: 22px;");
   expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
   expect(rule(styles, ".modal-body h1:not(:where(.message-text *))")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
   const sidebar = read("sidebar.css");
@@ -184,27 +184,27 @@ test("an empty place for a computer card under a reply takes no room, so a start
   expect(read("agent.css")).toContain(".ra-body > [data-desktop-slot]:empty { display: none; }");
 });
 
-test("the one button at the composer's right is the same round in every state, in the member's colour where there is one and the theme's primary pair elsewhere", () => {
+test("Send and Stop share the member's colour where there is one and the theme's primary pair elsewhere", () => {
   const agent = read("agent.css");
-  const round = ".composer .cmp-bar .cmp-pair .btn";
+  const round = ".composer .cmp-bar .cmp-pair .btn.task-action";
   expect(rule(agent, round)).toContain("width: var(--pa-cmp-btn); height: var(--pa-cmp-btn);");
   expect(rule(agent, round)).toContain("border-radius: var(--r-pill); background: var(--round-fill, var(--accent)); box-shadow: none; color: var(--round-ink, var(--on-accent));");
-  expect(agent).toContain(".mb-chat[data-member-bubble] .composer .cmp-pair { --round-fill: var(--member-bubble); --round-ink: var(--mic-ink); }");
-  expect(agent).toContain(".mb-chat[data-member-bubble] .cmp-bar { --mic-ink: var(--on-tint-light); }");
-  expect(agent).toContain('.mb-chat[data-member-bubble="dark"] .cmp-bar { --mic-ink: var(--on-tint-dark); }');
+  expect(agent).toContain(":is(.mb-chat, .side-chat)[data-member-bubble] .composer .cmp-pair { --round-fill: var(--member-bubble); --round-ink: var(--mic-ink); }");
+  expect(agent).toContain(":is(.mb-chat, .side-chat)[data-member-bubble] .cmp-bar { --mic-ink: var(--on-tint-light); }");
+  expect(agent).toContain(':is(.mb-chat, .side-chat)[data-member-bubble="dark"] .cmp-bar { --mic-ink: var(--on-tint-dark); }');
   expect(agent).not.toMatch(/\.cmp-pair \.(?:btn\.)?cmp-(?:send|voice)[^{]*\{[^}]*(?:width:|background:)/);
 });
 
 test("latest wears the member's colour and its arrow the words of that member's bubble once news came while the owner read further up", () => {
   const agent = read("agent.css");
-  const marked = ".page-agent .mb-chat .btn.conversation-latest[data-news]";
+  const marked = ".page-agent :is(.mb-chat, .room-side-thread) .btn:is(.conversation-latest[data-news], .waiting-cards)";
   const body = (selector: string): string => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, [^{]*\\{([^}]*)\\}`).exec(agent)?.[1] ?? "";
   expect(body(marked)).toContain("background: var(--member-bubble)");
   expect(body(marked)).toContain("color: var(--member-ink)");
-  expect(rule(agent, ".mb-chat[data-member-bubble]")).toContain("--member-ink: var(--on-tint-light)");
-  expect(rule(agent, '.mb-chat[data-member-bubble="dark"]')).toContain("--member-ink: var(--on-tint-dark)");
-  expect(rule(agent, ".page-agent .btn.conversation-latest")).toContain("height: 32px");
-  expect(rule(agent, ".page-agent .btn.conversation-latest .i")).toContain("width: 20px");
+  expect(rule(agent, ":is(.mb-chat, .side-chat)[data-member-bubble]")).toContain("--member-ink: var(--on-tint-light)");
+  expect(rule(agent, ':is(.mb-chat, .side-chat)[data-member-bubble="dark"]')).toContain("--member-ink: var(--on-tint-dark)");
+  expect(rule(agent, ".page-agent .btn.waiting-cards, .page-agent .btn.conversation-latest")).toContain("height: 32px");
+  expect(rule(agent, ".page-agent .btn.waiting-cards .i, .page-agent .btn.conversation-latest .i")).toContain("width: 20px");
   for (const style of ["width: auto", "max-width: 100%", "white-space: nowrap", "font-size: var(--fs-sm)", "font-weight: var(--weight-medium)"]) expect(rule(agent, marked)).toContain(style);
   expect(agent).toContain(`${marked}:is(:hover, :active):not(:disabled) {`);
   expect(agent).not.toMatch(/conversation-latest\[data-news\][^{]*\{[^}]*color-mix/);
@@ -226,7 +226,7 @@ test("the track of a switch that is off is a wash over its ground, so a hovered 
 
 test("in the dark theme the composer's edge and the jump button's edge are the measured greys", () => {
   expect([token(dark, "composer-edge"), token(dark, "line-lit"), token(dark, "float-edge")]).toEqual(["#393939", "#4a4a4a", "#393939"]);
-  expect(rule(read("agent.css"), ".page-agent .btn.conversation-latest")).toContain("border: 1px solid var(--float-edge)");
+  expect(rule(read("agent.css"), ".page-agent .btn.waiting-cards, .page-agent .btn.conversation-latest")).toContain("border: 1px solid var(--float-edge)");
 });
 
 test("the hidden folder takes no room on the rail, open or not", () => {

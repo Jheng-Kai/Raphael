@@ -35,10 +35,13 @@ class CoreHost:
                            window=window if type(window) is int else None, not_sent=data.get("not_sent") is True) from None
             raise
 
-    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn:
+    async def answered(self, text: str, *, incomplete: bool = False) -> None:
+        await self._ask("host.answered", {"text": text, "incomplete": incomplete})
+
+    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None, reminder=False) -> Turn:
         reply = await self._ask(
             "host.chat", {"messages": list(messages), "tools": list(tools), **({"room": room} if room > 1 else {}),
-                          **({"max_tokens": max_tokens} if max_tokens is not None else {})},
+                          **({"max_tokens": max_tokens} if max_tokens is not None else {}), **({"reminder": True} if reminder else {})},
         )
         calls = [
             Call(
@@ -52,7 +55,7 @@ class CoreHost:
             if isinstance(call, dict)
         ]
         content, prompt_tokens = reply.get("content"), reply.get("prompt_tokens")
-        return Turn(content if isinstance(content, str) else "", calls, resume_work=reply.get("resume_work", ""),
+        return Turn(content if isinstance(content, str) else "", calls, resume_work=reply.get("resume_work", ""), send_note=reply.get("send_note"),
                     responses_output=reply.get("responses_output", []),
                     anthropic_output=reply.get("anthropic_output", []),
                     reasoning_output=reply.get("reasoning_output", {}),
@@ -65,9 +68,6 @@ class CoreHost:
         if reply.get("cut_off") is True:
             raise SummaryCut
         return reply["text"]
-
-    async def answered(self, text: str, *, incomplete: bool = False) -> None:
-        await self._ask("host.answered", {"text": text, **({"incomplete": True} if incomplete else {})})
 
     async def tool(self, call_id: str, name: str, arguments: dict) -> ToolOutcome:
         reply = await self._ask(
@@ -120,6 +120,7 @@ def _result(outcome: Outcome) -> dict:
         "detail": outcome.detail,
         "model_calls": outcome.model_calls,
         "tool_calls": outcome.tool_calls,
+        **({"reminder_failed": True} if outcome.reminder_failed else {}),
         **(
             {"messages": outcome.messages, "waiting_call": outcome.waiting_call}
             if outcome.messages is not None

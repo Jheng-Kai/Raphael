@@ -4,7 +4,7 @@ const api = vi.hoisted(() => ({
   statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })), core: vi.fn(), agentHistoryList: vi.fn(),
   membersGreet: vi.fn(async () => ({ turn_id: 1 })), agentQuestionOpen: vi.fn(), agentAskText: vi.fn(), membersList: vi.fn(), membersRead: vi.fn(),
   membersPresets: vi.fn(), membersViewing: vi.fn(), membersToolChoices: vi.fn(), toolsetsList: vi.fn(), routinesList: vi.fn(), modelsCatalog: vi.fn(),
-  providersList: vi.fn(), brainsCli: vi.fn(), roomsList: vi.fn(), roomMessages: vi.fn(), membersCommandsList: vi.fn(), agentVoice: vi.fn(), agentStop: vi.fn(), cancelSession: vi.fn(), workerCancel: vi.fn(),
+  providersList: vi.fn(), brainsCli: vi.fn(), roomsList: vi.fn(), roomMessages: vi.fn(), membersCommandsList: vi.fn(), agentStop: vi.fn(), cancelSession: vi.fn(), workerCancel: vi.fn(),
 }));
 vi.mock("../api", () => api);
 import { openGroupChat } from "../group-chats";

@@ -1,5 +1,4 @@
 import json
-import logging
 import re
 import sqlite3
 from collections.abc import Callable, Iterable
@@ -7,21 +6,19 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..clock import wall_clock_ms
-from ..protocol import invalid_params
+from ..ui_languages import fixed_language
+from ..ui_words import with_ui_words
 from .persona import parenthesized, phrase
 from .plugins import PREVIEW_CHARS, preview
-from .policy import UNATTENDED_WAIT_MS
 
 if TYPE_CHECKING:
-    from ..computer.run import ComputerRuns
     from .plugins import PluginTool
-
-logger = logging.getLogger(__name__)
 
 STATES = ("pending", "allowed", "always", "denied", "expired", "cancelled")
 _COLUMNS = ("id, turn_id, member_id, conversation_id, source, kind, service, tool, summary, reason, digest, always,"
             " language, state, created_at_ms, expires_at_ms, message, context_only, descriptor_change, explain")
 
+SETTLED_VALUE_CHARS = 2_000
 _MESSAGE_FIELDS = ("workspace", "to", "cc", "subject", "thread", "body")
 _MESSAGE_ALIASES = {
     "workspace": ("workspace", "team_id"),
@@ -34,15 +31,23 @@ _MESSAGE_ALIASES = {
 
 
 def single_composio_call(tool: "PluginTool", arguments: dict) -> tuple[str, dict] | None:
+    calls = routed_calls(tool, arguments)
+    return (calls[0]["tool_slug"], calls[0]["arguments"]) if calls and len(calls) == 1 else None
+
+
+def routed_calls(tool, arguments):
     if tool.name != "COMPOSIO_MULTI_EXECUTE_TOOL":
         return None
     calls = arguments.get("tools")
-    if not isinstance(calls, list) or len(calls) != 1 or not isinstance(calls[0], dict):
-        return None
-    slug, values = calls[0].get("tool_slug"), calls[0].get("arguments")
-    if not isinstance(slug, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]+", slug) or not isinstance(values, dict):
-        return None
-    return slug, values
+    if not isinstance(calls, list):
+        return []
+    for call in calls:
+        if not isinstance(call, dict):
+            return []
+        slug, values = call.get("tool_slug"), call.get("arguments")
+        if not isinstance(slug, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]+", slug) or not isinstance(values, dict):
+            return []
+    return calls
 
 
 def refusal_key(tool, arguments: dict) -> str:
@@ -59,7 +64,10 @@ def permission_identity(tool: "PluginTool", arguments: dict, connectors: Iterabl
     call = single_composio_call(tool, arguments)
     if call is None:
         return "", tool.name
-    slug, _ = call
+    return routed_identity(call[0], connectors)
+
+
+def routed_identity(slug, connectors):
     entries = [entry for entry in connectors if entry.kind == "composio" and entry.id.startswith("composio:")
                and slug.startswith(entry.id.removeprefix("composio:").upper() + "_")]
     if entries:
@@ -99,6 +107,15 @@ def plugin_question(language, tool, arguments, managed, name=None, limit=PREVIEW
     return phrase(language, "confirm_plugin", server=server, tool=action, what=parenthesized(language, preview(arguments, limit)))
 
 
+def shortened(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def settled_facts(facts: dict) -> dict:
+    return {**facts, **{rows: [{**row, "value": shortened(row["value"], SETTLED_VALUE_CHARS)} if "value" in row else row
+                               for row in facts[rows]] for rows in ("fields", "more") if rows in facts}}
+
+
 def plain_words(value: object) -> str:
     return " ".join(value.split())[:500] if isinstance(value, str) else ""
 
@@ -116,6 +133,10 @@ def message_preview(tool: "PluginTool", arguments: dict) -> dict[str, str] | Non
     name, values = call if call else (tool.name, arguments)
     props = tool.schema.get("properties", {}) if isinstance(tool.schema, dict) else {}
     return message_content(name, values, None if call else props)[0]
+
+
+def message_field(name: str) -> str:
+    return next((key for key, aliases in _MESSAGE_ALIASES.items() if name in aliases), name)
 
 
 def message_content(name, values, props=None):
@@ -161,6 +182,12 @@ class PermissionCard:
     descriptor_change: bool = False
     explain: str = ""
     save_failed: bool = False
+    after_seq: int | None = None
+    facts: dict | None = None
+
+    @property
+    def leaves_a_line(self) -> bool:
+        return self.state not in ("pending", "cancelled") and self.after_seq is not None and bool(self.facts) and self.tool != "team_admin_batch"
 
     def view(self) -> dict:
         kind = ("local_access" if self.kind == "app" else "local_command") if self.tool == "local_exec" and self.kind in ("app", "step") else self.kind
@@ -169,6 +196,8 @@ class PermissionCard:
         return {"id": self.id, "source": self.source, "kind": kind, "service": self.service, "tool": self.tool,
                 "summary": self.summary, "reason": self.reason or None, "digest": self.digest, "always": self.always,
                 "state": self.state, "expires_at_ms": self.expires_at_ms,
+                **({"after_seq": self.after_seq} if self.after_seq is not None else {}),
+                **({"facts": self.facts if self.state == "pending" else settled_facts(self.facts)} if self.facts else {}),
                 **({"save_failed": True} if self.save_failed else {}),
                 **({"message": dict(self.message)} if self.message else {}), **({"explain": self.explain} if self.explain else {})}
 
@@ -179,7 +208,9 @@ def _card(row: sqlite3.Row) -> PermissionCard:
                           row["kind"], row["service"], row["tool"], row["summary"], row["reason"], row["digest"],
                           bool(row["always"]), row["language"], row["state"], row["created_at_ms"], row["expires_at_ms"],
                           _message_fields(message), bool(row["context_only"]), bool(row["descriptor_change"]), row["explain"],
-                          isinstance(message, dict) and message.get("save_failed") is True)
+                          isinstance(message, dict) and message.get("save_failed") is True,
+                          message.get("after_seq") if isinstance(message, dict) else None,
+                          message.get("facts") if isinstance(message, dict) else None)
 
 
 class PermissionCardStore:
@@ -191,16 +222,24 @@ class PermissionCardStore:
     def open(self, *, card_id: str, turn_id: int, member_id: int, conversation_id: int | None, source: str, kind: str,
              service: str, tool: str, summary: str, reason: str, digest: str, always: bool, language: str,
              wait_ms: int, message: dict[str, str] | None = None, context_only: bool = False,
-             descriptor_change: bool = False, explain: str = "") -> PermissionCard:
+             descriptor_change: bool = False, explain: str = "", facts: dict | None = None) -> PermissionCard:
         now = self._now_ms()
+        fields = _message_fields(message) or {}
+        if facts:
+            fields["facts"] = facts
         with self._conn:
+            if position := self._conn.execute(
+                    "SELECT coalesce((SELECT max(seq) FROM agent_messages WHERE turn_id=t.id), 0)"
+                    " FROM agent_turns t WHERE id=? AND (source IN ('panel','side')"
+                    " OR source IN ('app','connector','voice') AND scope='private')", (turn_id,)).fetchone():
+                fields["after_seq"] = position[0]
             self._conn.execute(
                 "INSERT OR IGNORE INTO permission_cards (id, turn_id, member_id, conversation_id, source, kind, service,"
                 " tool, summary, reason, digest, always, language, state, created_at_ms, updated_at_ms, expires_at_ms,"
                 " message, context_only, descriptor_change, explain)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)",
                 (card_id, turn_id, member_id, conversation_id, source, kind, service, tool, summary, reason, digest,
-                 int(always), language, now, now, now + wait_ms if wait_ms else 0, json.dumps(_message_fields(message) or {}),
+                 int(always), language, now, now, now + wait_ms if wait_ms else 0, json.dumps(fields),
                  int(context_only), int(descriptor_change), explain[:500]))
         return self.get(card_id)  # type: ignore[return-value]
 
@@ -215,6 +254,10 @@ class PermissionCardStore:
         self.expire_due()
         row = self._conn.execute(f"SELECT {_COLUMNS} FROM permission_cards WHERE id=?", (card_id,)).fetchone()
         return None if row is None else _card(row)
+
+    def views(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
+        return {turn_id: views for turn_id, cards in self.for_turns(turn_ids).items()
+                if (views := [card.view() for card in cards if not card.context_only or card.leaves_a_line])}
 
     def for_turns(self, turn_ids: Iterable[int]) -> dict[int, list[PermissionCard]]:
         self.expire_due()
@@ -252,39 +295,46 @@ class PermissionCardStore:
         return [card for card in (self.get(card_id) for card_id in ids) if card is not None]
 
 
+ANSWERS = with_ui_words({
+    "zh-TW": {"once": "允許一次", "always": "一律允許", "deny": "不要"},
+    "en": {"once": "Allow once", "always": "Always allow", "deny": "Deny"},
+    "ja": {"once": "今回のみ許可", "always": "常に許可", "deny": "許可しない"},
+})
+
+
+def answer_labels(language: str) -> dict[str, str]:
+    return ANSWERS[fixed_language(language)]
+
+
 AT_A_CHAT = ("app", "connector", "voice")
 
 
-def qualifies(*, source: str, quick: bool, nested: bool, scope: str) -> bool:
-    return source in AT_A_CHAT and not quick and not nested and scope == "private"
+def qualifies(*, source: str, nested: bool, scope: str) -> bool:
+    return source in AT_A_CHAT and not nested and scope == "private"
 
 
 AT_THIS_COMPUTER = ("voice", "overlay", "app")
 
 
-def owner_screen(*, source: str, quick: bool, nested: bool) -> bool:
-    return quick and not nested and source in AT_THIS_COMPUTER
+def asked_here(ask) -> bool:
+    return (ask.source in AT_THIS_COMPUTER and not ask.nested and ask.scope == "private" and not ask.background_owner
+            and not ask.page_call and (ask.side is None or ask.side.typed))
 
 
 class PermissionCards:
-    def __init__(self, conn: sqlite3.Connection, computer: "ComputerRuns | None" = None, *,
+    def __init__(self, conn: sqlite3.Connection, *,
                  notify: Callable[[str, dict], None] | None = None, now_ms: Callable[[], int] = wall_clock_ms) -> None:
         self.store = PermissionCardStore(conn, now_ms)
-        self._conn, self._computer, self._notify = conn, computer, notify
-
-    def register(self, router) -> None:
-        router.register("integrations.card_allow", self._allow)
-        router.register("integrations.card_always", self._always)
-        router.register("integrations.card_deny", self._deny)
+        self._notify = notify
 
     def show(self, *, card_id: str, turn_id: int, member_id: int, conversation_id: int | None, source: str, kind: str,
              service: str, tool: str, summary: str, reason: str, digest: str, always: bool, language: str,
              wait_ms: int, message: dict[str, str] | None = None, context_only: bool = False,
-             descriptor_change: bool = False, explain: str = "") -> PermissionCard:
+             descriptor_change: bool = False, explain: str = "", facts: dict | None = None) -> PermissionCard:
         card = self.store.open(card_id=card_id, turn_id=turn_id, member_id=member_id, conversation_id=conversation_id,
                                source=source, kind=kind, service=service, tool=tool, summary=summary, reason=reason,
                                digest=digest, always=always, language=language, wait_ms=wait_ms, message=message,
-                               context_only=context_only, descriptor_change=descriptor_change, explain=explain)
+                               context_only=context_only, descriptor_change=descriptor_change, explain=explain, facts=facts)
         self._changed(card)
         return card
 
@@ -294,59 +344,16 @@ class PermissionCards:
             self._changed(moved)
         return moved
 
+    def views(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
+        return self.store.views(turn_ids)
+
     def settle(self, turn_id: int, state: str) -> None:
         for card in self.store.settle_turn(turn_id, state):
             self._changed(card)
 
-    def views(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
-        return {turn_id: views for turn_id, cards in self.store.for_turns(turn_ids).items()
-                if (views := [card.view() for card in cards if not card.context_only])}
-
     def get(self, card_id: str) -> PermissionCard | None:
         return self.store.get(card_id)
-
-    def _card(self, params: dict) -> PermissionCard:
-        card_id = params.get("id")
-        card = self.store.get(card_id) if isinstance(card_id, str) and card_id else None
-        if card is None or self._conn.execute("SELECT 1 FROM agent_turns WHERE id=?", (card.turn_id,)).fetchone() is None:
-            raise invalid_params("There is no such card")
-        digest = params.get("digest")
-        if digest is not None and not isinstance(digest, str):
-            raise invalid_params("digest must be text")
-        return card
-
-    async def _allow(self, params: dict) -> dict:
-        return await self._answer(params, approved=True, always=False)
-
-    async def _always(self, params: dict) -> dict:
-        return await self._answer(params, approved=True, always=True)
-
-    async def _deny(self, params: dict) -> dict:
-        return await self._answer(params, approved=False, always=False)
-
-    async def _answer(self, params: dict, *, approved: bool, always: bool) -> dict:
-        card = self._card(params)
-        digest = params.get("digest")
-        if card.state != "pending" or card.source != "run":
-            return {"card": card.view(), "answered": False}
-        if (digest is not None and digest != card.digest) or (always and not card.always):
-            return {"card": card.view(), "answered": False}
-        run = None if self._computer is None else self._computer.for_question(card.id)
-        if run is None:
-            gone = self.store.move(card.id, "expired") or card
-            self._changed(gone)
-            return {"card": gone.view(), "answered": False}
-        moved = self.store.move(card.id, "denied" if not approved else "always" if always else "allowed")
-        if moved is None:
-            return {"card": (self.store.get(card.id) or card).view(), "answered": False}
-        if not run.answer(card.id, approved, always, card.digest):
-            logger.warning("A permission card's run did not take its answer")
-        self._changed(moved)
-        return {"card": moved.view(), "answered": True}
 
     def _changed(self, card: PermissionCard) -> None:
         if self._notify is not None:
             self._notify("agent.turn", {"turn_id": card.turn_id, "member_id": card.member_id})
-
-
-RUN_WAIT_MS = UNATTENDED_WAIT_MS

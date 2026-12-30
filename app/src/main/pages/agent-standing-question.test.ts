@@ -4,7 +4,7 @@ import type { AgentTurn, AppContext, MainEvent, Member, MembersList, OwnerQuesti
 
 const api = vi.hoisted(() => Object.fromEntries([
   "statusGet", "agentHistoryList", "agentSent", "agentHistoryClear", "agentAskText", "agentRetract", "agentStop", "agentSendNow",
-  "agentQuestionOpen", "agentQuestionAnswer", "agentVoice", "agentVoiceComposed", "cancelSession", "workerCancel", "workerRerun",
+  "agentQuestionOpen", "agentQuestionAnswer", "agentVoiceComposed", "cancelSession", "workerCancel", "workerRerun",
   "membersList", "membersRead", "membersViewing", "membersToolChoices", "membersSkillsList", "membersCommandsList", "membersUpdate",
   "membersGreet", "settingsGet", "toolsetsList", "routinesList", "modelsCatalog", "providersList", "brainsCli", "core", "roomsList",
   "roomMessages", "openExternalUrl", "desktopStatus", "desktopOpen", "desktopRenew", "desktopClose", "desktopControl", "desktopTeach",
@@ -142,15 +142,15 @@ test("answered after later turns, the card folds under them and a reload shows t
   expect(place()).toEqual(["turn:38", true, 1]);
 });
 
-test("pressing the row of a waiting card out of sight goes to it without moving it", async () => {
+test("pressing the button of a waiting card out of sight goes to it without moving it", async () => {
   await open([NOTE, waiting(), turn(35, 3)]);
   const target = card();
   target.scrollIntoView = vi.fn();
   vi.spyOn(target, "getBoundingClientRect").mockReturnValue({ top: 900, bottom: 1000 } as DOMRect);
   vi.spyOn($(".page-agent .mb-chat:not(.au-room-pane) .ra-scroll"), "getBoundingClientRect").mockReturnValue({ top: 0, bottom: 400, height: 400 } as DOMRect);
   $(".page-agent .mb-chat:not(.au-room-pane) .ra-scroll").dispatchEvent(new Event("scroll"));
-  await vi.waitFor(() => expect($(".pending-question")).not.toBeNull());
-  $(".pending-question").click(); await flush();
-  expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "end", behavior: "instant" });
+  await vi.waitFor(() => expect($(".waiting-cards:not([hidden])")).not.toBeNull());
+  $(".waiting-cards:not([hidden])").click(); await flush();
+  expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "instant" });
   expect(api.ownerQuestionBring).not.toHaveBeenCalled();
 });

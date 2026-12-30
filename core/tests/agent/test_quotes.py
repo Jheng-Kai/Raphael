@@ -42,7 +42,7 @@ async def test_a_voice_message_from_the_composer_keeps_its_files_and_quote_with_
     quote = {"text": "Selected passage", "author": "You"}
     client.chats.append(chat('{"prefix":"Answer","text":"Explanation","detail":""}'))
     await rig.call("agent.ask", {"session_id": "spoken-quote", "text": "Typed first and then said", "quote": quote,
-        "ui_language": "en", "destination": "quick",
+        "ui_language": "en", "source": "voice",
         "attachments": [{"name": "notes.txt", "mime": "text/plain", "data": "bm90ZXM="}]})
     [turn] = await rig.turns()
     assert turn["source"] == "voice"
@@ -58,7 +58,7 @@ async def test_a_quote_is_refused_from_a_source_that_is_not_the_composer(make_ri
     rig = make_rig()
     with pytest.raises(RpcError) as error:
         await rig.call("agent.ask", {"session_id": "other", "text": "Question", "quote": {"text": "x", "author": "Me"},
-            "source": source, "ui_language": "en", "destination": "quick"})
+            "source": source, "ui_language": "en"})
     assert error.value.code == -32602
     assert await rig.turns() == []
 

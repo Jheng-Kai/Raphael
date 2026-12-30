@@ -7,7 +7,7 @@ from .. import work_area
 
 from ..agent.plugins import PluginResult
 from ..protocol import RpcError
-from ..services.attachment_store import FILE_REFERENCE, TRANSFER_NOTE
+from ..services.attachment_store import FILE_REFERENCE, TRANSFER_NOTE, openable, readable
 from ..services.attachments import Attachment, MAX_FILE_BYTES
 from ..services.video import place
 from ..worker.guards import wrap_untrusted
@@ -23,6 +23,15 @@ ATTACH = {
     "description": "Attach a file from your work or team folder to this conversation. Returns its attachment ID.",
     "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"], "additionalProperties": False},
 }
+NOT_OPENABLE = ("The file is attached, but the owner cannot open this type of file in the app. Unless they asked for this very file, "
+                "attach it again as .html or .txt, or write its content in your message.")
+
+
+def attached(saved):
+    result = {"attachment": saved.metadata()}
+    if not openable(saved.stored_id) and not readable(saved):
+        result["note"] = NOT_OPENABLE
+    return PluginResult(True, text=json.dumps(result, ensure_ascii=False))
 
 
 async def place_attachment(store, arguments, team, *, vm=None, target=None, reach=None, guest_rules=None):

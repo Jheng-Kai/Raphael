@@ -1,9 +1,8 @@
 import pytest
 from raphael_core.agent.history import AgentHistory
 
-from agent.conftest import decision, tool_plan
-from agent.test_narration import chat, use
-from .test_answering import client, setup, member, typed, raphael_said, live_said  # noqa: F401
+from agent.test_narration import chat, send, use
+from .test_answering import client, setup, member, typed, live_said  # noqa: F401
 
 
 @pytest.mark.parametrize("source", ["app", "telegram"])
@@ -48,10 +47,9 @@ async def test_narrated_prompt_contains_only_its_own_persona_and_thread(setup, c
 async def test_voice_answer_keeps_raphael_persona_without_member_personalities(setup, client):
     rig, team = setup
     member(team, personality="MEMBER-ONLY-CHARACTER")
-    client.decisions.append(decision("chat"))
-    client.replies.append(raphael_said("你好。"))
+    client.chats.append(live_said("你好。"))
     await rig.ask("你好")
-    system, told = client.json_calls[0]["system"], client.json_calls[0]["user"]
+    system, told = (item["content"] for item in client.chat_calls[0]["messages"][:2])
     assert "You are Raphael" in system and "主人" not in system
     assert "MEMBER-ONLY-CHARACTER" not in system + told
     assert "<team_roster>" in told and "<team_roster>" not in system
@@ -94,19 +92,10 @@ async def test_relaying_a_lesson_preserves_the_owner_as_the_japanese_quotes_spea
     answer = f"當時的日文原句只有你問的：『{question}』\n我當時用中文教了自我介紹。"
     final = f"那句日文是你問小葵的：『{question}』。小葵當時用中文教自我介紹。"
     arguments = {"member": teacher.name, "request": request}
-    if source == "app":
-        client.chats = [chat("", ("ask_member", arguments)), live_said(answer), live_said(final)]
-        await typed(rig, request, 0)
-        target_prompt = client.chat_calls[-2]["messages"][-1]["content"]
-        tool = next(m["content"] for m in client.chat_calls[-1]["messages"] if m["role"] == "tool")
-    else:
-        client.decisions.append(decision("command"))
-        client.plans.append(tool_plan(("Raphael__ask_member", arguments)))
-        client.chats = [live_said(answer)]
-        client.replies = [raphael_said(final)]
-        await rig.ask(request)
-        target_prompt = client.chat_calls[-1]["messages"][-1]["content"]
-        tool = client.json_calls[-1]["user"]
+    client.chats = [chat("", ("ask_member", arguments)), live_said(answer), live_said(final)]
+    await typed(rig, request, 0, source=source)
+    target_prompt = client.chat_calls[-2]["messages"][-1]["content"]
+    tool = next(m["content"] for m in client.chat_calls[-1]["messages"] if m["role"] == "tool")
     assert f"owner: {question}" in target_prompt
     assert f"assistant (member {teacher.id}): 今天練習自我介紹。" in target_prompt
     assert f"assistant (member {teacher.id}): 先用中文說說你的興趣。" in target_prompt
@@ -168,12 +157,11 @@ async def test_authored_public_updates_use_owner_script_and_preserve_japanese(se
     rig, team = setup
     rig.settings.set("languages", ["zh-TW"])
     teacher = member(team)
-    client.chats = [
-        chat('{"thinking":"这句話需要检查。","progress":"我来确认。"}', ("local_time", {})),
-        live_said("这句话的意思是什麼？\n学校で会いましょう。"),
-    ]
+    first = chat("", send("我来确认。"), ("local_time", {}))
+    first.reasoning = "这句話需要检查。"
+    client.chats = [first, chat("", send("这句话的意思是什麼？\n学校で会いましょう。")), chat("Private.")]
     result = await typed(rig, "解釋這句話", teacher.id, language=language)
-    assert result["text"] == "這句話的意思是什麼？\n学校で会いましょう。"
+    assert result["text"] == "我來確認。\n\n這句話的意思是什麼？\n学校で会いましょう。"
     turns = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     messages = turns[0]["messages"]
     assert next(m["text"] for m in messages if m["kind"] == "thinking") == "這句話需要檢查。"

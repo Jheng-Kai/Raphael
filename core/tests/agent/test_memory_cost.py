@@ -3,6 +3,7 @@ from dataclasses import replace
 from unittest.mock import AsyncMock
 
 import pytest
+from harness_kit import cli_send
 
 from raphael_core.agent import service as agent_module
 from raphael_core.agent.cli import loop as cli
@@ -14,7 +15,7 @@ from raphael_core.memory.terms import estimate_tokens
 from raphael_core.ui_languages import LANGUAGES
 from .test_memory_turns import memory  # noqa: F401
 from .test_narration import chat
-from .test_plugin_model import llm
+from .conftest import llm
 from .test_service import make_rig  # noqa: F401
 
 
@@ -28,7 +29,7 @@ async def test_monthly_cap_blocks_every_foreground_source_before_any_paid_call(m
     rig.settings.set("monthly_limit_usd", .01)
     spent(rig)
     result = await rig.call("agent.ask", {"session_id": "limited", "text": "Explain this synthetic example",
-        "ui_language": "en", "source": source, **({"destination": "quick"} if source == "voice" else {})})
+        "ui_language": "en", "source": source})
     assert result["prefix"] == "Negative" and rig.history.get(result["turn_id"]).status == "error"
     assert "monthly spending limit of US$0.01" in result["text"]
     assert "Settings > Usage" in result["text"]
@@ -88,7 +89,8 @@ def fake_cli(monkeypatch, rig, calls, *, overflow=None):
             return
         yield Event("session", kwargs["session"] or f"synthetic-native-{len(calls)}")
         yield Event("usage", data={"input_tokens": 1000, "context_window": 1000000})
-        yield Event("final", "Synthetic answer. " + "The planned review preserves the recorded scope and schedule. " * 8)
+        await cli_send(kwargs, "Synthetic answer. " + "The planned review preserves the recorded scope and schedule. " * 8)
+        yield Event("final", "Private.")
 
     monkeypatch.setattr(cli.Driver, "run", run)
 
@@ -109,7 +111,7 @@ async def test_subscription_cli_turn_is_not_blocked_by_paid_monthly_cap(make_rig
 
 async def test_unknown_model_window_never_inherits_the_previous_models_window(make_rig):
     known = replace(llm("synthetic/large"), context_length=1000000)
-    rig = make_rig(models=lambda: [known])
+    rig = make_rig()
     use_catalog(lambda: [known])
     conversation_id = rig.service.conversations.main(0)
     conversation = rig.service._conversation_of(0, conversation_id)

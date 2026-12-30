@@ -5,6 +5,7 @@ import httpx
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 
+from harness_kit import cli_send, message_args
 from test_guardian import FakeBrains  # noqa: F401
 from test_guardian_scenarios import FakeClient
 
@@ -53,8 +54,15 @@ class Brain(FakeClient):
         messages = kwargs["messages"]
         tools = [tool["function"]["name"] for tool in kwargs["tools"]]
         user = str(messages[1]["content"])
-        results = [str(message.get("content")) for message in messages if message.get("role") == "tool"]
-        text, calls = member_call(self.act, messages[0]["content"], user, tools, results, self.behaviour)
+        sends = {call["id"] for row in messages for call in row.get("tool_calls", []) if call["function"]["name"] == "send_message"}
+        replies = [m for m in messages if m.get("role") == "tool"]
+        results = [str(m.get("content")) for m in replies if m.get("tool_call_id") not in sends]
+        if any(m.get("tool_call_id") in sends and m["content"] == "Sent." for m in replies):
+            text, calls = "", []
+        else:
+            text, calls = member_call(self.act, messages[0]["content"], user, tools, results, self.behaviour)
+            if text and not calls and "send_message" in tools:
+                text, calls = "", [("send_message", message_args(text))]
         return ChatTurn(text, [ChatToolCall(f"{len(self.requests)}-{n}", name, arguments, json.dumps(arguments, ensure_ascii=False))
                                for n, (name, arguments) in enumerate(calls)], kwargs["model"], .001, 10, 10, 1)
 
@@ -91,6 +99,8 @@ def cli_brain(monkeypatch, seen, act, **behaviour):
                         result = response.json()["result"]["content"][0]["text"]
                         seen.append(result)
                         results.append(result)
+            if "send_message" in tools and text:
+                await cli_send({"endpoint": endpoint, "token": token}, text)
             yield Event("final", text)
 
         async def interrupt(self):

@@ -1,4 +1,8 @@
-import { highlightHTML } from "./conversation";
+import { plainReplies } from "../shared/anime";
+import { quoteMatch } from "./message-quote";
+import { mediaPicture, mediaVideo, pictureQuote } from "./picture-message";
+import type { AgentTurn } from "./types";
+import { highlightHTML, turnMessageOrder } from "./conversation";
 import { IS_MAC } from "../shared/platform";
 import { getLocale, t } from "./i18n";
 import { mentionNameHTML, mentionsHTML, teammateOf, type MentionTarget } from "./mention-text";
@@ -8,7 +12,7 @@ import { listedProductsHTML } from "./cards-shop";
 import { answerFormHTML } from "./message-forms";
 import { tableChart, tableChartHTML } from "./message-table";
 import { answerFormText } from "../shared/answer-forms";
-import { composioText } from "./composio-result";
+import { composioAction, composioText } from "./composio-result";
 import { isLocalAddress, bareMail, bareUrl, decodeEntities, entityAt, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, mathEnd, messageLinkUrl, messageUrl } from "./markdown-text";
 import { fenced, formOf, hardBreakText, htmlChildren, imageAt, parseMessageBlocks, singleParagraph, standsAlone, wholeItems, RULE_LINE, type MessageBlock, type TableCell } from "./message-blocks";
 import { mathHTML } from "./math-html";
@@ -504,17 +508,18 @@ export function replyBubbleEdges(text: string): { first: boolean; last: boolean 
   return { first: !!first && !standsAlone(first) && !listProducts(first), last: !!last && !standsAlone(last) && !listProducts(last) };
 }
 
-export function replyContentHTML(text: string, query = "", renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = "", mentions: readonly MentionTarget[] = [], writing = false): string {
+export function replyContentHTML(text: string, query = "", renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = "", mentions: readonly MentionTarget[] = [], quote = ""): string {
   const draw = (): string => {
     let html = "", words = "";
     const flush = (): void => {
-      const bubble = `<div class="ans"><div class="message-text">${words}</div></div>`, actions = html ? partActions : firstActions;
-      if (words) html += actions ? `<div class="ans-line">${bubble}${actions}</div>` : bubble;
+      const lead = html ? "" : quote;
+      const bubble = `<div class="ans">${lead}<div class="message-text">${words}</div></div>`, actions = html ? partActions : firstActions;
+      if (words || lead) html += actions ? `<div class="ans-line">${bubble}${actions}</div>` : bubble;
       words = "";
     };
     const blocks = replyBlocks(text);
     for (const block of blocks) {
-      const products = (!writing || block !== blocks[blocks.length - 1] || /\n\s*\n\s*$/.test(text)) && listProducts(block);
+      const products = listProducts(block);
       if (products) {
         flush();
         html += listedProductsHTML(products, block.source);
@@ -526,7 +531,7 @@ export function replyContentHTML(text: string, query = "", renderText?: (source:
     }
     flush(); return html;
   };
-  return renderText ? draw() : remembered(`reply\0${writing}\0${new Date().toDateString()}\0${connectedLogoVersion()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
+  return renderText || quote ? draw() : remembered(`reply\0${new Date().toDateString()}\0${connectedLogoVersion()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
 export function withSharedActions(html: string, partActions: string, shared: string): string {
   const at = partActions ? html.lastIndexOf(partActions) : -1;
@@ -584,6 +589,13 @@ export function messagePlainText(text: string, markdown = false, action?: string
     return form ? answerFormText(form) : block.source;
   });
   return words.map((word, i) => i && !spoken && (blocks[i - 1]!.type === "table" || blocks[i]!.type === "table") ? "\n" + word : word).join("\n");
+}
+
+export function quotedTurn(turns: AgentTurn[], passage: string) {
+  return quoteMatch(turns, turn =>
+    [turn.question, ...disclosureQuoteTexts(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
+      .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true), ...disclosureQuoteTexts(text, composioAction(turn))]),
+      ...turnMessageOrder(turn).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })], passage);
 }
 
 export function disclosureQuoteTexts(text: string, action?: string): string[] {

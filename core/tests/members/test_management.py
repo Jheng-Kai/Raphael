@@ -103,7 +103,7 @@ async def test_every_destructive_row_shows_a_card_and_waits_for_the_exact_yes(se
     asked = await typed(rig, "Apply this requested change", 0, language="en")
     assert asked["status"] == "confirm", (name, asked)
     assert asked["confirm"]["tier"] == "T3"
-    assert not client.decide_calls
+    assert not client.json_calls
     assert writes == []
     text = asked["confirm"]["text"]
     action, values = resolve(name, args)
@@ -285,6 +285,10 @@ async def test_model_card_applies_only_the_shown_change_once(setup, client, mode
     card = asked["confirm"]
     assert name in card["text"] and f"Original → {label}" in card["text"]
     [draft] = card["drafts"]
+    values = card["facts"]["fields"]
+    assert card["facts"]["target"] == name
+    assert model not in str(values)
+    assert any(f"Original → {label}" in row["value"] for row in values)
     assert draft["member_id"] == target.id and f"Original → {label}" in draft["model_changes"][0]
     for line in (card["text"], *draft["model_changes"]):
         assert model not in line and target.model not in line
@@ -341,11 +345,13 @@ async def test_an_edited_draft_cannot_substitute_or_add_a_model(setup, client, p
 
 
 async def test_model_and_effort_transitions_are_visible_in_every_card_language(setup):
+    from raphael_core.agent.card_facts import card_facts
     from raphael_core.ui_languages import LANGUAGES
     from raphael_core.agent.speaker import RAPHAEL_NAMES
 
     rig, team = setup
     rig.settings.set("agent_model", "fake/First?effort=medium")
+    rig.settings.set("cleanup_model", "fake/Original")
     target = team.members.store.create_member(name="Mimi", role="Books", model="fake/Original?effort=low")
     args = {"id": target.id, "model": "fake/Sonnet", "effort": "high"}
     for language in LANGUAGES:
@@ -354,8 +360,11 @@ async def test_model_and_effort_transitions_are_visible_in_every_card_language(s
             assert "Mimi" in text and "Original → Sonnet" in text and "low → high" in text, language
         effort = team.members.admin_confirmation("member_update", {"id": target.id, "effort": "medium"}, language)
         assert "low → medium" in effort and "Mimi" in effort
-        settings = team.members.admin_confirmation("settings_update", {"key": "quick_effort", "value": "high"}, language)
-        assert "low → high" in settings
+        settings = team.members.admin_confirmation("settings_update", {"key": "cleanup_model", "value": "fake/Second"}, language)
+        assert "Original → Second" in settings
+        facts = card_facts("settings_update", {"key": "cleanup_model", "value": "fake/Second"},
+                           gate=rig.service._gate, team=team.members, language=language)
+        assert facts["fields"] == [{"label": "cleanup_model", "value": "Original → Second"}]
         first = team.members.admin_confirmation("member_update", {"id": 0, "model": "fake/GPT-5?effort=high"}, language)
         assert RAPHAEL_NAMES[language] in first and "First → GPT-5" in first and "medium → high" in first
 
@@ -408,7 +417,7 @@ async def test_auto_member_requests_review_of_an_unrequested_model_change(setup,
     client.chats = [chat("", use("member_update", args)), live_said("Reviewed."), live_said("No further changes.")]
     result = await typed(rig, text, 0)
     assert result["status"] == ("done" if allowed else "confirm")
-    assert not client.decide_calls
+    assert not client.json_calls
     if not allowed:
         assert args["ask_first"] in result["confirm"]["text"]
     assert team.members.store.member(target.id).model == (model if allowed else target.model)
@@ -428,7 +437,7 @@ async def test_allow_all_runs_member_changes_unless_an_owner_rule_asks(setup, cl
     client.chats = [chat("", use("member_update", {"id": target.id, "model": "fake/Sonnet", **extra})),
                     live_said("Reviewed."), live_said("Changed.")]
     result = await typed(rig, "把小美換成 Sonnet", 0)
-    assert rule.action in client.chat_calls[0]["messages"][0]["content"] and not client.decide_calls
+    assert rule.action in client.chat_calls[0]["messages"][0]["content"] and not client.json_calls
     if ask_first:
         assert result["status"] == "confirm" and "Original → Sonnet" in result["confirm"]["text"]
         assert team.members.store.member(target.id) == target
@@ -455,7 +464,7 @@ async def test_a_model_change_after_a_failure_follows_the_owners_mode(setup, cli
         args["ask_first"] = "Changing the model was not requested."
     client.chats = [chat("", use("member_update", args)), live_said("Reviewed."), live_said("Done.")]
     result = await rig.service.ask("resumed", text, "en", RESUMED, resumption=resume)
-    assert not client.decide_calls
+    assert not client.json_calls
     if mode == "direct":
         assert result["status"] == "confirm" and args["ask_first"] in result["confirm"]["text"]
         result = await rig.confirm(result["confirm"]["id"], approved=False)
@@ -469,7 +478,7 @@ async def test_a_model_change_after_a_failure_follows_the_owners_mode(setup, cli
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
-@pytest.mark.parametrize("text", ["Set the quick model reasoning effort to high", "讓它多想一會兒", "The model failed; finish my report"])
+@pytest.mark.parametrize("text", ["Set the model reasoning effort to high", "讓它多想一會兒", "The model failed; finish my report"])
 async def test_allow_all_applies_model_settings_without_a_text_gate(setup, client, monkeypatch, brain, text):
     import json
     from raphael_core.agent.cli.loop import CliLoop
@@ -482,7 +491,7 @@ async def test_allow_all_applies_model_settings_without_a_text_gate(setup, clien
         rig.settings.set(params["key"], params["value"])
         return {"settings": rig.settings.all()}
     rig.rpc._handlers["settings.set"] = save
-    args = {"key": "quick_effort", "value": "high"}
+    args = {"key": "agent_model", "value": "fake/Model?effort=high"}
     if brain == "cli":
         rig.settings.set("agent_model", "cli:codex:test")
         async def work(loop):
@@ -493,7 +502,7 @@ async def test_allow_all_applies_model_settings_without_a_text_gate(setup, clien
     else:
         client.chats = [chat("Change effort.", use("settings_update", args)), live_said("Finished.")]
     assert (await typed(rig, text, 0, language="en"))["status"] == "done"
-    assert rig.settings.get("quick_effort") == "high"
+    assert rig.settings.get("agent_model") == args["value"]
 
 
 @pytest.mark.parametrize("tool,args", [("settings_read", {}), ("settings_update", {"key": "owner_name", "value": "Owner"})])

@@ -9,6 +9,7 @@ from . import records
 from .brains import BRAINS
 from .discovery import brain_effort, brain_ref
 from .drivers import Driver
+from .signin import record_call, run_login
 
 logger = logging.getLogger(__name__)
 
@@ -56,15 +57,17 @@ async def _native(brains, ledger, member_id, model, conversation_id, session):
     name, cli_model = brain_ref(model)
     cli_model = BRAINS[name].model(brains, model, cli_model)
     try:
-        command = brains.command(name)
+        command = await asyncio.to_thread(brains.command, name)
     except OSError:
         return None
-    if not command or not brains.available(name, command=command):
+    if not command or (login := await run_login(brains, name, command)) is None:
         return None
     workspace = BRAINS[name].workspace(records.member_root(brains, member_id), conversation_id)
     project = getattr(brains, "work_folder", lambda member: None)(member_id)
     driver = Driver(name, command, model=cli_model, effort=brain_effort(model), environ=brains.environ, home=brains.home,
                     fast=getattr(brains, "fast_for", lambda member, reference: False)(member_id, model))
+    driver.login = login
+    driver.signins = getattr(brains, "signins", None)
     if name == "codex" and cli_model and hasattr(brains, "model_ids"):
         driver.model_aliases = brains.model_ids(model)
     summary = None
@@ -79,7 +82,7 @@ async def _native(brains, ledger, member_id, model, conversation_id, session):
                     elif event.kind == "usage" and isinstance(event.data, dict):
                         if request := Usage.from_dict(event.data.get("request")):
                             window = event.data.get("context_window")
-                            ledger.add(model=model, cost_usd=0, usage=request,
+                            record_call(ledger, login, model=model, usage=request,
                                        window=window if type(window) is int and window > 0 else None)
                     elif event.kind == "error":
                         return None

@@ -25,18 +25,17 @@ const windowOf = (card: ComputerCard): string => card.app || t("card.pcTitle");
 
 export function computerStateText(card: ComputerCard): string {
   const certificate = card.reason === "certificate" ? certificateNoteText(card.note, windowOf(card), t("card.pcDone")) : undefined;
-  return certificate ?? (card.browser && card.note && card.note !== "still" ? card.note : reasonText(card.reason, windowOf(card)));
+  return certificate ?? (card.browser && card.note ? card.note : reasonText(card.reason, windowOf(card)));
 }
 
 export function computerCardHTML(card: ComputerCard): string {
   if (card.state !== "control") return "";
   const on = (act: string): string => ` data-act="${act}" data-card="${esc(card.id)}"`;
   return cardHTML({ title: t("card.pcTitle"), status: "waiting", statusText: cardPromptText("computer"), body: computerStateText(card),
-    content: `<div class="card-computer-screen" data-card-screen><button type="button" class="btn"${on("card-takeover")} aria-label="${esc(t("cards.takeover"))}">${ico("monitor")}</button></div>` +
-      (card.note === "still" ? `<p class="card-body">${esc(t("card.pcStill"))}</p>` : ""),
+    content: `<div class="card-computer-screen" data-card-screen><button type="button" class="btn"${on("card-takeover")} aria-label="${esc(t("cards.takeover"))}">${ico("monitor")}</button></div>`,
     actions: btn(esc(t("cards.takeover")), "sm pri", on("card-takeover")) + btn(esc(t("card.pcDone")), "sm", on("card-done")), cls: "computer-card",
     close: waitingCloseHTML(on("card-stop"), t("cards.skip")), statusInHeading: true,
-    attrs: ` data-computer-card="${esc(card.id)}" data-card-state="control"${card.note ? ` data-card-note="${esc(card.note)}"` : ""}`,
+    attrs: ` data-computer-card="${esc(card.id)}" data-card-state="control"`,
   });
 }
 

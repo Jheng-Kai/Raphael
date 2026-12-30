@@ -3,7 +3,6 @@ import { onConnectedLogos } from "./app-logos";
 import { paintLinkMarks } from "./link-mark";
 import { copyMessageSelection } from "./message-selection";
 import { watchCardAnswers } from "./card";
-import { NEAR_BOTTOM_PX } from "./conversation-scroll";
 import { travelAction } from "./cards-travel";
 import { describeError } from "./format";
 import { t } from "./i18n";
@@ -19,7 +18,7 @@ import { DRAG_PX, overflowAt } from "./context-menu";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
-import { readingArea } from "./reading-area";
+import { NEAR_BOTTOM_PX, readingArea } from "./reading-area";
 import { connectReadingFollow, restoreHeldEdge, holdReplyStart, repaintView, SETTLE_MS } from "./reading-place";
 import { parseAnswerForm } from "../shared/answer-forms";
 import { IS_MAC } from "../shared/platform";
@@ -269,10 +268,10 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   nameAnchor(state, parts);
 }
 export function richScrollFollows(root: HTMLElement): boolean { return readingAnchor(root).follows; }
-export function followRichScroll(root: HTMLElement): void {
+export function followRichScroll(root: HTMLElement, positioned = false): void {
   const state = readingAnchor(root);
   state.answered = false; state.follows = true; state.held = false; state.node = undefined; state.position = undefined; state.reply = undefined;
-  queueRichCorrection(root, state);
+  if (!positioned) queueRichCorrection(root, state);
 }
 export function releaseRichScroll(root: HTMLElement): void {
   const state = readingAnchor(root);

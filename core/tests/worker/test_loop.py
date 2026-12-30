@@ -687,6 +687,20 @@ async def test_a_refused_use_tool_call_counts_by_its_reason_and_once_for_each_ba
     assert "refused for the same reason" in str(host.conversations[3])
 
 
+async def test_wrong_arguments_are_answered_with_the_names_the_tool_takes():
+    ask_member = {"type": "function", "function": {"name": "ask_member", "description": "Ask.", "parameters": {
+        "type": "object", "required": ["member", "request"], "properties": {"member": {"type": "string"}, "request": {"type": "string"}}}}}
+    turns = [Turn("", [ask("ask_member", {"member": "Ann", "question": "Which area?"}, "c1")]),
+             Turn("", [ask("ask_member", {"member": "Ann", "request": " "}, "c2")]), report()]
+    host = FakeHost(turns, lambda name, arguments: ToolOutcome(False, "bad_arguments"))
+    assert (await run(host, tools=[*TOOLS, ask_member])).status == "done"
+    missing, refused = (next(m["content"] for m in host.conversations[-1] if m.get("tool_call_id") == call) for call in ("c1", "c2"))
+    assert "it needs request at the top level" in missing and "You sent: member, question." in missing
+    assert "ask_member refused these arguments" in refused
+    assert "member (string, required); request (string, required)" in missing and "request (string, required)" in refused
+    assert "Which area?" not in missing
+
+
 async def test_refused_use_tool_calls_for_different_reasons_or_tools_go_on():
     offered = [*TOOLS, {"type": "function", "function": {"name": "use_tool", "description": "Use.", "parameters": {"type": "object"}}}]
     turns = [Turn("", [ask("use_tool", {"name": f"Notes__send{n}", "arguments": {}}, f"c{n}")]) for n in range(12)]
@@ -719,22 +733,16 @@ async def test_work_that_goes_on_after_an_approved_command_knows_that_the_comman
     assert ["vm_exec (exit 2)" in note for note in corrected(host)] == [True] * asked
 
 
-async def test_words_that_were_already_shown_are_not_part_of_the_next_answer():
+async def test_private_text_before_owner_input_is_not_part_of_the_next_answer():
     from raphael_core.worker.owner_input import OwnerInput
-
-    inbox, shown = OwnerInput(), []
-
-    class Host(FakeHost):
-        async def answered(self, text, *, incomplete=False):
-            shown.append((text, incomplete))
+    inbox = OwnerInput()
 
     async def last():
         inbox.add("And the garden?", ticket=1)
         return Turn("part five, and", finish_reason="length")
 
-    host = Host([*(Turn(f"part {n} ", finish_reason="length") for n in range(4)), last, Turn("The garden is green.")])
+    host = FakeHost([*(Turn(f"part {n} ", finish_reason="length") for n in range(4)), last, Turn("The garden is green.")])
     outcome = await run(host, owner_input=inbox)
-    assert shown == [("part 0 part 1 part 2 part 3 part five, and", True)]
     assert (outcome.final, outcome.detail) == ("The garden is green.", None)
 
 

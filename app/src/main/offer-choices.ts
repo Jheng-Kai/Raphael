@@ -22,7 +22,8 @@ export function mountOffers(thread: HTMLElement, take: (point: MessageQuote) => 
   return (): void => {
     for (const card of thread.querySelectorAll('.chat-message[data-reply] .rich-form:is(.message-products,.message-places,.message-flights,.message-hotels,.message-cars,.message-events)')) {
       const items = card.querySelectorAll<HTMLElement>("article[data-point]");
-      if (items.length < 2 && !["Kiwi.com", "trivago", "Shopify"].includes(card.querySelector(".wx-foot")?.textContent ?? "")) continue;
+      const source = card.querySelector(".wx-foot")?.textContent;
+      if (items.length < 2 && !(source && card.matches(".message-products,.message-flights,.message-hotels"))) continue;
       for (const item of items) {
         if (item.hasAttribute("data-sold-out") || item.querySelector("[data-choose]")) continue;
         const button = document.createElement("button");

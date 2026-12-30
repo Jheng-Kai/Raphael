@@ -21,7 +21,6 @@ from raphael_core.worker.context import (
     one_line,
     provider_window,
     sanitize_tool_pairs,
-    shorten_old_rounds,
     smaller_output,
     total_tokens,
 )
@@ -477,14 +476,6 @@ def test_a_call_without_a_result_and_a_result_without_a_call_are_taken_out():
     assert [c["id"] for c in cleaned[4]["tool_calls"]] == ["both"]
     waiting = opened({"role": "assistant", "content": None, "tool_calls": [{"id": "soon", "function": {"name": "a", "arguments": "{}"}}]})
     assert sanitize_tool_pairs(waiting)[-1]["tool_calls"][0]["id"] == "soon"
-
-
-def test_old_rounds_of_a_desktop_run_keep_a_line_and_the_last_three_stay():
-    messages = opened(*rounds(5))
-    shorten_old_rounds(messages, 3)
-    results = [m["content"] for m in messages if m["role"] == "tool"]
-    assert all("r" * 1000 not in text and "read_file" in text for text in results[:2])
-    assert all("r" * 3000 in text for text in results[2:])
 
 
 async def test_when_the_summary_call_fails_a_static_summary_keeps_the_work_and_then_it_waits():
@@ -1214,7 +1205,8 @@ async def test_signed_continuation_gets_the_calibrated_reply_room(conn, continui
         ]
     if not continuing:
         loop, calls = narrated([said('{"text":"done"}', prompt_tokens=20_500)],
-                               conn, context_window=32_000, reasoning_effort="high")
+                               conn, context_window=32_000)
+        loop.reasoning_effort = "high"
         await loop.chat(messages, TOOLS)
         assert calls[0]["output_room"] >= 8_700
         assert calls[0]["max_tokens"] == 8_000
@@ -1226,7 +1218,8 @@ async def test_signed_continuation_gets_the_calibrated_reply_room(conn, continui
         {"type": "thinking", "thinking": "Read the next part.", "signature": "s" * 1_500},
         {"type": "tool_use", "id": turn.calls[0].id, "name": "read_file", "input": {"path": "ledger.md"}},
     ]
-    loop, calls = narrated([turn, said('{"text":"done"}')], conn, context_window=32_000, reasoning_effort="high")
+    loop, calls = narrated([turn, said('{"text":"done"}')], conn, context_window=32_000)
+    loop.reasoning_effort = "high"
     loop.messages = copy.deepcopy(messages)
 
     async def execute(*_):
@@ -1422,7 +1415,8 @@ async def test_anthropic_thinking_gets_a_budget_above_the_reply(conn, model, win
         client = AnthropicProvider("anthropic", "https://example.com", lambda: "fixture", http=http)
         loop = NarratedLoop(client=client, model=model, ledger=Ledger(SpendTracker(conn)),
                             language="en", plain=True, system="S", user="U", tools=[],
-                            progress=lambda _: None, execute=None, context_window=window, reasoning_effort="high")
+                            progress=lambda _: None, execute=None, context_window=window)
+        loop.reasoning_effort = "high"
         loop.messages = opened()
         if window == 32_000:
             loop.messages[1]["content"] = "text" * 21_000
@@ -1463,7 +1457,8 @@ async def test_compacted_anthropic_thinking_tool_round_is_still_accepted(conn):
         client = AnthropicProvider("anthropic", "https://example.com", lambda: "fixture", http=http)
         loop = NarratedLoop(client=client, model="claude-sonnet-4-5", ledger=Ledger(SpendTracker(conn)),
                             language="en", plain=True, system="S", user="U", tools=TOOLS,
-                            progress=lambda _: None, execute=execute, context_window=8_000, reasoning_effort="low")
+                            progress=lambda _: None, execute=execute, context_window=8_000)
+        loop.reasoning_effort = "low"
         loop.messages = opened(*rounds(4, body="plain " * 550))
         outcome = await loop.run()
 

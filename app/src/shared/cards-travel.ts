@@ -6,7 +6,7 @@ export type FlightSegment = {
   airline: string; from: string; to: string; depart: string; arrive: string; stops: string[]; minutes?: number;
 };
 export type Flight = FlightSegment & {
-  logo?: string; inbound?: FlightSegment;
+  seller?: string; logo?: string; inbound?: FlightSegment;
   fare: number; currency: string; leg?: "outbound" | "return"; bags?: string; changes?: string; refund?: string;
   fees?: { name: string; amount: number }[]; tags?: string[]; url?: string;
 };
@@ -46,7 +46,7 @@ const timed = (v: Fields): boolean => "minutes" in v ||
   time(v.depart) && time(v.arrive) && Date.parse(String(v.arrive)) > Date.parse(String(v.depart));
 const flight: Check = v => fields(v, { ...leg, fare: price, currency }, {
   minutes, inbound: l => fields(l, leg, { minutes }) && timed(l),
-  logo: url, leg: l => l === "outbound" || l === "return", bags: words, changes: words, refund: words,
+  seller: words, logo: url, leg: l => l === "outbound" || l === "return", bags: words, changes: words, refund: words,
   fees: rows(f => fields(f, { name: words, amount: price }), 8), tags: rows(words, 8), url,
 }) && timed(v) && !("inbound" in v && "leg" in v);
 const hotel: Check = v => fields(v, { name: words, check_in: date, check_out: date }, {
@@ -82,7 +82,7 @@ function segmentLine(f: FlightSegment): string {
 }
 export function flightLine(f: Flight): string {
   return line(segmentLine(f), ...f.tags ?? [], f.inbound && segmentLine(f.inbound), f.bags && "Bags: " + f.bags, f.changes && "Changes: " + f.changes,
-    f.refund && "Refund: " + f.refund, ...f.fees?.map(fee => `${fee.name}: ${f.currency} ${fee.amount}`) ?? [], `${f.currency} ${f.fare}`);
+    f.refund && "Refund: " + f.refund, ...f.fees?.map(fee => `${fee.name}: ${f.currency} ${fee.amount}`) ?? [], `${f.currency} ${f.fare}`, f.seller);
 }
 export const hotelLine = (h: Hotel): string => line(h.name, `${h.check_in} – ${h.check_out}`, h.area, h.distance, h.stars ? h.stars + " stars" : undefined,
   h.sold_out ? "Sold out" : `${h.currency} ${h.nightly} per night · ${h.currency} ${h.total} total`, h.seller, ratingLine(h.rating));

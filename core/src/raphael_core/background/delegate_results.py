@@ -1,11 +1,40 @@
 from ..agent import delegate as delegation
 from ..agent.tools import ToolResult
+from ..services.attachment_store import turn_scope
 
 
-async def finish(self, source, parent, ids, pieces, timeout, default):
+def _own_piece(self, source, identifier):
+    child = self._store.get(identifier) if type(identifier) is int else None
+    if child is None or child.mode != "delegate" or child.member_id != source.member_id:
+        return None
+    origin = self._history.get(child.source_turn_id or 0)
+    return child if origin is not None and origin.conversation_id == source.conversation_id else None
+
+
+def collected(self, source, arguments):
+    child = _own_piece(self, source, arguments["collect"]) if len(arguments) == 1 else None
+    if child is None:
+        return None
+    if child.state in ("queued", "running", "waiting"):
+        return delegation.handed({"state": "running"})
+    result = {"goal": child.text[:200], "status": delegation.status_of(child.state, child.reason, timed_out=False),
+              "summary": "" if child.state == "cancelled" else child.full_report[:delegation.SUMMARY_MAX]}
+    return ToolResult(delegation.DELEGATE_TASK, True, delegation.results_text([result]), untrusted=True)
+
+
+async def tell(self, source, arguments):
+    identifier, words = arguments.get("task_id"), arguments["message"]
+    if (set(arguments) != {"task_id", "message"} or not isinstance(words, str) or not 0 < len(words.strip()) <= delegation.GOAL_MAX
+            or (child := _own_piece(self, source, identifier)) is None or (run := self._runs.get(child.id)) is None):
+        return None
+    if await self._steer_run(run, delegation.TOLD + words.strip(), harness_note=True):
+        return delegation.handed({"task_id": identifier, "state": "running"})
+
+
+async def finish(self, source, parent, ids, pieces, default, *, chat=None):
     results = []
     try:
-        timed_out = await self._wait_for_delegates(ids, timeout, parent)
+        timed_out = await self._wait_for_delegates(ids, parent, chat=chat)
         attachments = {}
         for index, (identifier, piece) in enumerate(zip(ids, pieces), 1):
             child = self._store.get(identifier)
@@ -24,7 +53,7 @@ async def finish(self, source, parent, ids, pieces, timeout, default):
             with self._metrics_conn:
                 current = self._history.get(source.id)
                 if current is not None and current.session_id == source.session_id and current.status != "withdrawn":
-                    self._attachment_store.share(attachments.values(), f"turn:{source.id}")
+                    self._attachment_store.share(attachments.values(), turn_scope(chat) if chat else f"turn:{source.id}")
                 else:
                     for result in results:
                         result.pop("attachments", None)
@@ -33,4 +62,5 @@ async def finish(self, source, parent, ids, pieces, timeout, default):
     finally:
         for identifier in ids:
             self._delegate_stats.pop(identifier, None)
-    return ToolResult(delegation.DELEGATE_TASK, True, delegation.results_text(results), untrusted=True)
+    data = delegation.results_text(results)
+    return data if chat else ToolResult(delegation.DELEGATE_TASK, True, data, untrusted=True)

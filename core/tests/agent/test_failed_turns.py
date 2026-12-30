@@ -1,7 +1,7 @@
+from harness_kit import cli_send
 from raphael_core.agent.steps import Step
 
-from .conftest import tool_plan
-from .test_plugins import plugins, rig, route  # noqa: F401
+from .test_plugins import plugins, rig  # noqa: F401
 from .test_service import make_rig, spoken  # noqa: F401
 
 
@@ -20,16 +20,14 @@ async def test_try_again_reaches_the_answer_and_the_tool_picking_with_the_reques
     await plugins.connect(look="T0", note="T1")
     rig.seed("Which pen is better for notes?", "The fine one.")
     fail(rig, "Collect every receipt into one folder", steps=[tool("look")] * 4 + [tool("note")] * 2)
-    route(client)
-    client.plans.append(tool_plan())
-    client.replies.append(spoken("答", "好。"))
+    client.chats.append(spoken("答", "好。"))
     await rig.ask("can you try that again?", language="en")
-    for sent in (client.plan_calls[-1]["user"], client.json_calls[-1]["user"]):
-        assert sent.index("Which pen is better") < sent.index("Collect every receipt")
-        assert "did not finish" in sent
-        assert "note (Notes) x2" in sent and "4 calls only read" in sent
-        assert "Raphael: The reply took too long." not in sent
-        assert sent.index("Collect every receipt") < sent.index("<question>")
+    sent = "\n".join(str(m["content"]) for m in client.chat_calls[0]["messages"])
+    assert sent.index("Which pen is better") < sent.index("Collect every receipt")
+    assert "did not finish" in sent
+    assert "note (Notes) x2" in sent and "4 calls only read" in sent
+    assert "Raphael: The reply took too long." not in sent
+    assert sent.index("Collect every receipt") < sent.index("can you try that again?")
 
 
 async def test_cross_brain_history_rebuilds_a_legacy_cli_session_once_then_resumes(
@@ -48,7 +46,8 @@ async def test_cross_brain_history_rebuilds_a_legacy_cli_session_once_then_resum
         async def run(self, **kwargs):
             runs.append(kwargs)
             yield Event("session", "native-2")
-            yield Event("final", "Picking it up again.")
+            await cli_send(kwargs, "Picking it up again.")
+            yield Event("final", "Private.")
 
         async def interrupt(self):
             pass

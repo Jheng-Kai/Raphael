@@ -111,7 +111,6 @@ def context_tokens(usage):
                number("total_tokens"), number("context_tokens"))
 
 
-def should_compact(state, system, user, window=None):
+def should_compact(state, system, user, window=None, *, limit=None):
     used = max(state.get("tokens", 0), state.get("estimated_tokens", 0)) + estimate_tokens(system) + estimate_tokens(user)
-    window = state.get("window") or window
-    return used >= threshold_tokens(window)
+    return used >= (limit or threshold_tokens(window or state.get("window")))

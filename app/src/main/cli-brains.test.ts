@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { t } from "./i18n";
+import { catalogs, t } from "./i18n";
+import { chooserSources, priceDescription } from "./model-picker";
 const api = vi.hoisted(() => ({ brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })), mainWindowForward: vi.fn(async () => undefined) }));
 vi.mock("./api", () => api);
-import { createCliBrains, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView, signInFailure } from "./cli-brains";
+import { createCliBrains, cliBilling, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView, signInFailure } from "./cli-brains";
 import { closeMenu } from "./ui";
 
 const CLIS = [
@@ -202,10 +203,44 @@ test("accounts that cannot be read are one card with one line and Retry, which k
   const press = (): HTMLButtonElement => { const button = section.ownerDocument.querySelector<HTMLButtonElement>('[data-k="cli-retry"]')!; button.focus(); button.click(); return button; };
   press();
   await new Promise(resolve => setTimeout(resolve));
+  expect(api.brainsCli).toHaveBeenLastCalledWith(true);
   expect((document.activeElement as HTMLElement).dataset.k).toBe("cli-retry");
   api.brainsCli.mockResolvedValue({ clis: CLIS });
   press();
   await new Promise(resolve => setTimeout(resolve));
   expect(root.querySelector(".unread-card")).toBeNull();
   expect(document.activeElement?.closest(".cli-accounts")).not.toBeNull();
+});
+
+test("a metered CLI discloses the key before Connect and keeps it visible while connected", async () => {
+  const paid = { ...CLIS[0], pay_per_use: true, available: false };
+  const root = document.createElement("div");
+  api.brainsCli.mockResolvedValueOnce({ clis: [paid] }).mockResolvedValue({ clis: [{ ...paid, available: true }] });
+  const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
+  await controller.load();
+  expect(root.textContent).toContain(t("brains.payPerUse"));
+  expect(root.querySelector('[data-cli="claude"]')!.closest(".cli-card")!.textContent).not.toContain(t("brains.signedOut"));
+  expect(cliDirectoryHTML(controller.view())).not.toContain(t("providers.subscriptionsNote"));
+  expect(cliModels(controller.view().clis)).toEqual([]);
+  await controller.click(root.querySelector<HTMLButtonElement>('[data-cli="claude"]')!);
+  expect(api.brainsCliLogin).toHaveBeenCalledWith("claude");
+  expect(root.querySelector('[data-cli-disconnect="claude"]')).not.toBeNull();
+  expect(root.textContent).toContain(t("brains.payPerUse"));
+  const { clis } = controller.view();
+  const source = chooserSources({ role: "answer", current: "cli:claude:sonnet", clis, label: "", catalog: null, showPrice: true })
+    .find(s => s.id === "cli:claude")!;
+  expect(source.group).toBe("api");
+  expect(cliBilling("cli:claude?effort=low", clis)).toBe(t("providers.apiKey"));
+  expect(priceDescription(source.models[0], "answer")).toBe(t("providers.apiKey"));
+  expect(source.models[0].provider_name).not.toContain(t("brains.subscription"));
+  for (const words of Object.values(catalogs)) expect(words["brains.payPerUse"]).toBeTruthy();
+});
+
+test("an inconclusive CLI status never says signed out", () => {
+  const view = { ...emptyCliBrainsView(), state: "ready" as const, clis: [{ ...CLIS[1], logged_in: null }] };
+  const root = document.createElement("div");
+  root.innerHTML = cliBrainsHTML(view);
+  const row = root.querySelector('[data-cli="codex"]')!.closest(".cli-card")!;
+  expect(row.textContent).toContain(t("brains.statusUnknown"));
+  expect(row.textContent).not.toContain(t("brains.signedOut"));
 });

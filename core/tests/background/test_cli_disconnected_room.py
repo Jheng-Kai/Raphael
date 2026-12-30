@@ -1,5 +1,7 @@
 import asyncio
 
+from cli_signin_kit import command
+
 from raphael_core.agent.cli import loop as cli_loop
 from raphael_core.agent.cli.drivers import Event
 from .conftest import until
@@ -25,7 +27,8 @@ async def ask_alice(pair, monkeypatch):
     rig, agent, members, rooms = pair
     rooms.register(rig.rpc)
     brains = agent.service._cli_brains
-    brains.commands, brains.environ = {"claude": ["claude-is-never-started-here"]}, {}
+    brains.home.mkdir(parents=True, exist_ok=True)
+    brains.commands, brains.environ = {"claude": command(brains.home, "claude")}, {}
     signed_in = brains.home / ".claude" / ".credentials.json"
     signed_in.parent.mkdir(parents=True, exist_ok=True)
     signed_in.write_text("{}")

@@ -78,6 +78,14 @@ def test_products_keep_deals_options_and_related_rows_in_words():
     rejected("products", items=[BAG], title=" ", source=" ")
 
 
+def test_an_unpriced_product_has_neither_an_amount_nor_a_currency():
+    bag = {k: v for k, v in BAG.items() if k not in ("price", "currency")}
+    words = card_words("products", items=[bag])
+    assert "Loom" in words and "USD" not in words
+    for patch in ({"price": 5}, {"currency": "EUR"}, {"old_price": 6}):
+        rejected("products", items=[{**bag, **patch}])
+
+
 def test_shipment_keeps_one_order_and_all_delivery_states():
     order = {"store": "Loom", "order": "A-123", "arrival": "2026-12-20",
              "photos": [PHOTO], "tracking": "https://example.org/track"}
@@ -149,7 +157,7 @@ def test_web_search_gives_a_separate_card_hint_only_until_cards_are_known():
     assert not guards.after_call("map", {}, page).note
     assert guards.after_call("web_read", {}, page).note == CARD_GUIDE
     for name in ("show_items", "show_trip", "finance_card", "stock_quote", "sports_scores",
-                 "search_flights", "search_hotels", "search_products"):
+                 "search_flights", "search_hotels", "read_offers"):
         guards = ToolGuardrails()
         guards.after_call(name, {}, page)
         assert not guards.after_call("web_search", {}, page).note

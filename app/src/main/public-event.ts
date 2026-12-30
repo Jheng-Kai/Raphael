@@ -7,6 +7,7 @@ export function publicEventText({ kind, text }: { kind: string; text: string }):
     const event = JSON.parse(text);
     if (event?.type === "action") return "";
     if (event?.type === "context_compacted") return t(event.nothing === true ? "event.compactNothing" : "event.compacted");
+    if (typeof event?.name === "string" && (event.type === "job_set" || event.type === "renamed")) return t(event.type === "job_set" ? "members.jobSetNotice" : "members.renamedNotice", {p0: event.name});
     if (!["routine", "calendar", "meeting", "skill_learned"].includes(event?.type)) return text;
     if (typeof event?.text === "string") return event.text;
     if (typeof event?.name === "string") {

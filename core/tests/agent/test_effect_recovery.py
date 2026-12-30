@@ -6,16 +6,100 @@ import pytest
 
 from harness_kit import CrashPoint, InjectedCrash, ScriptedModel
 from raphael_core.agent.permissions import PermissionCards
-from raphael_core.computer.handback import ComputerReport
+from raphael_core.brain.clis import CLI_IDS
+from .conftest import resume_connected
 from raphael_core.integrations.client import CallOutcome, McpFailure
 from raphael_core.memory import tool_events
 from raphael_core.worker.guards import canonical
 
-from .conftest import decision
 from .test_narration import chat, use
 from .test_permission_cards import finished, owner, typed
 from .test_plugins import plugins
 from .test_service import make_rig
+
+
+@pytest.mark.parametrize("brain", [None, *CLI_IDS])
+async def test_edit_during_unfinished_work_keeps_the_original_request_and_reuses_its_write(owner, plugins, client, monkeypatch, brain):
+    from raphael_core.agent.cli import loop as cli
+    from raphael_core.agent.cli.drivers import Event
+    from .test_joined_edit import OLD, NEW, BLUE, conversation, replace
+    from .test_narration import send, typed as submit
+    from .test_send_message import cli_brain
+    from .test_service import until
+
+    rig = owner.rig
+    rig.settings.set("action_mode", "direct")
+    await plugins.connect(name="Sample", note="T0")
+    writing, allow_result, read, finish = [asyncio.Event() for _ in range(4)]
+    first = "Save a note and tell me its number."
+    write = use("Sample__note", {"text": "Cups"})
+    applied, prompts, answers = [], [], []
+    receipt = "Saved note number 41."
+
+    async def backend(server, name, arguments, **kwargs):
+        applied.append(arguments["text"])
+        writing.set()
+        await allow_result.wait()
+        return CallOutcome(receipt, False)
+
+    async def wait_for_edit(**kwargs):
+        assert OLD in str(kwargs["messages"])
+        read.set()
+        await finish.wait()
+        return chat("Outdated")
+
+    def retry(**kwargs):
+        prompts.append(str(kwargs["messages"]))
+        return chat("", write, call_id="second")
+
+    def answer(**kwargs):
+        answers.append(kwargs["messages"][-1]["content"])
+        return chat("", send(receipt), send(BLUE))
+
+    async def steer(driver, words, **kwargs):
+        if queued := kwargs.get("queued"):
+            queued.set_result(None)
+        return True
+
+    async def run(driver, **kwargs):
+        [loop] = rig.service._cli_loops
+        yield Event("session", kwargs["session"] or "sample")
+        yield Event("turn", "active")
+        if not applied:
+            assert (await loop._tool("first", *write)).ok
+            await until(lambda: loop._responding)
+            read.set()
+            await finish.wait()
+        else:
+            prompts.append(kwargs["user"])
+            answers.append((await loop._tool("second", *write)).content)
+            await loop._tool("result", *send(receipt))
+            await loop._tool("choice", *send(BLUE))
+        yield Event("final", "")
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    if brain:
+        cli_brain(rig, monkeypatch, brain, run)
+        monkeypatch.setattr(cli.Driver, "steer", steer)
+    else:
+        client.chats = [chat("", write, call_id="first"), wait_for_edit, retry, answer, chat("")]
+    task = asyncio.create_task(submit(rig, first))
+    try:
+        await asyncio.wait_for(writing.wait(), 4)
+        turn = (await submit(rig, OLD))["turn_id"]
+        allow_result.set()
+        await asyncio.wait_for(read.wait(), 4)
+        await asyncio.wait_for(replace(rig, turn), 4)
+    finally:
+        allow_result.set()
+        finish.set()
+        await asyncio.gather(task, return_exceptions=True)
+    await until(lambda: not rig.service._drains)
+    assert len(prompts) == 1 and OLD not in prompts[0]
+    assert [prompts[0].count(word) for word in (first, NEW, receipt)] == [1, 1, 1]
+    assert applied == ["Cups"]
+    assert len(answers) == 1 and receipt in answers[0]
+    assert conversation(rig) == [first, NEW, receipt, BLUE]
 
 
 async def test_recovery_continues_after_an_approved_effect_raises(owner, plugins, client, monkeypatch, make_rig):
@@ -24,7 +108,6 @@ async def test_recovery_continues_after_an_approved_effect_raises(owner, plugins
     for text in ("first", "second"):
         model = ScriptedModel(chat("", use("Notes__note", {"text": text})), finished("Saved."))
         monkeypatch.setattr(client, "chat_tools", model.chat_tools)
-        client.decisions.append(decision("answer"))
         cards = PermissionCards(owner.conn)
         rig = make_rig(plugins=plugins.hub, gate=owner.gate, permissions=cards)
         asked.append(await typed(rig, text=f"Save the {text} example.", session=text))
@@ -72,7 +155,6 @@ async def test_resuming_after_restart_reuses_a_completed_write(owner, plugins, c
     crash = CrashPoint("after_write")
     model = ScriptedModel(proposal, lambda **_: crash("after_write"))
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
-    client.decisions.append(decision("answer"))
     asked = await typed(owner.rig)
     with pytest.raises(InjectedCrash, match="after_write"):
         await owner.confirm(asked)
@@ -85,10 +167,9 @@ async def test_resuming_after_restart_reuses_a_completed_write(owner, plugins, c
                  call_id="toolu_fresh")
     resumed = ScriptedModel(fresh, *([fresh] if replay == "additional" else []), finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", resumed.chat_tools)
-    client.decisions.append(decision("answer"))
     restarted = make_rig(plugins=plugins.hub, gate=owner.gate, permissions=PermissionCards(owner.conn))
     restarted.service.start()
-    await restarted.service.resume_turn(turn_id, report=ComputerReport("done", "Ready.", "sign_in", "Sample", "en"))
+    await resume_connected(restarted, turn_id)
     assert [text for text, _ in applied] == {
         "same": ["sample"], "changed": ["sample", "changed"], "additional": ["sample", "sample"],
     }[replay]
@@ -128,7 +209,6 @@ async def test_resume_matches_each_occurrence_of_the_same_write(owner, plugins, 
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
     initial = ScriptedModel(*proposals(original, "initial"), finished("Saved."))
     monkeypatch.setattr(client, "chat_tools", initial.chat_tools)
-    client.decisions.append(decision("answer"))
     rig = owner.rig
     turn_id = (await typed(rig))["turn_id"]
     if first_unsent:
@@ -141,11 +221,9 @@ async def test_resume_matches_each_occurrence_of_the_same_write(owner, plugins, 
 
     resumed_model = ScriptedModel(*proposals(resumed, "resumed"), finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", resumed_model.chat_tools)
-    client.decisions.append(decision("answer"))
     done = tuple((f"mcp:{server_id}/note", hashlib.sha256(canonical({"text": text}).encode()).hexdigest())
                  for text in dict.fromkeys(original)) if not first_unsent else ()
-    report = ComputerReport("done", "Ready.", "sign_in", "Sample", "en", done=done)
-    await rig.service.resume_turn(turn_id, report=report)
+    await resume_connected(rig, turn_id, done)
 
     assert tuple(text for text, _ in applied) == sent, applied
     assert len({key for _, key in attempted}) == len(attempted)
@@ -170,15 +248,12 @@ async def test_two_resumes_keep_the_original_write_receipt(owner, plugins, clien
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
     initial = ScriptedModel(*proposals(("A", "B"), "initial"), finished("Saved."))
     monkeypatch.setattr(client, "chat_tools", initial.chat_tools)
-    client.decisions.append(decision("answer"))
     asked = await typed(owner.rig)
-    report = ComputerReport("done", "Ready.", "sign_in", "Sample", "en")
     turn_id = asked["turn_id"]
     for prefix, texts in (("first_resume", ("A",)), ("second_resume", ("A", "B"))):
         model = ScriptedModel(*proposals(texts, prefix), finished("Checked."))
         monkeypatch.setattr(client, "chat_tools", model.chat_tools)
-        client.decisions.append(decision("answer"))
-        assert (await owner.rig.service.resume_turn(turn_id, report=report)).ok
+        assert (await resume_connected(owner.rig, turn_id)).ok
         [turn] = owner.rig.history.for_session(f"connect-{turn_id}")
         turn_id = turn.id
         assert "Saved note with reference 41." in model.chat_calls[1]["messages"][-1]["content"]

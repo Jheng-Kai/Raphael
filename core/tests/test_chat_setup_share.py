@@ -4,9 +4,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from harness_kit import message_args
 
-from agent.conftest import FakeActions, FakeOpenRouter, completion
+from agent.conftest import FakeOpenRouter, completion
 from agent.test_narration import chat
+from agent.test_send_message import BRAINS, Event, cli_brain
 from agent.test_service import Rig as AgentRig
 from members.test_answering import Team, live_said
 from messaging.test_switchboard import FakeChannel, settle
@@ -14,6 +16,7 @@ from raphael_core.agent.harness_tools import definitions_for, tool
 from raphael_core.agent.owner_questions import OWNER_CARDS
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import RAPHAEL
+from raphael_core.computer.vault_entries import VaultEntries
 from raphael_core.connectors.secret_cards import SecretCards
 from raphael_core.integrations.service import IntegrationsService
 from raphael_core.integrations.vault import MemoryVault
@@ -49,7 +52,7 @@ async def rig(conn, tmp_path):
     notify = lambda method, params: events.append((method, params))
     team.members._notify = notify
     cards = SecretCards(conn, hub, notify=notify, now_ms=lambda: now[0])
-    agent = AgentRig(conn, brain, FakeActions(), team=team.members, memory=team.memory, secret_cards=cards, notify=notify)
+    agent = AgentRig(conn, brain, team=team.members, memory=team.memory, secret_cards=cards, notify=notify)
     team.members.register(agent.rpc)
     cards.register(agent.rpc)
     gate = [None]
@@ -172,6 +175,65 @@ async def setup_card(rig, platform="telegram", member_id=None, session="panel"):
     result = await rig.ask("setup-" + platform, member_id=owner, session=session)
     [card] = rig.cards.cards_of(result["turn_id"])
     return card
+
+
+@pytest.mark.parametrize("platform", [*LINKS, "login", "key"])
+async def test_closing_setup_while_the_member_is_answering_allows_the_rest_of_the_work(rig, platform):
+    rig.cards.logins = VaultEntries(rig.vault, conn=rig.conn)
+    if platform in LINKS:
+        setup = "connect_messaging", {"platform": platform}
+    elif platform == "login":
+        setup = "request_secret", {"site": "https://example.org"}
+    else:
+        setup = "request_secret", {"key": "SAMPLE_API_KEY", "purpose": "Read prices"}
+
+    async def close(**kwargs):
+        [turn] = await rig.agent.turns(member_id=rig.member.id)
+        [card] = turn["secrets"]
+        assert turn["status"] == "running"
+        for expected in (True, False):
+            assert await rig.agent.service.close_waiting_card({"id": card["id"]}) == {"closed": expected}
+        return live_said("Waiting for setup.")
+
+    rig.brain.chats = [chat("", setup), close, chat("", ("local_time", {})),
+                       chat("", ("send_message", message_args("I checked the time."))), chat("")]
+    result = await rig.ask("setup-" + platform if platform in LINKS else None, text="Set up and check the time")
+    assert result["text"] == "I checked the time."
+    messages = rig.brain.chat_calls[2]["messages"]
+    assert messages[-1]["role"] == "user" and "closed" in messages[-1]["content"]
+    [turn] = await rig.agent.turns(member_id=rig.member.id)
+    assert turn["status"] == "done" and turn["secrets"][0]["state"] == "cancelled"
+    assert [m["text"] for m in turn["messages"] if m["kind"] == "reply"] == ["I checked the time."]
+    assert "waiting_for_connection" not in str(rig.brain.chat_calls[-1]["messages"])
+    assert rig.vault.names() == [] and rig.checks == []
+
+
+@pytest.mark.parametrize("brain", BRAINS)
+async def test_a_program_finishing_during_setup_reads_the_closure_before_ending(rig, brain, monkeypatch):
+    calls = []
+    platform = next(iter(LINKS))
+
+    async def run(driver, **kwargs):
+        calls.append(kwargs["user"])
+        [loop] = rig.agent.service._cli_loops
+        yield Event("session", "active")
+        if len(calls) == 1:
+            assert (await loop._tool("setup", "connect_messaging", {"platform": platform})).ok
+            [card] = rig.cards.cards_of(loop.owner_turn_id)
+            await rig.agent.service.close_waiting_card({"id": card.id})
+            yield Event("final", "Waiting for setup.")
+        else:
+            assert (await loop._tool("clock", "local_time", {})).ok
+            await loop._tool("report", "send_message", message_args("The time is nine."))
+            yield Event("final", "")
+
+    cli_brain(rig.agent, monkeypatch, brain, run)
+    result = await rig.ask("setup-" + platform, text="Set up and check the time")
+    assert len(calls) == 2 and "closed" in calls[1]
+    assert result["text"] == "The time is nine."
+    [turn] = await rig.agent.turns(member_id=rig.member.id)
+    assert turn["status"] == "done" and turn["secrets"][0]["state"] == "cancelled"
+    assert [m["text"] for m in turn["messages"] if m["kind"] == "reply"] == [result["text"]]
 
 
 @pytest.mark.parametrize("platform", list(LINKS))
@@ -644,3 +706,42 @@ async def test_an_unreachable_share_service_and_a_plain_address_are_refused(rig,
     assert rig.team.members.template_cards.views([turn])[turn][0]["shareable"] is False
     with pytest.raises(RpcError, match="HTTPS"):
         await rig.agent.call("members.template_card_share", {"id": view["id"]})
+
+
+async def test_a_panel_can_share_the_member_and_keeps_the_review_there(rig):
+    from agent.test_side_chat import ask, read
+    rig.brain.chats = [chat("", ("share_template", {"description": "I clarify public guides."})), live_said("Review my recipe.")]
+    member = rig.member.id
+    key = await ask(rig.agent, "Share your setup.", member_id=member)
+    [entry] = await read(rig.agent, key, member_id=member)
+    assert entry["state"] == "done"
+    [card] = entry["turn"]["templates"]
+    assert card["state"] == "draft" and card["description"] == "I clarify public guides."
+    assert (await rig.agent.call("members.template_card_export", {"id": card["id"], "saved": True}))["saved"]
+    [saved] = await read(rig.agent, key, member_id=member)
+    assert saved["state"] == "done"
+    assert not (await rig.agent.call("agent.history.list", {"member_id": member}))["turns"]
+
+
+async def test_messaging_setup_in_a_side_chat_keeps_the_pairing_and_result_there(rig):
+    from agent.test_side_chat import ask, read
+    platform = next(iter(LINKS))
+    member = rig.member.id
+    rig.brain.chats = [chat("", ("connect_messaging", {"platform": platform})), live_said("Enter your bot token.")]
+    key = await ask(rig.agent, "Connect my bot.", member_id=member)
+    [setup] = await read(rig.agent, key, member_id=member)
+    [card] = setup["turn"]["secrets"]
+    rig.brain.chats = [live_said("Send a message to pair.")]
+    await rig.agent.call("integrations.card_save", {"id": card["id"], "value": "sample-token"})
+    await rig.cards.idle()
+    account = member_account(member, platform)
+    running = rig.messaging._running[account]
+    running.switchboard.pairing.issue("U1", "D1", "Example")
+    entries = await read(rig.agent, key, member_id=member)
+    [pairing] = entries[-1]["turn"]["pairings"]
+    assert entries[-1]["state"] == "waiting" and pairing["state"] == "pending"
+    assert not (await rig.agent.call("agent.history.list", {"member_id": member}))["turns"]
+    await rig.agent.call("messaging.pairing.answer", {"id": pairing["id"], "approve": True})
+    latest = await read(rig.agent, key, member_id=member)
+    assert latest[-1]["state"] == "done" and latest[-1]["answer"]
+    assert not (await rig.agent.call("agent.history.list", {"member_id": member}))["turns"]

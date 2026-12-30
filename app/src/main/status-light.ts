@@ -15,6 +15,7 @@ interface Shown {
   conversation: number | null;
   kind: StatusKind;
   cards?: string[];
+  chat?: string;
   finished?: "failed" | "done";
 }
 
@@ -23,7 +24,7 @@ export function mountStatusLight(button: HTMLElement, o: {
   face(member: Member): string;
   task(conversation: number | null): string | undefined;
   out?(id: number): number | undefined;
-  open(id: number, conversation: number | null): void;
+  open(id: number, conversation: number | null, chat?: string): void;
 }): { draw(): void; opened(id: number, conversation?: number): void } {
   const seen = new Set<string>();
   const cardKey = (row: Shown, card: string): string => JSON.stringify([row.member.id, row.conversation, card]);
@@ -42,7 +43,10 @@ export function mountStatusLight(button: HTMLElement, o: {
         waiting.set(conversation, cards);
       }
       if (!waiting.size && (member.waiting || state === "blocked")) waiting.set(main, [""]);
-      for (const [conversation, cards] of waiting) rows.push({ member, conversation, kind: "needs", cards });
+      for (const [conversation, cards] of waiting) {
+        const chat = member.waiting_cards?.find(card => card.id === cards[0])?.chat_id;
+        rows.push({ member, conversation, kind: "needs", cards, chat });
+      }
       if (WORKING.has(state ?? "")) {
         if (!waiting.size) rows.push({ member, conversation: o.out?.(member.id) ?? main, kind: "busy" });
         continue;
@@ -106,7 +110,8 @@ export function mountStatusLight(button: HTMLElement, o: {
       group: t(GROUP[row.kind]),
     })), "", value => {
       const row = people.find(entry => valueOf(entry) === value);
-      if (row) o.open(row.member.id, row.conversation);
+      if (row?.chat) o.open(row.member.id, row.conversation, row.chat);
+      else if (row) o.open(row.member.id, row.conversation);
     }, people.length ? undefined : t("status.idle"), [], { placement: "start", selectionIndicator: false });
   });
 

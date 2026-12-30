@@ -129,11 +129,11 @@ class RpcProcess:
                 raise RuntimeError(f"{method} failed: {reply['error']}")
             return reply["result"]
 
-    def wait_for_notification(self, method: str, timeout: float = 60.0) -> dict:
+    def wait_for_notification(self, method: str, timeout: float = 60.0, states: tuple[str, ...] = ()) -> dict:
         deadline = time.monotonic() + timeout
         while True:
             for notification in self.notifications:
-                if notification.get("method") == method:
+                if notification.get("method") == method and (not states or notification["params"]["state"] in states):
                     return notification["params"]
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -163,6 +163,7 @@ CLEANED_VARIANTS = (
     (["zh-HK", "en-US"], SPOKEN, "\u8edf\u4ef6 Raphael Smoke"),
     (["zh-CN", "en-US"], "\u8edf\u4ef6 smoke token", "\u8f6f\u4ef6 Raphael Smoke"),
 )
+ENDED = ("done", "failed", "limit", "cancelled", "interrupted")
 
 
 def require(condition: bool, message: str) -> None:
@@ -224,11 +225,11 @@ def smoke_without_a_key(executable: Path) -> dict:
             require(rpc.call("dictionary.delete", {"id": entry["id"]})["deleted"], "Dictionary delete failed")
             require(rpc.call("dictionary.list")["entries"] == [], "Dictionary delete did not persist")
             refused = rpc.call("agent.ask", {"session_id": "smoke", "text": "What is the weather?",
-                                             "ui_language": "en", "target_app": None, "destination": "quick"})
+                                             "ui_language": "en", "target_app": None, "source": "voice"})
             require(refused["status"] == "done" and refused["prefix"] == "Negative",
                     "The voice assistant did not refuse a request it cannot answer without a key")
-            quick = rpc.call("conversations.list")["conversations"][0]["id"]
-            turns = rpc.call("agent.history.list", {"conversation_id": quick})["turns"]
+            conversation = rpc.call("conversations.list")["conversations"][0]["id"]
+            turns = rpc.call("agent.history.list", {"conversation_id": conversation})["turns"]
             require(len(turns) == 1 and turns[0]["status"] == "error", "The assistant's turn was not recorded")
             require(rpc.call("agent.history.clear") == {"deleted": 1}, "The assistant's history was not cleared")
             require(rpc.call("toolsets.list") == {"groups": []}, "The plugins did not start empty")
@@ -261,7 +262,7 @@ def smoke_with_the_fake_llm(executable: Path) -> dict:
             require(rpc.call("core.hello").get("protocol") == 1, "Incompatible JSON-RPC protocol")
             require(rpc.call("secrets.status")["has_key"] is True, "The fake LLM did not get its in-memory key")
             rpc.call("dictionary.add", {"word": "Raphael Smoke", "misheard": ["smoke token"]})
-            for key in ("agent_model", "quick_model", "cleanup_model"):
+            for key in ("agent_model", "cleanup_model"):
                 rpc.call("settings.set", {"key": key, "value": "openai/gpt-6-luna"})
             for languages, spoken, expected in CLEANED_VARIANTS:
                 rpc.call("settings.set", {"key": "languages", "value": languages})
@@ -278,22 +279,23 @@ def smoke_with_the_fake_llm(executable: Path) -> dict:
                         and latest["model"] == "fake/echo" and latest["cost_usd"] == 0,
                         f"{languages[0]}: the cleaned dictation was not saved as cleaned at no cost")
             spoken = rpc.call("agent.ask", {"session_id": "smoke", "text": "hello",
-                                            "ui_language": "en", "target_app": None, "destination": "quick"})
+                                            "ui_language": "en", "target_app": None, "source": "voice"})
             require(spoken == {"status": "done", "turn_id": 1, "prefix": "Answer", "text": "hello"},
                     "The voice assistant did not answer with the fake LLM")
-            quick = rpc.call("conversations.list")["conversations"][0]["id"]
-            require([turn["question"] for turn in rpc.call("agent.history.list", {"conversation_id": quick})["turns"]] == ["hello"],
+            conversation = rpc.call("conversations.list")["conversations"][0]["id"]
+            require([turn["question"] for turn in rpc.call("agent.history.list", {"conversation_id": conversation})["turns"]] == ["hello"],
                     "The assistant's turn was not recorded")
-            handed = rpc.call("agent.ask", {"session_id": "smoke", "text": "[delegate] what time is it",
-                                            "ui_language": "en", "target_app": None, "destination": "quick"})
-            require(handed["status"] == "done" and handed["text"] == "Handed to the background.",
-                    "The task was not handed to the background worker")
-            task = rpc.wait_for_notification("worker.report", timeout=90)
-            require(task["state"] == "done" and task["text"] == "The scripted task saw 1 results.",
+            made = rpc.call("routines.create", {"member_id": 0, "title": "Clock", "prompt": "what time is it",
+                                                "schedule": {"kind": "daily", "time": "09:00"}, "enabled": False})
+            run = rpc.call("routines.run", {"id": made["routine"]["id"]})
+            require(run.get("turn_id"), "The background worker did not accept the routine")
+            task = rpc.wait_for_notification("worker.changed", timeout=90, states=ENDED)
+            turns = rpc.call("agent.history.list", {"conversation_id": conversation})["turns"]
+            turn = next(turn for turn in turns if turn["id"] == run["turn_id"])
+            require(task["state"] == "done" and turn["text"] == "The scripted task saw 1 results.",
                     f"The background worker did not carry the task out: {task['state']}")
-            turns = rpc.call("agent.history.list", {"conversation_id": quick})["turns"]
-            steps = next(turn for turn in turns if turn["route"] == "delegate")["steps"]
-            require([step["kind"] for step in steps] == ["model", "tool", "model"],
+            steps = turn["steps"]
+            require([step["kind"] for step in steps] == ["model", "tool", "model", "model"],
                     "The background worker's steps were not written down")
             returncode = shut_down(rpc, root)
             return {"passed": True, "fake_llm": True, "cleaned": True, "background_task": True,

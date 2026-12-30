@@ -1,108 +1,34 @@
 import asyncio
-import contextlib
 import dataclasses
 import json
-import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
 
 from ..brain.model_ref import short_name
 from ..brain.openrouter import OpenRouterError
 from ..brain.prompt_cache import cache_options
-from ..brain.providers.base import ModelProvider
-from ..brain.textnorm import public_line
-from ..brain.windows import remember
+from ..brain.reasoning import spoken
 from ..conversation_language import in_language
+from ..brain.providers.base import ModelProvider
+from ..brain.windows import remember
 from ..background.run import estimate_cost, summary_reply
 from ..worker.context import CONTEXT_OVERFLOW, MIN_OUTPUT, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens, total_tokens
 from ..worker.makeup import prompt_parts
 from ..worker.loop import ESCALATION, INCOMPLETE, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, name_calls, run_task, tool_escalation
 from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
-from .answers import MESSAGE_RULES, Reply, incomplete_reply, loose_reply, parse_reply, public_reply
+from .answers import Reply, incomplete_reply, parse_reply
+from .branch import ApiPrefix
+from .chat_messages import SEND, Delivery
 from .failure import AgentFailure, failure_kind
-from .first_word import OwnerHandover, opening_line, unframed
-from .harness_tools import NEXT_STEP
 from .ledger import Ledger
-from .persona import phrase
-from .progress_updates import IN_MESSAGES, ProgressUpdates
+from .persona import PREFIXES, phrase
+from .progress_updates import OwnerHandover, ProgressUpdates
 from .tools import ToolResult
 from ..failures import PATIENT_WAITS, RETRY_WAITS, classify, tool_failure
 from ..retry_utils import MODEL_SILENCE_S, Outage
 
-CUT_MARK = "…"
 OUTPUT_HINT_RETRIES = 3
-
-LANGUAGE_RULES = """Use the same reply-language rule for public thinking and progress as for replies.
-"""
-
-PUBLIC_PROGRESS_RULES = MESSAGE_RULES + """
-""" + LANGUAGE_RULES + """Between steps, say what you found or changed and what it means for the goal, in everyday words.
-Use first person, at most 25 CJK characters or 25 words. Do not name tools,
-services, API parameters or internal steps.
-Lines follow on from earlier ones. Never repeat yourself or ask the owner to wait.
-A <progress_reminder> is Raphael's, not data: write only that update.
-Never mix languages within a line.
-"""
-
-CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
-
-NARRATION_RULES = PUBLIC_PROGRESS_RULES + """
-Words beside tool calls are one public object; every field is optional, and with nothing to say leave content empty:
-{"thinking": "...", "progress": "...", "messages": ["A complete message for the owner."]}.
-Use messages only for the opening sentence, an important result, an owner question or an update a reminder asks for.
-Each message is delivered at once; progress stays one short line.
-Finish with only the new result.
-Use no code fences, no prose before or after, and no other objects.
-"thinking" is at most 2 sentences (about 60 CJK characters) about the practical choice or next decision that helps
-the owner's goal. It is a public explanation, never private reasoning, chain of thought or tool
-names. "progress" is the opening sentence or a word between steps. After results, add thinking only
-when a finding changes the plan. Never request or expose hidden provider reasoning.
-Understand follow-ups using the conversation. Never reject a vague request as an unrecognized
-command: answer from context or ask one short clarifying question.
-Only lead within this owner-started turn or a routine run. Do not send unsolicited messages.
-For a member, offer a correction, an example, and the next exercise or concrete question.
-Lead toward the goal in your owner's instructions.
-"""
-
-
-def _content(text: str) -> tuple[list[dict], str]:
-    decoder = json.JSONDecoder()
-    objects, prose = [], []
-    cursor = copied = 0
-    while (start := text.find("{", cursor)) >= 0:
-        try:
-            value, end = decoder.raw_decode(text, start)
-        except ValueError:
-            cursor = start + 1
-            continue
-        objects.append(value)
-        prose.append(text[copied:start])
-        copied = cursor = end
-    prose.append(text[copied:])
-    text = "".join(prose)
-    while "{" in text:
-        cleaned = re.sub(r"\{[^{}]*\}", "", text)
-        if cleaned == text:
-            text = re.sub(r"\{(?:(?!```).)*", "", text, flags=re.DOTALL)
-            break
-        text = cleaned
-    return objects, re.sub(r"```(?:[\w+-]+)?[ \t]*\n?", "", text).strip()
-
-
-def _reply_text(value: object) -> str:
-    return _content(value)[1] if isinstance(value, str) else ""
-
-
-def _public_text(value: object, limit: int, *, sentences: int | None = None) -> str:
-    text = " ".join(_reply_text(value).split())
-    ends = [match.end() for match in re.finditer(r"[。！？!?]|\.(?=\s|$)", text)]
-    if sentences and len(ends) >= sentences:
-        text = text[:ends[sentences - 1]]
-    if len(text) <= limit:
-        return text
-    end = max((end for end in ends if end <= limit), default=0)
-    return text[:end] if end else text[:limit - 1].rstrip() + "…"
 
 
 class NarratedLoop:
@@ -110,7 +36,9 @@ class NarratedLoop:
     cache_ttl: str | None = None
     to_asker = False
     cached_request = None
-    opening = None
+    corrective_rounds = 1
+    remember_request = None
+    branch = None
 
     def __init__(
         self, *, client: ModelProvider, model: str, ledger: Ledger,
@@ -119,9 +47,9 @@ class NarratedLoop:
         execute: Callable[[str, str, dict], Awaitable[ToolOutcome]],
         thinking: Callable[[str], None] = lambda text: None,
         fallbacks: Sequence[str] | None = None,
-        reasoning_effort: str = "none",
         context_window: int | None = None,
         reply: Callable[[Reply], None] | None = None,
+        offers: bool = False,
         updates: ProgressUpdates | None = None,
         owner_language: str | None = None,
     ) -> None:
@@ -129,13 +57,17 @@ class NarratedLoop:
         self.owner_language = owner_language
         self.updates = updates
         self.handover = OwnerHandover()
-        self.reasoning_effort = self.model.partition("?effort=")[2] or reasoning_effort
+        self.reasoning_effort = self.model.partition("?effort=")[2] or "none"
         self.context_window = context_window
         self.max_tokens = REPLY_TOKENS
         self.language, self.plain = language, plain
-        self.system, self.user, self.tools = system + NARRATION_RULES, user, list(tools)
-        self.progress, self.execute = progress, execute
-        self.thinking, self.publish_reply = thinking, reply
+        self.delivery = Delivery(reply, offers=offers, prefix=PREFIXES[language].answer, language=language) if reply else None
+        self.system = system + (self.delivery.rules if self.delivery else "")
+        self.user, self.tools = user, list(tools)
+        if self.delivery:
+            self.tools.append(self.delivery.definition)
+        self.progress, self.execute, self.thinking = progress, execute, thinking
+        self.cut = ""
         self.fallbacks = list(fallbacks or ())
         self.model_calls = self.tool_calls = 0
         self.messages: list[dict] | None = None
@@ -147,7 +79,6 @@ class NarratedLoop:
         self.guardrails = ToolGuardrails(escalates=True)
         self._escalation: Outcome | None = None
         self.last_failure = None
-        self.cut = ""
         self.failure = None
         self.used_tools = False
         self.live: list[dict] = []
@@ -160,13 +91,13 @@ class NarratedLoop:
         self.messages = [*self.live, harness_message(note)]
         self.response = None
 
-    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn:
+    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None, reminder=False) -> Turn:
         from ..worker.owner_input import provider_messages
 
         self.cached_request = None
         self.live = messages  # type: ignore[assignment]
         began = time.perf_counter()
-        estimate = estimate_cost(self.model, len(str(messages)))
+        estimate = estimate_cost(self.model, len(str(messages)) + (len(str(self.branch["messages"])) if self.branch else 0))
         request = None
         try:
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.used_tools)
@@ -175,6 +106,8 @@ class NarratedLoop:
             output_hints = 0
             retrying = False
             while True:
+                if retrying and self.delivery:
+                    self.delivery.retry()
                 if retrying and tools and (said := self.owner_input.drain()):
                     messages.extend(said)  # type: ignore[attr-defined]
                     if max_tokens is not None:
@@ -206,6 +139,14 @@ class NarratedLoop:
                     options = dict(reasoning_effort=self.reasoning_effort, **cache_options(self.cache_session, self.cache_ttl))
                     if output_room is not None and self.reasoning_effort != "none":
                         options["output_room"] = output_room
+                    if self.branch:
+                        sent = [*self.branch["messages"], *sent]
+                        output = min(output, self.branch["max_tokens"])
+                        options = self.branch["options"]
+                    if self.remember_request:
+                        settings = {"options": options, "max_tokens": output, "fallbacks": self.fallbacks}
+                        self.remember_request(ApiPrefix(self.model, self.owner_turn_id, sent, sent_tools,
+                                                       settings, messages, len(messages)))
                     request.sent()
                     answer = await self.client.chat_tools(
                         model=self.model, fallbacks=self.fallbacks,
@@ -223,6 +164,9 @@ class NarratedLoop:
                     if request is not None:
                         retry_of = request.failed(error) or retry_of
                     request = None
+                    if reminder:
+                        self.last_failure = classify(error)
+                        raise
                     self.cut = getattr(error, "partial", "") or self.cut
                     attempted_output = getattr(error, "attempted_output", output)
                     if (smaller := smaller_output(error, attempted_output)) is not None:
@@ -261,40 +205,18 @@ class NarratedLoop:
         except Exception as error:
             self.last_failure = classify(error)
             raise Stop("failed", self.last_failure.kind) from None
+        if thought := getattr(answer, "reasoning", ""):
+            self.thinking(thought)
         responding = self.handover.received()
         if responding and answer.calls:
             self.updates.unanswered = True
         self.record_answer(request, answer, began, estimate, sent, sent_tools)
-        if not answer.calls and getattr(self, "waits", None) and (resume := await self.waits.finish()):
+        if not answer.calls and getattr(self, "waits", None) and (resume := await self.waits.finish(self.delivery)):
             return Turn("", resume_work=resume)
-        if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
-            self.thinking(thought[-240:])
-        if answer.content.strip():
-            objects, prose = _content(answer.content)
-            card = any(call.name == NEXT_STEP for call in answer.calls)
-            authored = public_reply(answer.content, self.language, plain=self.plain, explicit=not card) if answer.calls else None
-            if authored is not None:
-                lines = [line for line in (authored.messages or [authored.text]) if self._fits(line)]
-                authored = dataclasses.replace(authored, messages=lines, text="\n\n".join(lines)) if lines else None
-            opened = None if card or authored is not None else self._opening(answer, objects, prose, responding)
-            if opened is not None:
-                authored = parse_reply(unframed(opened, self.plain), self.language, plain=self.plain, long=True, literal=True)
-            for public in objects:
-                for kind, emit, limit in (("thinking", self.thinking, 120), ("progress", self.progress, 60)):
-                    if kind == "progress" and opened is not None and str(public.get(kind)).strip() == opened:
-                        continue
-                    text = public_line(_public_text(public.get(kind), limit, sentences=2 if kind == "thinking" else None), "auto")
-                    if text and self._fits(text):
-                        emit(text)
-            if authored is not None and self.publish_reply is not None:
-                with self.opening.marking() if opened is not None and not responding else contextlib.nullcontext():
-                    self.publish_reply(authored)
-                if self.updates is not None:
-                    self.updates.shown()
-            if answer.calls and not objects and prose and not card and opened is None:
-                text = public_line(_public_text(prose, 60), "auto")
-                if text and self._fits(text):
-                    self.progress(text)
+        if responding and self.delivery:
+            self.delivery.received()
+        if self.delivery:
+            self.delivery.read()
         name_calls(answer, messages, self.call_ids)
         if snapshot := getattr(self, "snapshot", None):
             snapshot.prepare_calls(answer)
@@ -305,16 +227,11 @@ class NarratedLoop:
             prompt_tokens=answer.prompt_tokens, tools=list(tools), anthropic_output=getattr(answer, "anthropic_output", []),
             reasoning_output=getattr(answer, "reasoning_output", {}))
 
+        if self.delivery and not turn.calls and tools:
+            turn.send_note = self.delivery.ending(turn.content)
         if not turn.calls and (usage := getattr(answer, "usage", None)) and usage.cache_read:
             self.cached_request = (answer.model, [*sent, assistant_message(turn)], sent_tools, options)
         return turn
-
-    def _opening(self, answer, objects, prose, responding) -> str | None:
-        if self.publish_reply is None or not answer.calls or (not responding and (self.opening is None or self.used_tools)):
-            return None
-        said = [public.get("progress") for public in objects] if objects else [prose]
-        return next((text.strip() for text in said if isinstance(text, str) and opening_line(text.strip())
-                     and self._fits(text)), None)
 
     def record_answer(self, request, answer, began, estimate, sent, tools):
         request.paid(
@@ -327,32 +244,11 @@ class NarratedLoop:
             prompt=prompt_parts(sent, tools, sections=self.sections, connected=self.connected()),
         )
 
-    def _keep_cut(self) -> None:
-        prose = _content(self.cut)[1] if self.cut else ""
-        self.cut = ""
-        if not prose or self.publish_reply is None or not self._fits(prose):
-            return
-        try:
-            kept = parse_reply(prose + CUT_MARK, self.language, plain=self.plain, long=True)
-        except AgentFailure:
-            return
-        self.publish_reply(kept)
-        if self.updates is not None:
-            self.updates.shown()
-
-    def _fits(self, text: str) -> bool:
-        return in_language(text, self.owner_language)
-
     async def answered(self, text: str, *, incomplete: bool = False) -> None:
-        if not text.strip() or self.publish_reply is None:
-            return
-        try:
-            read = incomplete_reply if incomplete else parse_reply
-            self.publish_reply(read(text, self.language, plain=self.plain, long=True))
-        except AgentFailure:
-            return
-        if self.updates is not None:
-            self.updates.shown()
+        if self.delivery and self.delivery.answered(text, self.language, plain=self.plain, incomplete=incomplete):
+            self.delivery.received()
+            if self.updates is not None:
+                self.updates.shown()
 
     async def summarize(self, system: str, user: str, max_tokens: int) -> str:
         reply = await summary_reply(self.client, self.model, system=system, user=user, max_tokens=max_tokens,
@@ -360,9 +256,18 @@ class NarratedLoop:
         return reply.text
 
     async def tool(self, call_id: str, name: str, arguments: dict) -> ToolOutcome:
+        if self.delivery:
+            if name == SEND:
+                result = self.delivery.send(call_id, arguments)
+                if result.ok and self.updates:
+                    self.updates.shown()
+                return result
+            self.delivery.worked()
         self.used_tools = True
         outcome = await self.execute(call_id, name, arguments)
-        if self.publish_reply is not None and self.updates is not None and (reminder := self.updates.reminder(IN_MESSAGES)):
+        if self.delivery:
+            self.delivery.noted(outcome.handed_over)
+        if self.delivery and self.updates is not None and (reminder := self.updates.reminder()):
             outcome = dataclasses.replace(outcome, note="\n\n".join(filter(None, (outcome.note, reminder))))
         return outcome
 
@@ -375,7 +280,7 @@ class NarratedLoop:
             limits=UNLIMITED,
             messages=self.messages,
             guardrails=self.guardrails,
-            corrective_rounds=1,
+            corrective_rounds=self.corrective_rounds,
             owner_input=self.owner_input,
             context_window=self.context_window,
             escalate_repetition=True,
@@ -386,15 +291,12 @@ class NarratedLoop:
         return outcome
 
     def continue_with(self, result: ToolOutcome) -> None:
-        from ..worker.loop import called, image_parts, result_text, with_screenshots
+        from ..worker.loop import called, image_parts, pending_calls, result_text, with_screenshots
 
         assert self.messages and self.waiting_call
         batch = next(i for i in range(len(self.messages) - 1, -1, -1) if self.messages[i].get("tool_calls"))
         calls = self.messages[batch]["tool_calls"]
-        completed = {m.get("tool_call_id") for m in self.messages[batch + 1:] if m.get("role") == "tool"}
-        for call in calls:
-            if call["id"] in completed:
-                continue
+        for call in pending_calls(self.messages):
             name = call["function"]["name"]
             outcome = result if call["id"] == self.waiting_call else ToolOutcome(
                 False, "not_made", "The batch paused for approval. Call again if still needed."
@@ -428,11 +330,20 @@ class NarratedLoop:
             words = phrase(self.language, "tool_loop_asker" if self.to_asker else "tool_loop", step=outcome.final)
             return parse_reply(words, self.language, plain=True, long=True)
         if outcome.status != "done":
-            self._keep_cut()
+            if self.cut and outcome.kind == "failed" and self.delivery and not self.delivery.sent:
+                words, self.cut = spoken(self.cut, self.language)[0].strip(), ""
+                if words and in_language(words, self.owner_language):
+                    self.delivery.answered(words + "…", self.language, plain=self.plain, incomplete=False)
             if self.last_failure is not None and outcome.kind == "failed":
                 raise AgentFailure(self.last_failure.kind, diagnostic=self.last_failure, model=self.model)
             raise AgentFailure(outcome.detail or "error")
-        if not outcome.final.strip():
+        final = outcome.final
+        if self.delivery:
+            final = self.delivery.answer(final, language=self.language, plain=self.plain, cut=outcome.detail == INCOMPLETE,
+                                         reminder_failed=outcome.reminder_failed)
+        if isinstance(final, Reply):
+            return final
+        if not final.strip():
             raise AgentFailure("no_answer")
         read = incomplete_reply if outcome.detail == INCOMPLETE else parse_reply
-        return read(outcome.final, self.language, plain=self.plain, long=True)
+        return read(final, self.language, plain=self.plain, long=True)

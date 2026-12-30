@@ -1,13 +1,14 @@
 import json
 
 import pytest
+from harness_kit import message_args
 
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.messaging.words import plain_replies
 from .test_service import make_rig  # noqa: F401
 from .test_memory_turns import memory  # noqa: F401
-from .test_narration import chat, typed
+from .test_narration import chat, send, typed
 
 
 def replies(rig):
@@ -49,11 +50,11 @@ async def test_three_replies_are_stored_and_notified_around_two_tools(make_rig, 
         return json.dumps({"messages": [words[index]], "thinking": "Public choice.", "progress": "Checking."}) if envelope else "```json\n" + json.dumps({"messages": [words[index]]}) + "\n```"
     async def second(**kwargs):
         assert bodies(rig) == words[:1] and snapshots == [words[:1]]
-        return chat(content(1), ("local_time", {}))
+        return chat(content(1), send(words[1]), ("local_time", {}))
     async def final(**kwargs):
         assert bodies(rig) == words[:2] and snapshots == [words[:1], words[:2]]
-        return chat(json.dumps({"prefix": "Answer", "messages": words, "detail": "Receipt only"}))
-    client.chats = [chat(content(0), ("local_time", {})), second, final]
+        return chat("Private.", send(words[2]))
+    client.chats = [chat(content(0), send(words[0]), ("local_time", {})), second, final, chat("Receipt only")]
     await typed(rig)
     assert bodies(rig) == words
     assert snapshots == [words[:1], words[:2], words]
@@ -65,13 +66,13 @@ async def test_three_replies_are_stored_and_notified_around_two_tools(make_rig, 
 async def test_a_model_failure_keeps_the_already_published_reply(make_rig, client):
     from raphael_core.brain.openrouter import OpenRouterError
     rig = make_rig()
-    client.chats = [chat(json.dumps({"messages": ["I will check the saved setup."]}), ("local_time", {})), OpenRouterError(401, "auth", "Fake sign-in failure")]
+    client.chats = [chat("", send("I will check the saved setup."), ("local_time", {})), OpenRouterError(401, "auth", "Fake sign-in failure")]
     await typed(rig)
     assert bodies(rig)[0] == "I will check the saved setup."
     assert rig.history.latest_by_member()[0].status == "error"
 
 
-@pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
+@pytest.mark.parametrize("brain", ["codex", "claude", "gemini", "cursor", "copilot"])
 async def test_cli_messages_are_live_and_the_terminal_echo_is_not_added_again(make_rig, monkeypatch, tmp_path, brain):
     notes = []
     rig = make_rig(notify=lambda method, data: notes.append(method))
@@ -90,6 +91,9 @@ async def test_cli_messages_are_live_and_the_terminal_echo_is_not_added_again(ma
                 yield Event("text_delta", word[4:])
                 before = notes.count("agent.turn")
                 yield Event("message", word, data={"id": str(index), "final": True})
+                assert bodies(rig) == words[:index]
+                [loop] = rig.service._cli_loops
+                assert (await loop._tool(f"sent-{index}", "send_message", message_args(word))).ok
                 assert notes.count("agent.turn") == before + 1
                 assert bodies(rig) == words[:index + 1]
                 if index < 2:
@@ -102,10 +106,7 @@ async def test_cli_messages_are_live_and_the_terminal_echo_is_not_added_again(ma
 
 
 @pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
-@pytest.mark.parametrize("ending", ["empty", "error", "eof"])
-async def test_empty_terminal_after_real_messages_ends_without_an_error_after_one_wrap_up(
-    make_rig, monkeypatch, brain, ending,
-):
+async def test_a_sent_message_needs_no_final_words_or_wrap_up(make_rig, monkeypatch, brain):
     rig = make_rig()
     rig.settings.set("agent_model", f"cli:{brain}:fake")
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
@@ -114,31 +115,25 @@ async def test_empty_terminal_after_real_messages_ends_without_an_error_after_on
 
     async def run(driver, **kwargs):
         attempts.append(kwargs)
-        if len(attempts) == 1:
-            yield Event("message", "The recorded result.", data={"id": "answer", "final": True})
-            assert bodies(rig) == ["The recorded result."]
-            yield Event("final", "")
-        else:
-            if ending == "error":
-                yield Event("error", "cli_stopped")
-            elif ending == "empty":
-                yield Event("final", "")
+        [loop] = rig.service._cli_loops
+        await loop._tool("answer", "send_message", message_args("The recorded result."))
+        assert bodies(rig) == ["The recorded result."]
+        yield Event("final", "")
 
     monkeypatch.setattr(cli.Driver, "run", run)
     result = await typed(rig)
-    assert len(attempts) == 2
-    assert attempts[1]["no_tools"] is True and "final report" in attempts[1]["user"]
+    assert len(attempts) == 1
     assert result["status"] == "done" and result["text"] == "The recorded result."
     assert bodies(rig) == ["The recorded result."]
 
 
-async def test_only_explicit_public_reply_fields_are_published(make_rig, client):
+async def test_only_the_missing_answer_survives_the_final_reminder(make_rig, client):
     rig = make_rig()
     client.chats = [chat(json.dumps({"thinking": "Public explanation.", "progress": "Checking.",
                                     "reasoning": "PRIVATE", "tool_output": "RAW"}), ("local_time", {})),
                     chat(json.dumps({"text": "Complete.", "detail": "Receipt"}))]
     await typed(rig)
-    assert bodies(rig) == ["Checking.", "Complete."]
+    assert bodies(rig) == ["Complete."]
     assert all("PRIVATE" not in text and "RAW" not in text for text in replies(rig))
 
 
@@ -152,19 +147,20 @@ async def test_each_message_uses_owner_script_without_rewriting_code_or_japanese
         async def final(**kwargs):
             assert bodies(rig) == expected
             return chat("Done.")
-        client.chats = [chat(json.dumps({"messages": original}), ("local_time", {})), final]
+        client.chats = [chat("", *map(send, original)), final]
     else:
         rig.settings.set("agent_model", f"cli:{brain}:fake")
         monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
         monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
         async def run(driver, **kwargs):
             for index, word in enumerate(original):
-                yield Event("message", word, data={"id": str(index), "final": True})
+                [loop] = rig.service._cli_loops
+                await loop._tool(str(index), "send_message", message_args(word))
                 assert bodies(rig) == expected[:index + 1]
             yield Event("final", "Done.")
         monkeypatch.setattr(cli.Driver, "run", run)
     await typed(rig)
-    assert bodies(rig) == [*expected, "Done."]
+    assert bodies(rig) == expected
 
 
 async def test_a_completed_or_cleared_turn_cannot_receive_a_late_reply(make_rig):
@@ -180,68 +176,9 @@ async def test_a_completed_or_cleared_turn_cannot_receive_a_late_reply(make_rig)
     assert replies(rig) == [] and rig.history.get(turn_id) is None
 
 
-def test_terminal_echo_deduplication_keeps_order_and_intentional_repetition():
-    from raphael_core.agent.answers import pending_replies
-    assert pending_replies(["First", "Second"], ["First", "Second", "Third"]) == ["Third"]
-    assert pending_replies(["First", "Second"], ["First\n\nSecond\n\nThird"]) == ["Third"]
-    assert pending_replies(["First", "Second"], ["First\n\nSecond"]) == []
-    assert pending_replies(["Same", "Different"], ["Same", "New"]) == ["Same", "New"]
-    assert pending_replies(["《Answer. First》"], ["《Answer. First\n\nLast》"]) == ["《Answer. Last》"]
-    assert pending_replies(["《Answer. First", "Second》"], ["First", "Second", "Third"]) == ["Third"]
-
-
-@pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
-async def test_only_a_short_opening_reaches_the_owner_while_the_cli_works(make_rig, monkeypatch, brain):
-    rig = make_rig()
-    rig.settings.set("agent_model", f"cli:{brain}:fake")
-    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
-    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
-    said = ["I will read each source, then write the summary.", "The first source is read.", "Two sources agree."]
-    async def run(driver, **kwargs):
-        for index, text in enumerate(said):
-            yield Event("text_delta", text + "\n<<<next message>>>\n")
-            assert bodies(rig) == said[:1] * (index > 0)
-            yield Event("message", text + "\n<<<next message>>>\n")
-            yield Event("tool_start", data={"id": str(index), "name": "local_time"})
-            assert bodies(rig) == said[:1]
-            yield Event("tool_end", data={"id": str(index), "ok": True})
-        yield Event("message", "The summary is ready: both sources agree.", data={"id": "answer", "final": True})
-        assert bodies(rig) == [said[0], "The summary is ready: both sources agree."]
-        yield Event("final", "The summary is ready: both sources agree.")
-    monkeypatch.setattr(cli.Driver, "run", run)
-    await typed(rig)
-    assert bodies(rig) == [said[0], "The summary is ready: both sources agree."]
-    progress = [row[0] for row in rig.conn.execute("SELECT text FROM agent_messages WHERE kind='progress' ORDER BY seq")]
-    assert any("first source" in line for line in progress) and any("agree" in line for line in progress)
-
-
-@pytest.mark.parametrize(("brain", "card"), [("claude", "mcp__raphael__next_step"), ("codex", "next_step")])
-async def test_the_answer_written_before_a_next_step_card_is_the_whole_reply_never_a_clipped_work_line(make_rig, monkeypatch, brain, card):
-    rig = make_rig()
-    rig.settings.set("agent_model", f"cli:{brain}:fake")
-    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
-    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
-    answer = "My advice is to fix main first, then pick each fix into the release. " + "Every fix lands in main before the release. " * 12
-
-    async def run(driver, **kwargs):
-        yield Event("message", "I will read the notes first.", data={"id": "opening"})
-        yield Event("tool_start", data={"id": "read", "name": "local_time"})
-        yield Event("tool_end", data={"id": "read", "ok": True})
-        yield Event("message", answer, data={"id": "answer"})
-        yield Event("tool_start", data={"id": "card", "name": card})
-        yield Event("tool_end", data={"id": "card", "ok": True})
-        yield Event("message", "Settle it with a button.", data={"id": "last", "final": True})
-        yield Event("final", "Settle it with a button.")
-    monkeypatch.setattr(cli.Driver, "run", run)
-    await typed(rig)
-    assert len(answer) > 400 and answer.strip() in bodies(rig)
-    progress = [row[0] for row in rig.conn.execute("SELECT text FROM agent_messages WHERE kind='progress' ORDER BY seq")]
-    assert not any("My advice" in line for line in progress)
-
-
-@pytest.mark.parametrize("said_before", [False, True])
-@pytest.mark.parametrize(("brain", "card"), [("claude", "mcp__raphael__next_step"), ("codex", "next_step")])
-async def test_the_answer_written_after_a_next_step_card_is_the_whole_reply_shown_once(make_rig, monkeypatch, brain, card, said_before):
+@pytest.mark.parametrize(("brain", "tool"), [("claude", "mcp__raphael__send_message"), ("codex", "send_message")])
+@pytest.mark.parametrize(("said_before", "repeat"), [(False, False), (False, True), (True, True)])
+async def test_the_cli_shows_the_whole_sent_answer_and_buttons_once_despite_private_words(make_rig, monkeypatch, brain, tool, said_before, repeat):
     rig = make_rig()
     rig.settings.set("agent_model", f"cli:{brain}:fake")
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
@@ -255,64 +192,37 @@ async def test_the_answer_written_after_a_next_step_card_is_the_whole_reply_show
         yield Event("tool_end", data={"id": "read", "ok": True})
         if said_before:
             yield Event("message", answer, data={"id": "early"})
-        yield Event("tool_start", data={"id": "card", "name": card})
-        yield Event("tool_end", data={"id": "card", "ok": True})
-        yield Event("message", answer, data={"id": "answer", "final": True})
-        yield Event("final", answer)
+        yield Event("tool_start", data={"id": "reply", "name": tool})
+        [loop] = rig.service._cli_loops
+        args = {**message_args(answer, end_turn=True), "show_options": True}
+        assert (await loop._tool("answer", "send_message", args)).ok
+        yield Event("tool_end", data={"id": "reply", "name": tool, "ok": True})
+        private = answer if repeat else "Settle it with a button."
+        yield Event("message", private, data={"id": "last", "final": True})
+        yield Event("final", private)
     monkeypatch.setattr(cli.Driver, "run", run)
     await typed(rig)
-    assert len(answer) > 400 and sum(text.count(answer) for text in bodies(rig)) == 1
+    assert len(answer) > 400 and bodies(rig) == [answer]
+    [turn] = await rig.turns()
+    assert [json.loads(row["text"]) for row in turn["messages"] if row["kind"] == "event"] == [
+        {"type": "next_step", "question": "Continue?", "options": ["Continue"]}]
     progress = [row[0] for row in rig.conn.execute("SELECT text FROM agent_messages WHERE kind='progress' ORDER BY seq")]
     assert not any("My advice" in line for line in progress)
 
 
-@pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
-async def test_explicit_cli_separator_splits_the_answer_and_a_literal_code_marker_stays_whole(make_rig, monkeypatch, brain):
-    rig = make_rig()
-    rig.settings.set("agent_model", f"cli:{brain}:fake")
-    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
-    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
-    first = '```text\n<<<next message>>>\n```\nThe literal marker is code.'
-    combined = first + "\n<<<next message>>>\nSecond."
-    async def run(driver, **kwargs):
-        yield Event("text_delta", first + "\n")
-        assert bodies(rig) == []
-        yield Event("text_delta", "<<<next message>>>\n")
-        assert bodies(rig) == []
-        yield Event("text_delta", "Second.")
-        assert bodies(rig) == []
-        yield Event("message", combined, data={"id": "complete", "final": True})
-        assert bodies(rig) == [first, "Second."]
-        yield Event("final", combined)
-    monkeypatch.setattr(cli.Driver, "run", run)
-    await typed(rig)
-    assert bodies(rig) == [first, "Second."]
-
-
-async def test_structured_final_messages_are_stored_individually_once(make_rig, client):
-    from .conftest import completion, decision
-    snapshots = []
-    rig = make_rig(notify=lambda method, data: snapshots.append(bodies(rig)) if method == "agent.turn" else None)
-    words = ["First.", "Second.", "Third."]
-    client.decisions.append(decision("chat"))
-    client.replies.append(completion({"prefix": "Answer", "messages": words}))
-    await rig.ask("Explain", language="en")
-    assert bodies(rig) == words
-    assert [current for previous, current in zip([[], *snapshots], snapshots) if previous != current] == [words[:1], words[:2], words]
-
-
-async def test_structured_reply_before_a_lookup_is_not_held_for_the_final_json(make_rig, client, memory):
-    from .conftest import completion, decision
+async def test_a_spoken_lookup_is_private_until_the_answer_is_sent(make_rig, client, memory):
     rig = make_rig(memory=memory)
-    first, last = "I will check the earlier conversation.", "The review is ready."
+    words = "The review is ready."
+
     async def finish(**kwargs):
-        assert bodies(rig) == [first]
+        assert bodies(rig) == []
         assert rig.history.latest_by_member()[0].status == "running"
-        return completion({"messages": [first, last]})
-    client.decisions.append(decision("chat"))
-    client.replies = [completion({"messages": [first], "need": {"search": "earlier"}}), finish]
+        assert any(item["role"] == "tool" for item in kwargs["messages"])
+        return chat("", send(words))
+
+    client.chats = [chat("Private lookup.", ("history_search", {"query": "earlier"})), finish, chat("Private.")]
     try:
         await rig.ask("Check our earlier discussion", language="en")
-        assert bodies(rig) == [first, last]
+        assert bodies(rig) == [words]
     finally:
         await memory.aclose()

@@ -10,12 +10,10 @@ const api = vi.hoisted(() => ({
   agentAskText: vi.fn(),
   agentQuestionOpen: vi.fn(),
   agentQuestionAnswer: vi.fn(),
-  agentVoice: vi.fn(),
   workerCancel: vi.fn(),
   workerRerun: vi.fn(),
   openLink: vi.fn(),
   openExternalUrl: vi.fn(),
-  permissionAnswer: vi.fn(),
   settingsSet: vi.fn(),
   mailSave: vi.fn(),
   mailSend: vi.fn(),
@@ -77,32 +75,36 @@ beforeEach(() => {
   document.body.innerHTML = "";
   for (const fn of Object.values(api)) fn.mockReset();
   api.agentQuestionOpen.mockResolvedValue(null);
-  api.agentVoice.mockResolvedValue(undefined);
   api.agentQuestionAnswer.mockResolvedValue(undefined);
   api.core.mockResolvedValue(null);
 });
 
 const asked = { type: "AgentQuestion", id: "q1", prefix: "問", text: "是否讓「Gmail」執行「send_email」？", tier: "T2", timeout_ms: 30_000, yes: "允許一次", no: "拒絕", always: "一律允許" } as const;
 
-test("approval titles name the known action and localized speaker, with an explanatory body", async () => {
-  for (const [locale, heading, title] of [["zh-TW","建立角色","拉斐爾想要建立新角色"],["en","Create member","Raphael wants to create a new one"],["ja","メンバーを作成","ラファエルが新しいキャラクターを作成しようとしています"]] as const) {
-    setLocale(locale); document.body.replaceChildren();
-    api.agentHistoryList.mockResolvedValue({turns:[turn(1,{status:"confirm",text:""})]});
-    const agent=mount(); await flush();
-    send({...asked,text:`${heading}\nAlex: Reviewer`,always:undefined}); await flush();
+test("docked approvals name the speaker and the member being removed in the window language", async () => {
+  for (const [locale, title] of [["zh-TW", "拉斐爾想永久刪除成員「River」"], ["en", "Raphael wants to permanently delete the member “River”"], ["ja", "ラファエルがメンバー「River」を完全に削除しようとしています"]] as const) {
+    setLocale(locale);
+    document.body.replaceChildren();
+    api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
+    const agent = mount();
+    await flush();
+    send({ ...asked, always: undefined, facts: { area: "members", action: "member_delete", target: "River",
+      fields: [{ label: "removes", value_key: "memberData" }], warnings: ["irreversible"] } });
+    await flush();
     expect(document.querySelector(".ask-card .card-title")?.textContent).toBe(title);
-    expect(document.querySelector(".ask-card .card-body.cc-state")?.textContent).not.toBe(heading);
-    expect(document.querySelector(".ask-q")?.textContent).toContain("Alex: Reviewer");
-    if (locale === "zh-TW") expect(document.querySelector(".ask-card")?.textContent).not.toContain("Raphael");
+    expect(document.querySelector(".ask-card .card-field")?.textContent).toContain(t("approval.memberData"));
+    expect(document.querySelector(".ask-card .card-shield")?.textContent).toBe(t("approval.removeWarning"));
+    expect(document.querySelector(".ask-card")?.textContent).not.toContain(asked.text);
+    expect(document.querySelector(".ask-card .ask-always")).toBeNull();
     agent.hide();
   }
   setLocale("zh-TW");
 });
 
 describe("the card of changes that cannot be undone", () => {
-  const LINES = ["永久刪除成員及其所有資料：「工程師」", "永久刪除成員及其所有資料：「架構師」", "刪除群聊及全部訊息：「Raphael macOS 版規劃」"];
+  const fields = [{ name: "永久刪除成員", value: "工程師" }, { name: "永久刪除成員", value: "架構師" }, { name: "刪除群聊", value: "讀書會" }];
   const many = { ...asked, id: "many", tier: "T3" as const, yes: "是", no: "否", always: undefined,
-    text: ["有 3 項變更需要你同意", ...LINES, "允許以上所有變更嗎？"].join("\n") };
+    text: "允許以上所有變更嗎？", facts: { area: "changes", action: "changes", count: 3, fields } };
 
   test("three changes are one card with a line each, open, and no JSON", async () => {
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
@@ -111,11 +113,9 @@ describe("the card of changes that cannot be undone", () => {
     send(many);
     await flush();
     expect(document.querySelectorAll(".ask-card").length).toBe(1);
-    expect(document.querySelector(".ask-card .card-body.cc-state")?.textContent).toBe("有 3 項變更需要你同意");
-    const detail = document.querySelector<HTMLElement>(".ask-card .card-detail")!;
-    expect(detail.hidden).toBe(false);
-    expect(document.querySelector('.ask-card [data-card-disclosure]')?.getAttribute("aria-expanded")).toBe("true");
-    expect(document.querySelector(".ask-q")!.textContent!.split("\n").slice(0, 3)).toEqual(LINES);
+    expect(document.querySelector(".ask-card .card-title")?.textContent).toBe("拉斐爾想做 3 項變更");
+    expect([...document.querySelectorAll(".ask-card .card-field")].map(row => row.textContent)).toEqual(fields.map(field => field.name + field.value));
+    expect(document.querySelector(".ask-card .card-detail[hidden]")).toBeNull();
     expect(document.querySelector(".ask-card pre:not([hidden])")).toBeNull();
     expect(document.querySelector(".ask-card")!.textContent).not.toMatch(/[{}]|ID/);
   });
@@ -182,20 +182,21 @@ describe("the card of changes that cannot be undone", () => {
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
     mount();
     await flush();
-    send({ ...many, id: "one", text: "刪除群聊及全部訊息\n「Raphael macOS 版規劃」\n允許這項變更嗎？" });
+    send({ ...many, id: "one", facts: { area: "groups", action: "room_delete", verb: "刪除群聊", target: "「讀書會」" } });
     await flush();
-    expect(document.querySelector(".ask-card .card-body.cc-state")?.textContent).toBe("刪除群聊及全部訊息");
-    expect(document.querySelector(".ask-q")!.textContent!.split("\n")[0]).toBe("「Raphael macOS 版規劃」");
+    expect(document.querySelector(".ask-card .card-title")?.textContent).toContain("刪除群聊");
+    expect(document.querySelector(".ask-card")!.textContent!.split("「讀書會」")).toHaveLength(2);
     expect(document.querySelector(".ask-card pre:not([hidden])")).toBeNull();
   });
 
-  test("a question that can be undone keeps its detail folded", async () => {
+  test("the exact action of a reversible change is visible before the press", async () => {
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
     mount();
     await flush();
     send({ ...many, id: "plain", tier: "T2" as const });
     await flush();
-    expect(document.querySelector<HTMLElement>(".ask-card .card-detail")!.hidden).toBe(true);
+    expect(document.querySelectorAll(".ask-card .card-well .card-field")).toHaveLength(3);
+    expect(document.querySelector(".ask-card .card-shield")).toBeNull();
   });
 });
 
@@ -329,19 +330,6 @@ describe("the permission card in the page", () => {
     document.querySelector<HTMLButtonElement>('[data-act="perm-always"]')!.click();
     await flush();
     expect(api.agentQuestionAnswer).toHaveBeenCalledExactlyOnceWith("q1", true, true);
-  });
-
-  test("a card of a task that went on after the computer was given back answers through its own door, with its digest", async () => {
-    api.permissionAnswer.mockResolvedValue({ card: permission({ source: "run", state: "allowed" }), answered: true });
-    api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "", permissions: [permission({ id: "r1", source: "run", kind: "step", service: "", tool: "", always: false })] })] });
-    mount();
-    await flush();
-    const once = document.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!;
-    expect(once.disabled).toBe(false);
-    once.click();
-    await flush();
-    expect(api.permissionAnswer).toHaveBeenCalledExactlyOnceWith("allow", "r1", "d".repeat(64));
-    expect(api.agentQuestionAnswer).not.toHaveBeenCalled();
   });
 });
 
@@ -498,10 +486,12 @@ test("a settled team draft's button says it hides the list while the list is ope
 });
 
 test("a permission card drawn again while its answer is on the way keeps its buttons held in a private conversation", async () => {
-  const asks = (summary: string) => [turn(1, { status: "confirm", text: "", permissions: [permission({ id: "r1", source: "run", kind: "step", service: "", tool: "", summary, always: false })] })];
+  const asks = (summary: string) => [turn(1, { status: "confirm", text: "", permissions: [permission({ summary, always: false })] })];
   api.agentHistoryList.mockResolvedValue({ turns: asks("first") });
-  api.permissionAnswer.mockReturnValue(new Promise(() => {}));
+  api.agentQuestionAnswer.mockReturnValueOnce(new Promise(() => {}));
   mount();
+  await flush();
+  send({ ...asked, always: undefined });
   await flush();
   const first = document.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!;
   first.click();
@@ -566,36 +556,57 @@ test("long permission messages keep order and survive a restart without replay",
   expect(calls).toEqual([first, second]);
 });
 
-test("waiting commands share one quiet line that lists them and stops only the chosen job", async () => {
-  setLocale("en");
-  const commands = [4, 5, 6, 7, 8].map(id => ({ id, description: "Check <" + id + ">" }));
-  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)], commands });
+test("a native subagent opens from the end and returns to its turn on interruption", async () => {
+  const native = (status: "running" | "done") => turn(1, { status, conversation_id: 7,
+    messages: [{ seq: 1, kind: "event", text: JSON.stringify({ type: "subagent", key: "child", name: "Reviewer", state: "running" }), at_ms: AT }] });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(2), native("running")], commands: [{ id: 4, description: "A job" }] });
   const agent = mount();
   await flush();
-  const lines = [...agent.el.querySelectorAll(".tn-command")];
-  expect(lines).toHaveLength(1);
-  expect(lines[0]!.textContent).toBe("Waiting in the background · 5");
-  expect(agent.el.querySelector(".tn-command .face")).toBeNull();
-  lines[0]!.querySelector("button")!.click();
-  const panel = document.querySelector(".waiting-commands")!;
-  expect([...panel.querySelectorAll("li")].map(row => row.textContent)).toEqual(commands.map(command => command.description));
-  const second = (): HTMLButtonElement => panel.querySelector('[data-task="5"]')!;
-  api.workerCancel.mockRejectedValueOnce(new Error("offline"));
-  second().click();
-  await flush();
-  expect(second().disabled).toBe(false);
-  api.workerCancel.mockClear();
-  api.workerCancel.mockResolvedValue({ cancelled: true });
-  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)], commands: [commands[0]] });
-  second().click();
-  await flush();
-  expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(5);
-  expect(panel.querySelectorAll("li")).toHaveLength(4);
-  expect(agent.el.querySelector(".tn-command")!.textContent).toBe("Waiting in the background");
-  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
-  for (const button of panel.querySelectorAll<HTMLButtonElement>("[data-task]")) { button.click(); await flush(); }
-  expect(document.querySelector(".waiting-commands")).toBeNull();
+  const end = () => agent.el.querySelector<HTMLButtonElement>('.tn-delegates [data-subagent-turn="1"]');
+  expect(agent.el.querySelector('.tn-command .ra-body > *')?.textContent).toBe("1 個指令在背景執行");
+  expect(agent.el.querySelector('[data-id="1"] [data-subagent-turn]')).toBeNull();
+  expect(end()).not.toBeNull();
+  end()!.click();
+  expect(agent.el.querySelector(".peer-thread")).not.toBeNull();
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(2), native("done")] });
+  send({ type: "AgentTurn", turn_id: 1, member_id: 0 });
+  await vi.waitFor(() => expect(end()).toBeNull());
+  expect(agent.el.querySelector('[data-id="1"] [data-subagent-turn="1"]')).not.toBeNull();
   expect(agent.el.querySelector(".tn-command")).toBeNull();
+  agent.hide();
+});
+
+test("running subagents and command counts follow newer replies before the waiting question", async () => {
+  setLocale("en");
+  const commands = [1, 2, 3].map(id => ({ id, description: "Private command " + id }));
+  const piece = (id: number, state: "running" | "done") => turn(id, { delegates: [{
+    task_id: id, source_turn_id: id, member_id: 0, state, reason: null, model: "", model_name: "", created_at_ms: id, waiting_owner: 0,
+  }] });
+  const first = turn(1, { owner_questions: [{ id: "pick", kind: "ask_owner", state: "asked", question: "Which day?",
+    options: [], free_text: true, task_id: 12, turn_id: 1, member_id: 0, card_id: "", result: null }] });
+  api.agentHistoryList.mockResolvedValue({ turns: [piece(3, "running"), piece(2, "running"), first], commands });
+  const agent = mount();
+  await flush();
+  const rows = () => [...agent.el.querySelectorAll(".thread > li:not(.tn-presence)")].map(li => li.getAttribute("data-key"));
+  const count = () => agent.el.querySelector(".tn-command");
+  expect(rows().slice(-4)).toEqual(["delegates:2", "delegates:3", "commands", "asked:pick"]);
+  expect(count()?.textContent).toBe("3 commands running in the background");
+  expect(count()?.querySelector("button, [data-act], .face")).toBeNull();
+  expect(agent.el.querySelectorAll("[data-subagent-turn]")).toHaveLength(2);
+  const question = agent.el.querySelector(".tn-asked");
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(4), piece(3, "running"), piece(2, "done"), first], commands: commands.slice(0, 1) });
+  send({ type: "AgentTurn", turn_id: 4, member_id: 0 });
+  await vi.waitFor(() => expect(count()?.textContent).toBe("1 command running in the background"));
+  expect(rows().slice(-4)).toEqual(["turn:4", "delegates:3", "commands", "asked:pick"]);
+  expect(agent.el.querySelector('[data-id="2"] [data-subagent-turn="2"]')).not.toBeNull();
+  expect(agent.el.querySelectorAll("[data-subagent-turn]")).toHaveLength(2);
+  expect(agent.el.querySelector(".tn-asked")).toBe(question);
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(4), piece(3, "done"), piece(2, "done"), first] });
+  send({ type: "AgentTurn", turn_id: 3, member_id: 0 });
+  await vi.waitFor(() => expect(count()).toBeNull());
+  expect(agent.el.querySelector('[data-id="3"] [data-subagent-turn="3"]')).not.toBeNull();
+  expect(rows().slice(-2)).toEqual(["turn:4", "asked:pick"]);
   agent.hide();
 });
 
@@ -624,7 +635,7 @@ test.each(["running", "done"] as const)("a product choice sends one quoted messa
   }));
   expect(row.dataset.pointText).toContain("https://example.org/n");
   expect(input.value).toBe("Unfinished");
-  expect(api.permissionAnswer).not.toHaveBeenCalled();
+  expect(api.agentQuestionAnswer).not.toHaveBeenCalled();
   finish();
   await flush();
   expect(agent.el.querySelector(".cmp-quote")?.textContent).toContain("North");

@@ -1,4 +1,3 @@
-import re
 import unicodedata
 
 _ALIASES = {
@@ -73,45 +72,6 @@ def _has_cjk(text: str) -> bool:
         "぀" <= char <= "ヿ" or "㐀" <= char <= "鿿" or "가" <= char <= "힯"
         for char in text
     )
-
-
-_ENGLISH_NAMES = sorted(set(ALIASES.values()), key=len, reverse=True)
-
-
-MAX_CITIES = 4
-
-
-def cities_in(text: str) -> list[str]:
-    folded = unicodedata.normalize("NFKC", text)
-    key, where = "", []
-    for index, char in enumerate(folded):
-        for folded_char in char.casefold():
-            if not folded_char.isspace():
-                key += folded_char
-                where.append(index)
-    found: list[tuple[int, int, int, str, int]] = []
-    for rank, spelling in enumerate(ALIASES):
-        start = key.find(spelling)
-        while start != -1:
-            end = start + len(spelling)
-            found.append((len(spelling), where[start], where[end - 1] + 1, spelling, rank))
-            start = key.find(spelling, start + 1)
-    lowered = folded.casefold()
-    for rank, english in enumerate(_ENGLISH_NAMES, start=len(ALIASES)):
-        for match in re.finditer(rf"(?<![a-z]){re.escape(english.casefold())}(?![a-z])", lowered):
-            found.append((len(english), match.start(), match.end(), english, rank))
-    taken: list[tuple[int, int, str]] = []
-    for _, start, end, name, _ in sorted(found, key=lambda f: (-f[0], f[4], f[1])):
-        if all(end <= other_start or start >= other_end for other_start, other_end, _ in taken):
-            taken.append((start, end, name))
-    cities: list[str] = []
-    seen: set[str] = set()
-    for _, _, name in sorted(taken):
-        place = ALIASES.get(name, name)
-        if place not in seen:
-            seen.add(place)
-            cities.append(name)
-    return cities[:MAX_CITIES]
 
 
 def geocoding_queries(city: str, language_code: str) -> list[tuple[str, str]]:

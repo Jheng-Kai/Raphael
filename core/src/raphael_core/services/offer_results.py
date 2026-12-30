@@ -4,7 +4,7 @@ import re
 import unicodedata
 from datetime import date
 from html import unescape
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 from ..answer_forms import _read
 from .common import ServiceError
@@ -74,14 +74,9 @@ def address(value):
     return value
 
 
-def photo(value, product=False):
+def photo(value):
     try:
-        url = address(value)
-        parsed = urlsplit(url)
-        if product and parsed.hostname == "cdn.shopify.com":
-            query = [part for part in parsed.query.split("&") if part and not part.startswith("width=")]
-            url = urlunsplit(parsed._replace(query="&".join([*query, "width=640"])))
-        return url if len(url) <= 2000 else None
+        return address(value)
     except ValueError:
         return None
 
@@ -93,50 +88,6 @@ def score(value, count, maximum):
     if number > maximum or not re.fullmatch(r"\d{1,9}|\d{1,3}(?:[.,\s]\d{3}){1,2}", str(count)):
         return None
     return {"value": number, "count": int(re.sub(r"\D", "", str(count)))}
-
-
-def product_page(value):
-    url = urlsplit(address(value))
-    query = "&".join(part for part in url.query.split("&") if not part.startswith(("_gsid=", "utm_")))
-    return urlunsplit(url._replace(query=query))
-
-
-def product(row, args):
-    filtered = False
-    for variant in row["variants"]:
-        try:
-            if variant["availability"]["available"] is not True:
-                filtered = True
-                continue
-            if not any(m.get("type") == "shipping" and m.get("availability", {}).get("available") is True
-                       for m in variant["fulfillment"]["methods"]):
-                filtered = True
-                continue
-            price = variant["price"]
-            if type(price["amount"]) is not int or not 0 <= price["amount"] <= 2**53 - 1:
-                raise ValueError
-            currency = price["currency"]
-            if not re.fullmatch("[A-Z]{3}", currency):
-                raise ValueError
-            value = price["amount"] / minor_units(currency)
-            if currency == args["currency"] and not args.get("min_price", 0) <= value <= args.get("max_price", 1e12):
-                filtered = True
-                continue
-            item = {"title": clean(row["title"]), "store": clean(variant["seller"]["name"]), "price": value,
-                    "currency": currency, "url": product_page(variant["url"])}
-            for image in variant.get("media") or row.get("media") or []:
-                if image.get("type") == "image" and (url := photo(image.get("url"), True)):
-                    item["photo"] = url
-                    break
-            rating = variant.get("rating") or row.get("rating") or {}
-            if rating.get("scale_max") == 5 and (found := score(rating.get("value"), rating.get("count"), 5)):
-                item["rating"] = found
-            return item, {"name": item["title"], **{k: v for k, v in item.items() if k not in ("title", "photo")}}
-        except (LookupError, ValueError, TypeError, AttributeError):
-            continue
-    if filtered:
-        return None
-    raise ValueError
 
 
 def hotel(row, args):
@@ -203,7 +154,7 @@ def flight(row, args):
     price = row["price"]
     if type(price) not in (int, float) or not math.isfinite(price) or not 0 < price <= 1e12:
         raise ValueError
-    item = {**leg(row["outbound"]), "fare": price, "currency": args["currency"], "url": address(row["bookingUrl"])}
+    item = {**leg(row["outbound"]), "seller": "Kiwi.com", "fare": price, "currency": args["currency"], "url": address(row["bookingUrl"])}
     if row.get("inbound"):
         item["inbound"] = leg(row["inbound"])
     for segment, key in ((item, "date"), (item.get("inbound"), "return_date")):
@@ -233,7 +184,7 @@ def content(result, kind):
             return data["accommodations"]
         output = data["output"]
         return json.loads(output) if isinstance(output, str) else output
-    return data["products"] if kind == "products" else data
+    return data
 
 
 def offers(name, result, args):
@@ -245,7 +196,7 @@ def offers(name, result, args):
         data = data["itineraries"]
     if not isinstance(data, list):
         raise ServiceError("bad_response")
-    convert = {"flights": flight, "hotels": hotel, "products": product}[kind]
+    convert = {"flights": flight, "hotels": hotel}[kind]
     found = []
     filtered = False
     for row in data[:100]:

@@ -1324,15 +1324,20 @@ class ConnectorsService:
                 for call in args["tools"] for slug in (call["tool_slug"],) for entry in self._ready_entries(slug)]
 
     def execution_names(self, slug):
+        details = self.execution_metadata(slug)
+        return details[:2] if details else None
+
+    def execution_metadata(self, slug):
         entries = self._ready_entries(slug)
         if len(entries) != 1:
             return None
         entry = entries[0]
         toolkit = entry.id.removeprefix("composio:")
-        name = self._execution_tool(entry, slug).get("name")
+        tool = self._execution_tool(entry, slug)
+        name = tool.get("name")
         if not isinstance(name, str) or not name.strip() or name == slug:
             name = slug.removeprefix(toolkit.upper() + "_").replace("_", " ").capitalize()
-        return entry.name or toolkit.replace("_", " ").title(), " ".join(name.split())
+        return entry.name or toolkit.replace("_", " ").title(), " ".join(name.split()), tool
 
     def _execution(self, args):
         optional = {"thought": str, "current_step": str, "current_step_metric": str,

@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from harness_kit import message_args
 
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.permissions import PermissionCards, qualifies
@@ -15,7 +16,7 @@ from raphael_core.brain.clis import CLI_IDS
 from raphael_core.brain.settings import SettingsStore
 
 from harness_kit import scoped_rule
-from .conftest import decision, tool_plan
+from .conftest import chat, use
 from .test_narration import use
 from .test_plugins import calls, plugins
 from .test_write_boundary import place
@@ -62,7 +63,6 @@ def owner(conn, plugins, make_rig):
 
 
 def script(client, text="記下牛奶", tool="Notes__note", arguments=None):
-    client.decisions.append(decision("answer"))
     client.chats = [chat("I will do it.", use(tool, arguments or {"text": text})), finished()]
 
 
@@ -116,13 +116,16 @@ def test_composio_envelope_reaches_the_real_card_spec(owner, monkeypatch, slug, 
     entry = Connector(f"composio:{toolkit}", "composio", name=app_name, enabled_tools=[slug])
     monkeypatch.setattr(service._plugins, "managed", SimpleNamespace(store=SimpleNamespace(connectors={entry.id: entry})))
     specs, actions = [], []
-    def opened(ask, action, route, text, ledger, *, card):
+    def opened(ask, action, route, text, ledger, *, card, facts):
+        assert facts["service"] == app_name
+        assert {"label": "account", "value": "studio"} in facts["fields"]
+        assert "synthetic-secret" not in str(facts)
         specs.append(card)
         actions.append(action)
         return {"confirm": {"id": "envelope-question"}}
     monkeypatch.setattr(service, "_open_question", opened)
     monkeypatch.setattr(service, "_always_offered", lambda *_: False)
-    envelope = {"tools": [{"tool_slug": slug, "arguments": {**arguments, "api_key": "synthetic-secret", "unrelated": {"raw": "private"}}}]}
+    envelope = {"tools": [{"tool_slug": slug, "account": "studio", "arguments": {**arguments, "api_key": "synthetic-secret", "unrelated": {"raw": "private"}}}]}
     original = json.loads(json.dumps(envelope))
     tool = PluginTool("mcp:connectors_composio/COMPOSIO_MULTI_EXECUTE_TOOL", "Composio", "COMPOSIO_MULTI_EXECUTE_TOOL", "", {"properties": {"tools": {"type": "array"}}}, Tier.T2)
     service._ask_plugin(SimpleNamespace(language="en", turn_id=0, speaker=SimpleNamespace(name="Alex")), PlannedCall(tool, envelope), [], None)
@@ -136,6 +139,16 @@ def test_composio_envelope_reaches_the_real_card_spec(owner, monkeypatch, slug, 
                                   [{"tool_slug": "SLACK_SEND_MESSAGE", "arguments": "not an object"}]])
 def test_ambiguous_or_malformed_composio_envelopes_have_no_message_preview(tools):
     tool = PluginTool("mcp:connectors_composio/COMPOSIO_MULTI_EXECUTE_TOOL", "Composio", "COMPOSIO_MULTI_EXECUTE_TOOL", "", {}, Tier.T2)
+    from raphael_core.agent.card_facts import card_facts
+    from raphael_core.agent.gate import ToolGate
+
+    preview = card_facts(tool.key, {"tools": tools, "thought": "private plan"}, tool=tool, gate=ToolGate())
+    assert "private plan" not in str(preview)
+    assert "tool_slug" not in str(preview)
+    if len(tools) == 2:
+        assert preview["count"] == 2
+        assert [field["value"] for field in preview["fields"]] == ["a", "one", "a", "one"]
+        assert "outside" in preview["warnings"]
     assert permission_module.message_preview(tool, {"tools": tools}) is None
     assert permission_module.permission_identity(tool, {"tools": tools}) == ("", "COMPOSIO_MULTI_EXECUTE_TOOL")
 
@@ -226,6 +239,8 @@ async def test_a_tool_that_asks_shows_a_card_for_that_exact_action_in_the_chat_t
         confirm["id"], "ask", "tool", "Notes", "note", "pending")
     assert card.summary == "Allow Notes to run note (text: 記下牛奶)?" and card.reason == ""
     assert card.digest == confirm["digest"] and len(card.digest) == 64
+    assert card.facts["fields"] == [{"label": "text", "value": "記下牛奶"}]
+    assert card.facts == confirm["facts"]
     assert card.always and (confirm["yes"], confirm["no"], confirm["always"]) == ("Allow once", "Deny", "Always allow")
     view = await owner.view(asked["turn_id"])
     assert view["permissions"] == [card.view()] and view["status"] == "confirm"
@@ -449,7 +464,6 @@ async def test_changed_call_identity_requires_new_approval(owner, plugins, calls
         arguments = {"name": "Notes__note", "arguments": {"text": "記下牛奶"}}
         return ChatTurn("Noting.", [ChatToolCall(call_id, "use_tool", arguments, json.dumps(arguments))], "fake/model", 0.3, 10, 10, 1)
 
-    client.decisions.append(decision("answer"))
     client.chats = [noting("c1"), noting("c2"), finished()]
     asked = await typed(owner.rig)
     again = await owner.confirm(asked, True)
@@ -635,7 +649,6 @@ async def test_unchanged_denial_cannot_reopen_prompt(owner, plugins, calls, clie
 
     await plugins.connect(look="T1")
     plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by query.", renamed=True)
-    client.decisions.append(decision("answer"))
     client.chats = [chat("Looking.", use("Notes__look", {"query": "tea"})),
                     chat("Once more.", use("Notes__look", {"query": "tea"})), finished()]
     asked = await typed(owner.rig, "Find a note about tea")
@@ -647,31 +660,29 @@ async def test_unchanged_denial_cannot_reopen_prompt(owner, plugins, calls, clie
 
 
 @pytest.mark.parametrize(
-    ("source", "quick", "nested", "scope", "shown"),
+    ("source", "nested", "scope", "shown"),
     [
-        ("app", False, False, "private", True),
-        ("connector", False, False, "private", True),
-        ("voice", False, False, "private", True),
-        ("voice", True, False, "private", False),
-        ("telegram", False, False, "private", False),
-        ("app", True, False, "private", False),
-        ("app", False, True, "private", False),
-        ("app", False, False, "room", False),
-        ("member", False, False, "exchange", False),
+        ("app", False, "private", True),
+        ("connector", False, "private", True),
+        ("voice", False, "private", True),
+        ("telegram", False, "private", False),
+        ("app", True, "private", False),
+        ("app", False, "room", False),
+        ("member", False, "exchange", False),
     ],
 )
-def test_only_a_private_chat_the_owner_is_at_is_shown_a_card(source, quick, nested, scope, shown):
-    assert qualifies(source=source, quick=quick, nested=nested, scope=scope) is shown
+def test_only_a_private_chat_the_owner_is_at_is_shown_a_card(source, nested, scope, shown):
+    assert qualifies(source=source, nested=nested, scope=scope) is shown
 
 
-async def test_a_spoken_request_is_asked_by_the_overlay_and_has_no_card(owner, plugins, calls, client):
+async def test_a_spoken_request_gets_the_ordinary_untimed_card(owner, plugins, calls, client):
     await plugins.connect(note="T2")
-    client.decisions.append(decision("answer"))
-    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    client.chats.append(chat("", use('Notes__note', {'text': 'x'})))
     result = await owner.rig.ask("記下牛奶")
-    assert result["status"] == "confirm" and owner.cards.views([result["turn_id"]]) == {}
-    assert owner.cards_of(result["turn_id"])[0].context_only
-    assert "digest" not in result["confirm"] and "always" not in result["confirm"]
+    assert result["status"] == "confirm" and result["confirm"]["timeout_ms"] == 0
+    [card] = owner.cards_of(result["turn_id"])
+    assert not card.context_only and card.state == "pending"
+    assert result["confirm"]["digest"] == card.digest and not calls
 
 
 async def test_a_call_that_cannot_be_undone_keeps_the_gold_card_that_is_held_to_confirm(owner, plugins, calls, client):
@@ -708,7 +719,6 @@ async def test_definite_write_failures_can_retry_and_reach_loop_guardrails(owner
     model = ScriptedModel(*proposals, finished("Saved."))
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
-    client.decisions.append(decision("answer"))
     await typed(owner.rig)
     assert len(seen) == 3
     assert "failed before effect" in model.chat_calls[1]["messages"][-1]["content"].lower()
@@ -884,12 +894,13 @@ async def test_cli_approval_reason_is_not_a_tool_argument_or_recovery_record(own
 
 def judgment(decision, more=False):
     from types import SimpleNamespace
-    return SimpleNamespace(data=dict(decision=decision, more=more), model="fake/quick", cost_usd=0.01, latency_ms=42)
+    return SimpleNamespace(data=dict(decision=decision, more=more), model="fake/member", cost_usd=0.01, latency_ms=42)
 
 
 async def test_a_typed_yes_is_a_receipt_and_never_a_second_request(owner, client, calls, plugins, monkeypatch):
     from unittest.mock import AsyncMock
     from raphael_core.agent import permission_decision
+    owner.rig.settings.set("agent_model", "openai/model?effort=high")
     model = AsyncMock(return_value=judgment("allow"))
     monkeypatch.setattr(permission_decision, "model_json", model)
     await plugins.connect(note="T2")
@@ -903,6 +914,8 @@ async def test_a_typed_yes_is_a_receipt_and_never_a_second_request(owner, client
         assert (await owner.rig.call('agent.permission_input', {**answer, **change}))['route'] == 'hold'
     response = await owner.rig.call("agent.permission_input", answer)
     assert response["route"] == "ask"
+    assert model.await_args.kwargs["model"] == "openai/model"
+    assert model.await_args.kwargs["reasoning_effort"] == "low"
     await owner.confirm(asked, typed={"token": response["token"]})
     assert (await owner.rig.call("agent.permission_input", dict(settle=response["token"])))["route"] == "answered"
     assert owner.conn.execute("SELECT count(*) FROM spend WHERE job='safety'").fetchone()[0] > 0
@@ -920,7 +933,6 @@ async def test_a_typed_yes_is_a_receipt_and_never_a_second_request(owner, client
     ("mcp:owner_files/edit_file", {"path": ".git/config"}, True),
     ("mcp:computer/fill_login", {"site": "https://example.test"}, True),
     ("mcp:computer/fill_card", {}, True),
-    ("computer_act_final", {}, True),
     ("mcp:media/create", {}, True),
 ])
 def test_typing_cannot_confirm_a_secret_payment_or_protected_change(conn, tool, arguments, press):
@@ -965,7 +977,6 @@ async def test_a_model_decision_cannot_outlive_or_change_a_permission(owner, cli
         return judgment(mode if mode in ("other", "unsure") else "allow", True)
     monkeypatch.setattr(permission_decision, "model_json", model)
     if mode == "missing":
-        owner.rig.settings.set("quick_model", "")
         monkeypatch.setattr(owner.rig.service, "_read_settings", lambda speaker: SimpleNamespace(model=""))
     if mode == "budget":
         monkeypatch.setattr(owner.rig.service, "_over_budget", lambda _: True)
@@ -992,10 +1003,10 @@ async def test_a_model_decision_cannot_outlive_or_change_a_permission(owner, cli
 
 
 def search_script(owner, client, monkeypatch, requests):
-    from services.test_offers import SHOP, product, rig
-    tools = rig(owner.conn, {"structuredContent": {"products": [product()]}}, requests)
+    from services.test_offers import FLIGHT, flights, rig
+    tools = rig(owner.conn, flights(), requests)
     monkeypatch.setattr(owner.rig.service, "_tools", tools)
-    return [chat("", ("find_tools", {"query": "products"})), chat("", use("search_products", SHOP)), finished("Checked.")]
+    return [chat("", ("find_tools", {"query": "flights"})), chat("", use("search_flights", FLIGHT)), finished("Checked.")]
 
 
 @pytest.mark.parametrize("mode", ["direct", "plan", "ask", "bypass"])
@@ -1008,37 +1019,66 @@ async def test_search_consent_precedes_cached_results_and_always_is_one_revocabl
     requests = []
     sequence = search_script(owner, client, monkeypatch, requests)
     client.chats = list(sequence)
-    asked = await typed(owner.rig, "Find a hat")
+    asked = await typed(owner.rig, "Find a flight")
     card, = owner.cards_of(asked["turn_id"])
-    assert card.service == "Shopify" and "Shopify" in card.summary and card.always and not requests
+    assert card.service == "Kiwi.com" and "Kiwi.com" in card.summary and card.always and not requests
     owner.rig.clock.now += 0.61
     response = await owner.rig.call("agent.permission_input", dict(id=card.id, member_id=0, digest=card.digest,
                                     language="en", text="Yes", armed=True))
     assert response["route"] == "ask"
     await owner.confirm(asked, typed={"token": response["token"]})
-    assert len(requests) == 1
+    assert len(requests) == 3
     client.chats = list(sequence)
-    again = await typed(owner.rig, "Find that hat again")
+    again = await typed(owner.rig, "Find that flight again")
     assert again["status"] == "confirm"
     await owner.confirm(again, always=True, digest=again["confirm"]["digest"])
-    assert len(requests) == 1
+    assert len(requests) == 3
     other = offline_gate(owner.conn)
-    assert other.permission("search_products", {"query": "bag"}) == "runs"
+    assert other.permission("search_flights", {"to": "CCC"}) == "runs"
     assert other.permission("search_hotels", {}) == "card"
-    rule, = owner.rules.scoped(owner.gate.scopes("search_products", {})[0][0])
+    rule, = owner.rules.scoped(owner.gate.scopes("search_flights", {})[0][0])
     assert owner.rules.delete(rule.id)
-    assert other.permission("search_products", {}) == "card"
+    assert other.permission("search_flights", {}) == "card"
 
 
 async def test_declining_a_search_redirects_to_the_web_and_blocks_a_changed_query_in_the_turn(owner, client, monkeypatch):
-    from services.test_offers import SHOP
+    from services.test_offers import FLIGHT
     requests = []
     search = search_script(owner, client, monkeypatch, requests)
-    client.chats = [*search[:2], chat("", use("search_products", dict(SHOP, query="another hat"))), search[-1]]
-    asked = await typed(owner.rig, "Find a hat")
+    client.chats = [*search[:2], chat("", use("search_flights", dict(FLIGHT, to="CCC"))), search[-1]]
+    asked = await typed(owner.rig, "Find a flight")
     answered = await owner.confirm(asked, False)
     assert answered["status"] == "done" and not requests
     assert len(owner.cards_of(asked["turn_id"])) == 1
     assert len(client.chat_calls) == 4
     for call in client.chat_calls[2:]:
-        assert "show_items" in call["messages"][-1]["content"]
+        assert "show_trip" in call["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("mode", ["direct", "plan", "ask", "bypass"])
+async def test_offer_pages_require_exactly_the_page_reader_permissions_for_all_domains(owner, client, monkeypatch, mode):
+    from services.test_offers import URL, site
+    SettingsStore(owner.conn).set("action_mode", mode)
+    requests = []
+    monkeypatch.setattr(owner.rig.service, "_tools", site(owner.conn, requests))
+    urls = [URL, "https://example.com/tags"]
+    args = {"urls": urls}
+    gate = owner.gate
+    domain = gate.scopes("web_read", {"url": URL})
+    with owner.conn:
+        owner.conn.execute("INSERT INTO safety_rules(action, verdict, position, scope) VALUES (?, 'allow', 1, ?)",
+                           ("Old catalog", "search_products:service"))
+    assert not any(rule.action == "Old catalog" for rule in owner.rules.rules())
+    assert "search_products" not in gate._registry._tiers
+    assert gate.scopes("read_offers", args) == domain + gate.scopes("web_read", {"url": urls[1]})
+    assert gate.permission("read_offers", args) == gate.permission("web_read", {"url": URL})
+    assert gate.remember("web_read", {"url": URL}, "en", None, domain)
+    client.chats = [chat("", ("find_tools", {"query": "products"})), chat("", use("read_offers", args)),
+                    chat("", ("send_message", message_args("Checked."))), chat("Private.")]
+    answer = await typed(owner.rig, "Compare " + " and ".join(urls))
+    if gate.permission("web_read", {"url": urls[1]}) == "card":
+        assert answer["status"] == "confirm" and not requests
+        answer = await owner.confirm(answer, always=True, digest=answer["confirm"]["digest"])
+        assert gate.permission("web_read", {"url": urls[1]}) == "runs"
+    assert answer["status"] == "done" and len(requests) == 2
+    assert "card_use" in str(client.chat_calls[-2]["messages"])

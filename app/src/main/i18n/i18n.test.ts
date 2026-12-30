@@ -54,14 +54,11 @@ test("the install guide button is short enough to leave a tool its whole name on
   }
 });
 
-test("the floating card's collapse action has its own label in all fifteen locales", () => {
+test("the jump to waiting cards counts one and many in all fifteen languages", () => {
   expect(Object.keys(catalogs)).toHaveLength(15);
   for (const [locale, catalog] of Object.entries(catalogs)) {
-    const messages = catalog as Record<string, string>;
-    expect(messages["cardFloat.collapse"]?.trim(), locale).toBeTruthy();
-    expect(messages["cardFloat.collapse"], locale).not.toBe(messages["common.cancel"]);
+    for (const key of ["chat.waitingOne", "chat.waitingMany"]) expect((catalog as Record<string, string>)[key], locale).toContain("{p0}");
   }
-  expect((catalogs["zh-TW"] as Record<string, string>)["cardFloat.collapse"]).toBe("收起");
 });
 
 test("the sidebar has an updating label in all fifteen locales", () => {
@@ -165,7 +162,6 @@ describe("main window translations", () => {
       }
     }
     expect(catalogs["zh-CN"]["nav.settings"]).toBe("设置");
-    expect(catalogs.ko["onboarding.demo1Reply"]).toMatch(/^알림\./);
   });
 
   test("notifies the open window immediately, only when the locale changes", () => {
@@ -322,7 +318,7 @@ describe("on a Mac", () => {
 const RAPHAEL_NAMES = ["Raphael", "拉斐爾", "拉斐尔", "ラファエル", "라파엘", "Рафаэль", "ราฟาเอล"];
 const NOT_RAPHAEL_KEYS = [
   "services.sameAsAnswer", "services.why.visionSame", "services.why.searchOpenrouter",
-  "picker.roleAnswer", "onboarding.demoSummary", "msg.tg.conflict",
+  "picker.roleAnswer", "msg.tg.conflict",
 ] as const;
 
 test("the answer model, the key of a search, the team and a bot conflict never name Raphael in any language", () => {

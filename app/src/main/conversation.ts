@@ -1,5 +1,5 @@
 import { esc } from "./ui";
-import { dayLabel } from "./format";
+import { dayNumber, momentLabel } from "./format";
 import type { AgentTurn, OwnerQuestion } from "./types";
 import { publicEventText } from "./public-event";
 
@@ -72,7 +72,13 @@ export interface TurnPart {
   until?: number;
   after?: number;
   owner?: "question" | "answer";
+  since?: number;
 }
+
+const PAUSE_MS = 15 * 60_000;
+
+export const startsAnew = (at: number, before: number | null | undefined): boolean =>
+  !before || at > before && (at - before >= PAUSE_MS || dayNumber(at) !== dayNumber(before));
 
 export const turnLineArrival = (turn: AgentTurn, line: { after_turn_id?: number }): number => line.after_turn_id ?? turn.id;
 
@@ -84,7 +90,7 @@ const bareExchange = (turn: AgentTurn): boolean => exchangeTurn(turn) && turn.st
   !turn.permissions?.length && !turn.connectors?.length && !turn.secrets?.length && !turn.computers?.length;
 
 export const exchangeTurn = (turn: AgentTurn): boolean =>
-  turn.scope === "exchange" || turn.route === "exchange" || sourceOf(turn) === "member";
+  turn.scope === "exchange" || turn.route === "exchange" || ["member", "side", "main"].includes(sourceOf(turn));
 
 export function startedTurns(turns: readonly AgentTurn[]): readonly AgentTurn[] {
   let first: AgentTurn | undefined;
@@ -153,7 +159,7 @@ function joinedWork(oldestFirst: readonly AgentTurn[]): Map<number, AgentTurn[]>
 }
 
 const inlineEvent = (text: string): boolean => {
-  try { return ["job_set", "renamed", "computer_woke", "context_compacted"].includes(JSON.parse(text)?.type); } catch { return false; }
+  try { return ["job_set", "renamed", "meeting", "skill_learned", "computer_woke", "context_compacted"].includes(JSON.parse(text)?.type); } catch { return false; }
 };
 
 function stretchShows(turn: AgentTurn, part: TurnPart): boolean {
@@ -167,6 +173,17 @@ function stretchShows(turn: AgentTurn, part: TurnPart): boolean {
       (message.kind === "reply" || message.kind === "media" || (message.kind === "event" && inlineEvent(message.text)))) ||
     (turn.owner_questions ?? []).some(question => question.state !== "asked" && inside(question));
 }
+
+const spokenAt = (turn: AgentTurn, part: TurnPart = {}): number[] => sentMessages(turn).filter(message => {
+  const arrived = turnLineArrival(turn, message);
+  return message.at_ms && message.text.trim() && (message.kind === "reply" || message.kind === "media") &&
+    (part.from === undefined || arrived >= part.from) && (part.until === undefined || arrived < part.until);
+}).map(message => message.at_ms);
+
+export const turnOpenedAt = (turn: AgentTurn): number =>
+  turn.question.trim() || turn.quote || turn.attachments?.length ? turn.created_at_ms : spokenAt(turn)[0] ?? turn.created_at_ms;
+
+export const lastSpokenAt = (turn: AgentTurn, part?: TurnPart): number => Math.max(turnOpenedAt(turn), ...spokenAt(turn, part));
 
 export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadItem[] {
   const oldestFirst = threadOrder(turns).filter(visibleTurn);
@@ -183,16 +200,15 @@ export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadI
   const items: ThreadItem[] = [];
   let previous: number | null = null;
   const dated = (turn: AgentTurn): void => {
-    if (previous === null || new Date(previous).toDateString() !== new Date(turn.created_at_ms).toDateString()) {
-      const label = dayLabel(turn.created_at_ms, nowMs);
-      items.push({ kind: "day", key: `time:${turn.id}`, label });
-    }
-    previous = turn.created_at_ms;
+    const at = turnOpenedAt(turn), input = joined.get(turn.id)?.[0];
+    if (startsAnew(at, previous)) items.push({ kind: "day", key: `time:${turn.id}`, label: momentLabel(at, nowMs) });
+    previous = Math.max(previous ?? 0, lastSpokenAt(turn, { until: input && arrival(input) }));
   };
   const stretchAfter = (turn: AgentTurn, from: number | undefined): void => {
     for (const { work, until } of workOf.get(turn.id) ?? []) {
-      items.push({ kind: "turn", key: `turn:${work.id}:after:${turn.id}`, turn: work,
-        part: { ...(from === undefined ? {} : { from }), ...(until === undefined ? {} : { until }), after: turn.id } });
+      const part: TurnPart = { ...(from === undefined ? {} : { from }), ...(until === undefined ? {} : { until }), after: turn.id, since: turn.created_at_ms };
+      items.push({ kind: "turn", key: `turn:${work.id}:after:${turn.id}`, turn: work, part });
+      previous = Math.max(previous ?? 0, ...spokenAt(work, part));
     }
   };
   for (const turn of oldestFirst) {

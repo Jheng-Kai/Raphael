@@ -8,6 +8,7 @@ from uuid import uuid4
 from ..worker import loop
 from ..worker.tool_results import ResultClass
 from .policy import action_digest
+from .side_place import EXCHANGES
 
 CURRENT_EFFECT_KEY = ContextVar("current_effect_key", default=None)
 
@@ -19,29 +20,23 @@ _NOT_SENT = loop.NOT_MADE | frozenset({
 _REFUSED = loop.REFUSED | frozenset({"blocked", "protected_data", "approval_required", "forbidden"})
 UNCERTAIN_KINDS = frozenset({"timeout", "network", "cancelled", "outcome_unknown"})
 _BUILTIN_OBSERVATIONS = frozenset({
-    "cli_permission", "computer_apps", "computer_hand_over", "computer_look", "computer_see", "computer_use_app",
+    "cli_permission",
     "connect_app", "connect_messaging", "email_draft", "request_secret", "room_list", "share_template",
     "show", "show_page", "skill_read", "skills_list", "slack_draft", "team_overview", "team_work",
     "update_page", "work_status",
 })
-_COMPUTER_ACTIONS = frozenset({"click", "type", "key", "keys", "scroll", "drag", "focus"})
 
 
 def builtin_writes(tool, tier, arguments):
     from ..management import MANAGEMENT_TOOLS, only_reads
 
-    if tool in ("computer", "computer_act", "computer_act_final"):
-        if tool == "computer" and isinstance(request := arguments.get("request"), str) and request.strip():
-            return True
-        action = arguments.get("action")
-        return isinstance(action, str) and action in _COMPUTER_ACTIONS
     return tool == "set_my_job" or (bool(tier) and tool not in _BUILTIN_OBSERVATIONS
         and not (tool == "stop_work" and "task_id" not in arguments)
         and not (tool in MANAGEMENT_TOOLS and only_reads(tool, arguments)))
 
 
 def tool_deadline(tool):
-    if tool in ("ask_member", "computer"):
+    if tool in ("ask_member", *EXCHANGES):
         return None
     return loop.TOOL_DEADLINE_S
 
@@ -200,7 +195,9 @@ class EffectReceipts:
         chain = (
             "WITH RECURSIVE replay_turns(id) AS (VALUES (?) UNION "
             "SELECT t.source_turn_id FROM agent_turns t JOIN replay_turns r ON t.id=r.id "
-            "WHERE t.source IN (?, 'continuation') AND t.source_turn_id IS NOT NULL) "
+            "WHERE t.source IN (?, 'continuation') AND t.source_turn_id IS NOT NULL UNION "
+            "SELECT json_extract(i.payload_json,'$.edit_origin') FROM agent_inbox i JOIN replay_turns r ON i.turn_id=r.id "
+            "WHERE json_extract(i.payload_json,'$.edit_origin') IS NOT NULL) "
         )
         matches = "e.turn_id IN (SELECT id FROM replay_turns) AND e.task_id IS NULL AND e.tool=? AND e.digest=? "
         arguments = (origin_turn_id, resume_source, effect.tool, effect.digest)
@@ -264,7 +261,7 @@ class EffectReceipts:
             self.conn, effect.turn_id, effect.event_id, effect.tool, {},
             outcome.next_step(effect.tool), ok=False, kind=outcome, in_transaction=True))
 
-    async def dispatch(self, work, describe, *, seconds, effect=None, writes=False, publish=None, defer=None):
+    async def dispatch(self, work, describe, *, seconds, effect=None, writes=False, publish=None):
         from ..integrations.client import MCP_DISPATCH_STATE, McpDispatchState
 
         if effect is not None and (previous := self.claim(effect)) is not None:
@@ -297,8 +294,6 @@ class EffectReceipts:
                 self.recover_started(effect)
             raise
         else:
-            if defer is not None and defer(result):
-                return result, None
             ok, kind, explicit = describe(result)
             outcome = result_class(ok, kind, writes=writes, explicit=explicit)
         finally:

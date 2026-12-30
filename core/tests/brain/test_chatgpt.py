@@ -198,9 +198,9 @@ async def test_sign_in_fills_only_vacant_text_roles_without_a_socket(rig, monkey
     rig.registry.settings.set("agent_model", "already-chosen")
     await rig.sign_in()
     settings = rig.registry.settings
-    assert settings.get("quick_model") == settings.get("cleanup_model") == "@chatgpt:chosen-model"
+    assert settings.get("cleanup_model") == "@chatgpt:chosen-model"
     assert settings.get("agent_model") == "already-chosen" and settings.get("stt_cloud_model") == ""
-    assert [p for method, p in notices if method == "models.filled"] == [{"source": "ChatGPT", "roles": ["quick", "cleanup"]}]
+    assert [p for method, p in notices if method == "models.filled"] == [{"source": "ChatGPT", "roles": ["cleanup"]}]
 
 
 async def test_full_sign_in_rpc_models_and_vault_only_storage(rig, caplog):
@@ -748,15 +748,13 @@ async def test_a_revoked_session_cannot_publish_a_late_response(rig, monkeypatch
             await rig.registry.chatgpt.chat_tools(model="chosen-model", messages=[], tools=[], timeout_s=2, max_tokens=50)
 
 
-async def test_model_provider_text_json_and_planning_use_responses(rig):
+async def test_model_provider_text_and_json_use_responses(rig):
     await rig.sign_in()
-    rig.responses = [sse([message("Text")]), sse([message('{"answer":"JSON"}')]),
-        sse([{"type": "function_call", "call_id": "planned", "name": "calendar_read", "arguments": "{}"}])]
+    rig.responses = [sse([message("Text")]), sse([message('{"answer":"JSON"}')])]
     provider = rig.registry.chatgpt
     args = {"model": "chosen-model", "system": "System", "user": "User", "timeout_s": 2, "max_tokens": 50}
     assert (await provider.chat_text(**args)).text == "Text"
     assert (await provider.complete_json(**args, schema={"type": "object"}, schema_name="reply")).data == {"answer": "JSON"}
-    assert (await provider.plan_tools(**args, tools=[])).calls[0].name == "calendar_read"
 
 
 @pytest.mark.parametrize("levels,requested,expected", [
@@ -790,17 +788,16 @@ async def test_cleanup_asks_for_the_least_listed_reasoning(rig, levels, requeste
 async def test_reasoning_continuity_is_kept_only_for_the_guarded_conversation(rig):
     await rig.sign_in()
     rig.auth.model_rows = [{"id": "chosen-model", "reasoning_efforts": ["low", "high"]}]
-    rig.responses = [sse([message("Text")])] * 3
+    rig.responses = [sse([message("Text")])] * 2
     provider = rig.registry.chatgpt
     args = dict(model="chosen-model", timeout_s=2, max_tokens=50, reasoning_effort="high")
     await provider.chat_tools(messages=[], tools=[], **args)
     await provider.chat_text(system="System", user="User", **args)
-    await provider.plan_tools(system="System", user="User", tools=[], **args)
     bodies = [json.loads(r.content) for r in rig.requests if r.url.path == "/v1/responses"]
     assert bodies[0]["include"] == ["reasoning.encrypted_content"]
     assert "prompt_cache_key" not in bodies[0]
     assert all(body["reasoning"] == {"effort": "high"} for body in bodies)
-    assert [body.get("prompt_cache_key") for body in bodies[1:]] == ["raphael-text", "raphael-planner"]
+    assert [body.get("prompt_cache_key") for body in bodies[1:]] == ["raphael-text"]
     assert all("include" not in body for body in bodies[1:])
 
 

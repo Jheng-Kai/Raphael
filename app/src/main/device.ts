@@ -3,7 +3,6 @@ import type { DeviceSettings } from "./types";
 export interface DeviceSource {
   get(): Promise<DeviceSettings>;
   set(patch: Partial<DeviceSettings>): Promise<DeviceSettings>;
-  removeComputerApp(exe: string): Promise<DeviceSettings>;
 }
 
 export class DeviceState {
@@ -34,10 +33,6 @@ export class DeviceState {
 
   set(patch: Partial<DeviceSettings>): Promise<DeviceSettings> {
     return this.write(() => this.source.set(patch));
-  }
-
-  removeComputerApp(exe: string): Promise<DeviceSettings> {
-    return this.write(() => this.source.removeComputerApp(exe));
   }
 
   private async write(change: () => Promise<DeviceSettings>): Promise<DeviceSettings> {

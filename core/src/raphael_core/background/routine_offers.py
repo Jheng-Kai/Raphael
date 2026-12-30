@@ -13,8 +13,9 @@ from ..agent.policy import Action, Confirmations, Pending, Tier, action_digest
 from ..agent.gate import protected_edit
 from ..agent.permissions import message_content, plain_words
 from ..agent.safety import DENY, call_scopes
-from ..computer.local_tools import command_scope, member_context, run_context, owner_file_tool, unsafe_command, secret_command, launches_on_screen
-from ..services import WEB_ACTIONS
+from ..computer.local_tools import command_scope, member_context, run_context, owner_file_tool, unsafe_command, secret_command
+from ..computer.on_screen import launches_on_screen
+from ..services import PAGE_READS, WEB_ACTIONS, page_urls
 from ..protocol import invalid_params
 from ..ui_languages import normalize_language
 from .routine_words import LOCAL_ACTIONS
@@ -182,7 +183,8 @@ def scoped_binding(gate, task, item, display):
                  always=standing, press_only=press_only, **({"folder": folder} if folder else {}))
 
 
-def capture(run, ref, args, alias, rule):
+def capture(run, ref, args, alias, rule, reason=""):
+    from ..agent.card_facts import card_facts
     task = run._store.get(run.task_id)
     if (not task or not task.routine_id or not task.turn_id or ref.kind not in (MCP, BUILTIN)
             or not (stamp := revision(run._store._conn, task))):
@@ -196,15 +198,18 @@ def capture(run, ref, args, alias, rule):
         return False
     item = dict(key=ref.key, arguments=saved, kind=ref.kind, server=ref.server, name=ref.name, alias=alias,
                 id=uuid4().hex, revision=stamp, state="pending", rule=rule)
-    if ref.key == "web_read":
-        url = args.get("url")
-        if not isinstance(url, str) or not run.seen_urls.seen(url.strip()):
+    if ref.key in PAGE_READS:
+        urls = page_urls(ref.key, args)
+        if not urls or not all(run.seen_urls.seen(url) for url in urls):
             return False
     bound = binding(run._gate, task, item)
     if not bound:
         return False
     if not any(old["key"] == ref.key and old["arguments"] == args for old in run.offers):
-        run.offers.append({**item, **bound})
+        with command_scope(member_context(task.member_id)):
+            facts = card_facts(ref.key, saved, gate=run._gate, language=task.language, tool=ref,
+                               reason=reason, folder=bound.get("folder"))
+        run.offers.append({**item, **bound, "facts": facts})
     return True
 
 
@@ -238,6 +243,8 @@ def views(service, tasks):
             if state == "pending" and not valid(service, task, item, display=True):
                 state = "expired"
             card = {k: item[k] for k in ("id", "digest", "always", "service", "expires_at_ms", "summary")}
+            if item.get("facts"):
+                card["facts"] = item["facts"]
             args = item["arguments"]
             if item.get("folder"):
                 detail = item["folder"] + "\n" + args["command"]
@@ -262,7 +269,7 @@ def views(service, tasks):
                 detail = "\n".join(f"{key}: {value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"
                                    for key, value in target.items())
             else:
-                detail = args.get("query") or args.get("url")
+                detail = "\n".join(page_urls("read_offers", args)) if item["key"] == "read_offers" else args.get("query") or args.get("url")
             if item.get("continuation") and service._metrics_conn.execute(
                     "SELECT 1 FROM tool_effects WHERE turn_id=? AND call_id=? AND state='outcome_unknown'",
                     (item["continuation"], item["id"])).fetchone():
@@ -349,8 +356,9 @@ async def resume(service, task, run, spec, link):
             raise invalid_params("This approval has changed")
         run.tool_calls += 1
         run.outside_request = True
-        if ref.key == "web_read":
-            run.seen_urls.add(args["url"].strip())
+        if ref.key in PAGE_READS:
+            for url in page_urls(ref.key, args):
+                run.seen_urls.add(url)
         with command_scope(run_context(run)):
             screening = await run._screen(ref, args, attended=True)
         action = Action(ref.key, args)

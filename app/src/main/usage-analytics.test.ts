@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { setLocale } from "./i18n";
-import { mountUsageAnalytics, untilText, type UsageAnalyticsApi } from "./usage-analytics";
+import { LOCALES, setLocale, t } from "./i18n";
+import { allowanceCardsHTML, mountUsageAnalytics, untilText, type UsageAnalyticsApi } from "./usage-analytics";
 
 afterEach(() => { document.body.replaceChildren(); setLocale("zh-TW"); });
 const mount = async (api: UsageAnalyticsApi) => {
@@ -11,6 +11,26 @@ const mount = async (api: UsageAnalyticsApi) => {
   const view = mountUsageAnalytics(host, api); await view.ready;
   return { host, view };
 };
+
+it("a reported 30-day limit follows the shorter windows in every language", () => {
+  const now = Date.now(), reset = Math.floor(now / 1000) + 12 * 86400;
+  const host = document.createElement("div");
+  for (const { id } of LOCALES) {
+    setLocale(id);
+    host.innerHTML = allowanceCardsHTML({ brains: [{ id: "codex", name: "Codex", windows: [
+      { period: "fiveHour", remaining_percent: 76, resets_at: reset },
+      { period: "monthly", remaining_percent: 89, resets_at: reset },
+      { period: "weekly", remaining_percent: 57, resets_at: reset },
+    ] }] }, now);
+    const names = [...host.querySelectorAll(".run-window-name")].map(row => row.textContent);
+    expect(names).toEqual([t("usage.fiveHour"), t("usage.weekly"), t("usage.monthly")]);
+    expect(names[2]).toContain("30");
+    if (id === "zh-TW") expect(names[2]).toBe("30 天額度");
+    const bar = host.querySelector(".run-window:last-child [role=progressbar]")!;
+    expect(bar.getAttribute("aria-label")).toContain(t("runs.monthly"));
+    expect(bar.getAttribute("aria-valuenow")).toBe("89");
+  }
+});
 
 it("has no periods, charts, breakdowns, tiles or export: only the allowance cards", async () => {
   const { host, view } = await mount({ usageAllowances: vi.fn().mockResolvedValue({ brains: [{ id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: 89, resets_at: 1792900000 }] }] }) });

@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from harness_kit import cli_send
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.cli.loop import Sessions
 from raphael_core.background.cli import RoomCliSessions, room_conversation
@@ -21,7 +22,9 @@ def play(monkeypatch, calls, window=None, used=0, session="native-1"):
         yield Event("session", kwargs.get("session") or session)
         if window:
             yield Event("usage", data={"input_tokens": used, "context_window": window})
-        yield Event("final", f"Answer {len(calls)}.")
+        if not kwargs.get("compact"):
+            await cli_send(kwargs, f"Answer {len(calls)}.")
+        yield Event("final", "Private.")
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver.run", run)
 
 

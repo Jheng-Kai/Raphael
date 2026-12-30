@@ -24,7 +24,7 @@ def brief(text, attachments):
 
 
 def eligible(ask):
-    return (ask.source == "app" and not ask.nested and not ask.quick and not ask.setup and brief(ask.text, ask.attachments)
+    return (ask.source == "app" and not ask.nested and not ask.setup and brief(ask.text, ask.attachments)
             and not ask.exchange_speakers and not ask.resumption and not ask.resume_turn_id and not ask.intent)
 
 

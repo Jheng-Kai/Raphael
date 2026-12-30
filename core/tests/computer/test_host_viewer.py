@@ -655,7 +655,7 @@ async def test_the_owner_closes_a_tab_at_once_while_a_member_is_using_it(tmp_pat
 async def test_popup_can_close_before_done_without_ending_its_handback(tmp_path, conn):
     viewer, browser = host_viewer(tmp_path)
     browser.cdp = Cdp(browser)
-    cards = viewer.handbacks = HandbackCards(conn, None)
+    cards = viewer.handbacks = HandbackCards(conn)
     turn_id = AgentHistory(conn).add(session_id="popup-handback", question="Sign in", route="answer",
                                      prefix="", text="", status="running", source="app", member_id=0)
     opener = fake_tab(browser, 0, 10, turn_id=turn_id)
@@ -718,7 +718,7 @@ async def test_native_chrome_sign_in_handback_releases_input_and_resumes_same_ta
     viewer, _ = host_viewer(tmp_path.resolve())
     tools = HostComputerTools(viewer.vm, conn, BROWSER_OPEN)
     viewer.host_browser = browser = tools.browser
-    viewer.handbacks = tools.cards = HandbackCards(conn, None)
+    viewer.handbacks = tools.cards = HandbackCards(conn)
     turn_id = AgentHistory(conn).add(session_id="native-host", question="Open the sign-in page", route="answer",
                                      prefix="", text="", status="running", source="app", member_id=0)
     params = {"member_id": 0, "conversation_id": 10}
@@ -791,7 +791,7 @@ async def test_native_chrome_takeover_view_shows_the_page_again_after_the_owner_
     viewer, _ = host_viewer(tmp_path.resolve())
     tools = HostComputerTools(viewer.vm, conn, BROWSER_OPEN)
     viewer.host_browser = browser = tools.browser
-    viewer.handbacks = tools.cards = HandbackCards(conn, None)
+    viewer.handbacks = tools.cards = HandbackCards(conn)
     turn_id = AgentHistory(conn).add(session_id="native-return", question="Sign in", route="answer",
                                      prefix="", text="", status="running", source="app", member_id=0)
     params = {"member_id": 0, "conversation_id": 10}

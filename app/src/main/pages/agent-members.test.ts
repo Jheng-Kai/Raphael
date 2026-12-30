@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { recording } from "../test-support/voice";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent, Member, MembersList, Routine } from "../types";
 
+const voice = recording();
 const api = vi.hoisted(() => ({ statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })),
   agentHistoryList: vi.fn(),
   agentSent: vi.fn(async () => ["typed to this member"]),
@@ -13,7 +15,7 @@ const api = vi.hoisted(() => ({ statusGet: vi.fn(async () => ({ openrouter: { st
   agentQuestionOpen: vi.fn(),
   agentQuestionAnswer: vi.fn(),
   ownerQuestionBring: vi.fn(async () => ({ turn_id: 2 })),
-  agentVoice: vi.fn(),
+  composerVoice: vi.fn(),
   cancelSession: vi.fn(),
   workerCancel: vi.fn(),
   workerRerun: vi.fn(),
@@ -49,6 +51,7 @@ import { richFieldOf } from "../composer-rich-handle";
 import { closeMenu } from "../ui";
 import { resetAsks } from "../chat-ask";
 import { describeError } from "../format";
+import { t } from "../i18n";
 import { clearLayerForward } from "../nav-history";
 import { stepOpenLayer } from "../dismissals";
 import { installNavInput } from "../nav-input";
@@ -426,7 +429,7 @@ test("a thread whose boundary is still on its way waits unshown for the roster, 
   agent.hide();
 });
 
-test("a page shown again takes its boundary from the roster it has, so a late roster moves nothing", async () => {
+test("a stale turn mark cannot reopen a reply already seen before leaving the page", async () => {
   const roster = structuredClone(LIST);
   api.membersList.mockImplementation(async () => structuredClone(roster));
   const agent = mount(); await flush();
@@ -438,10 +441,10 @@ test("a page shown again takes its boundary from the roster it has, so a late ro
   api.membersList.mockImplementation(() => new Promise(resolve => { deliver = resolve; }));
   agent.show(); await flush();
   const divider = document.querySelector('.thread-new');
-  expect(divider).not.toBeNull();
+  expect(divider).toBeNull();
   expect($('.mb-chat .ra-scroll').classList.contains("is-opening")).toBe(false);
   deliver(structuredClone(roster)); await flush();
-  expect($('.thread-new')).toBe(divider);
+  expect(document.querySelector('.thread-new')).toBe(divider);
   agent.hide();
 });
 
@@ -661,7 +664,7 @@ test('hidden thread metadata waits until the thread is shown, and the header nam
 test("the sidebar opens its member's waiting card without clearing Raphael's conversation", async () => {
   const conversations = [
     { id: 701, member_id: 0, is_default: 1, kind: "standard" },
-    { id: 702, member_id: 0, is_default: 0, kind: "quick" },
+    { id: 702, member_id: 0, is_default: 0, kind: "task" },
     { id: 703, member_id: 3, is_default: 1, kind: "standard" },
   ];
   api.core.mockImplementation(async (method: string, params?: { member_id?: number }) => method === "conversations.list"
@@ -996,12 +999,12 @@ beforeEach(() => { localStorage.clear();
   api.agentAskText.mockResolvedValue(undefined);
   api.agentRetract.mockResolvedValue(undefined);
   api.agentStop.mockResolvedValue(undefined);
-  api.agentVoice.mockResolvedValue(undefined);
+  api.composerVoice.mockImplementation(voice.open);
   api.cancelSession.mockResolvedValue(undefined);
   api.core.mockResolvedValue({});
   api.agentHistoryList.mockImplementation(async (q: { member_id?: number; limit?: number }) => ({ turns: THREADS[q.member_id ?? 0].slice(0, q.limit) }));
 });
-afterEach(() => { opened?.hide(); opened = undefined; vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { voice.close(); opened?.hide(); opened = undefined; vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 test("pending owner questions can be cancelled into the same member's composer, without late delivery restoring them", async () => {
   let finish!: () => void;
@@ -1194,7 +1197,7 @@ test("Escape twice is Stop and a turn that showed a reply stays, the core takes 
   input.dispatchEvent(new Event("input", {bubbles:true}));
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await flush();
   expect(api.agentStop).not.toHaveBeenCalled();
-  expect($(".cmp-voice").dataset.cancelArmed).toBe("true");
+  expect($(".cmp-stop").dataset.cancelArmed).toBe("true");
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await flush();
   expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0, 8);
   expect(api.agentRetract).not.toHaveBeenCalled();
@@ -1326,8 +1329,8 @@ test("a selected member reply travels separately, renders on the pending bubble,
   (document.activeElement as HTMLElement | null)?.blur();
   const selection = document.getSelection()!; selection.removeAllRanges(); selection.addRange(range);
   document.dispatchEvent(new Event("selectionchange"));
-  $(".quote-pill").click();
-  expect($(".cmp-quote .quote-author").textContent).toContain("日文老師");
+  $('[data-quote-action="quote"]').click();
+  expect($(".cmp-quote").textContent).toBe("「今天的單字」");
   const input = $<HTMLTextAreaElement>(".cmp-input");
   expect(document.activeElement).toBe(input);
   input.value = "Explain"; $(".composer").dispatchEvent(new Event("submit", { cancelable: true })); await flush();
@@ -1341,11 +1344,8 @@ test("a selected member reply travels separately, renders on the pending bubble,
   agent.hide();
 });
 
-test.each(["finish", "switch", "search", "reduced"])("a finished member burst reveals with its settled work chip; %s completes or flushes it", async mode => {
+test("all newly delivered messages appear together on the next paint", async () => {
   vi.useFakeTimers();
-  let reduce = false;
-  let preferenceChanged: () => void = () => {};
-  vi.spyOn(window, "matchMedia").mockImplementation(() => ({ get matches() { return reduce; }, addEventListener: (_: string, listener: () => void) => { preferenceChanged = listener; } }) as unknown as MediaQueryList);
   let running = true;
   api.agentHistoryList.mockImplementation(async (query: { member_id?: number }) => ({ turns: query.member_id === 3 ? [turn(50, {
     member_id: 3, session_id: "burst", status: running ? "running" : "done", text: running ? "" : "All replies",
@@ -1355,16 +1355,6 @@ test.each(["finish", "switch", "search", "reduced"])("a finished member burst re
   running = false; send({ type: "AgentTurn", turn_id: 50, member_id: 3 });
   await vi.advanceTimersByTimeAsync(150); await flush();
   const replies = () => [...document.querySelectorAll('[data-id="50"] .ra .message-text')].map(element => element.textContent);
-  expect(replies()).toEqual(["First"]);
-  expect(document.querySelector('[data-id="50"] .ans.thinking, [data-id="50"] .work-section.is-live')).toBeNull();
-  expect($('[data-id="50"] .work-toggle')).toBeNull();
-  if (mode === "finish") await vi.advanceTimersByTimeAsync(2000);
-  if (mode === "switch") { await pick(4); await pick(3); }
-  if (mode === "search") window.dispatchEvent(new CustomEvent("raphael:conversation-shortcut", { detail: "find" }));
-  if (mode === "reduced") {
-    reduce = true;
-    preferenceChanged();
-  }
   expect(replies()).toEqual(["First", "Second", "Third"]);
   expect(document.querySelector('[data-id="50"] .thinking')).toBeNull();
   agent.hide();
@@ -1499,8 +1489,7 @@ test.each(["waiting", "queued"] as const)("a member keeps Stop for its own %s wo
   expect([outLine(), $(".composer").inert, $(".composer").dataset.taskState]).toEqual([null, false, "running"]);
   api.agentStop.mockResolvedValue({ stopped: true });
   api.workerCancel.mockResolvedValue({});
-  $(".cmp-voice").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true })); await flush();
+  $(".cmp-stop").click(); await flush();
   expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("own", 3, 33);
   expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(9);
   agent.hide();
@@ -1561,9 +1550,8 @@ test("routine notifications refresh the open panel immediately and keep the rout
 
 test("a removed routine leaves its report and receipts as plain words and disappears from the open panel", async () => {
   const routine: Routine = { id: 9, member_id: 3, title: "Check reminder", prompt: "Review", schedule: { kind: "once", start_date: "2026-12-20", time: "09:00" }, enabled: true, next_run: null, last_run: null };
-  const messages = ["created", "updated"].map((action, seq) => ({
-    seq, kind: "event" as const, at_ms: 1, text: JSON.stringify({ type: "routine", action, id: 9, name: routine.title, member_id: 3 }),
-  }));
+  const receipt = (action: string) => JSON.stringify({ type: "routine", action, id: routine.id, name: routine.title, member_id: routine.member_id });
+  const messages = ["created", "updated"].map((action, seq) => ({ seq, kind: "event" as const, at_ms: 1, text: receipt(action) }));
   api.routinesList.mockResolvedValue({ routines: [routine] });
   api.agentHistoryList.mockResolvedValue({ turns: [
     turn(32, { member_id: 3, source: "routine", route: "routine", question: routine.title, text: "Checked.", routine }),
@@ -1577,12 +1565,12 @@ test("a removed routine leaves its report and receipts as plain words and disapp
   expect($(".rv-prompt").textContent).toBe("Review");
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   api.routinesList.mockResolvedValue({ routines: [] });
-  send({ type: "RoutinesChanged", member_id: 3 });
-  await flush();
+  send({ type: "RoutinesChanged", member_id: 3 }); await flush();
   expect(document.querySelector('[data-det="routine-open"][data-id="9"]')).toBeNull();
   expect($(".routine-origin").textContent).toContain(routine.title);
   expect($(".thread").textContent).toContain("Checked.");
-  expect([...document.querySelectorAll(".timeline-event")].filter(line => line.textContent?.includes(routine.title))).toHaveLength(2);
+  const events = [t("event.routine.created", { p0: routine.title }), t("event.routine.updated", { p0: routine.title })];
+  expect([...document.querySelectorAll(".timeline-event")].map(line => line.textContent)).toEqual([events.join(" · ")]);
   expect(document.querySelector('.routine-origin button, .timeline-event button, [data-act="open-routine"]')).toBeNull();
   agent.hide();
 });
@@ -1690,12 +1678,12 @@ describe("Raphael's thread", () => {
 });
 
 describe("a member's thread", () => {
-  test("every composer has a send button immediately before voice, enabled by its draft", async () => {
+  test("every private composer shows Send beside the microphone for a draft", async () => {
     const agent = mount(); await flush();
     for (const id of [0, 3, 4]) {
       await pick(id);
       const sendButton = $<HTMLButtonElement>(".cmp-send"), input = $<HTMLTextAreaElement>(".cmp-input");
-      expect(sendButton.nextElementSibling).toBe($(".cmp-voice"));
+      expect(sendButton.previousElementSibling).toBe($(".cmp-voice"));
       expect(sendButton.disabled).toBe(true);
       input.value = "Send this"; input.dispatchEvent(new Event("input"));
       expect(sendButton.disabled).toBe(false);
@@ -1735,18 +1723,19 @@ describe("a member's thread", () => {
     expect(api.agentAskText).toHaveBeenCalledWith("考我", [], 3, expect.objectContaining({ requestId: expect.any(String) }));
   });
 
+  const privateVoiceThread = async (method: string, q: { member_id?: number }) => method === "conversations.list" ? { conversations: [{ id: q.member_id ? 31 : 1, member_id: q.member_id ?? 0, is_default: 1, kind: "main" }] } : null;
   test("a member's voice button sends its thread and keeps the pending voice bubble there", async () => {
     vi.useFakeTimers();
+    api.core.mockImplementation(privateVoiceThread);
     const agent = mount(); await flush(); await pick(3);
-    const button = $(".cmp-voice");
-    const mic = button.innerHTML;
+    const button = $(".cmp-voice"), mic = button.innerHTML;
     button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    expect(api.agentVoice).toHaveBeenLastCalledWith("down", 3);
-    send({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
+    expect(api.composerVoice).toHaveBeenCalledExactlyOnceWith(expect.any(Function), {memberId:3, conversationId:31});
+    voice.send({ phase: "listening" });
     await pick(4);
     document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
-    expect(api.agentVoice).toHaveBeenLastCalledWith("up", 3);
-    send({ type: "Dictation", phase: "processing", agent: true, member_id: 3 });
+    expect(voice.edge).toHaveBeenLastCalledWith("up");
+    voice.send({ phase: "pasted" });
     expect(document.querySelector('[data-key="hearing"]')).toBeNull();
     await pick(0);
     expect($(".cmp-voice").innerHTML).toBe(mic);
@@ -1754,7 +1743,7 @@ describe("a member's thread", () => {
     await pick(3);
     expect(document.querySelector('[data-key="hearing"]')).not.toBeNull();
     api.agentHistoryList.mockImplementation(async (q: { member_id?: number }) => ({ turns: q.member_id === 3
-      ? [turn(50, { member_id: 3, source: "voice", question: "My spoken question", text: "My member reply" }), ...THREADS[3]]
+      ? [turn(50, { member_id: 3, conversation_id: 31, source: "voice", question: "My spoken question", text: "My member reply" }), ...THREADS[3]]
       : THREADS[q.member_id ?? 0] }));
     send({ type: "AgentTurn", turn_id: 50, member_id: 3 });
     await vi.advanceTimersByTimeAsync(200); await flush();
@@ -1768,23 +1757,21 @@ describe("a member's thread", () => {
   });
 
   test.each([0,3])("clicking the recording's send button for member %s ends capture and sends it instead of cancelling it", async id => {
-    vi.useFakeTimers();
+    api.core.mockImplementation(privateVoiceThread);
     api.agentHistoryList.mockResolvedValue({turns:[]});
     const agent=mount("toggle");await flush();if(id)await pick(id);
     const button=$(".cmp-voice");
-    button.setPointerCapture=vi.fn();
-    const click=()=>{button.dispatchEvent(new MouseEvent("pointerdown",{button:0,bubbles:true}));button.dispatchEvent(new MouseEvent("pointerup",{button:0,bubbles:true}));button.dispatchEvent(new MouseEvent("click",{detail:1,bubbles:true}));};
-    click();
-    send({type:"Dictation",phase:"listening",agent:true,member_id:id});
+    button.click();
+    voice.send({phase:"listening"});
     expect($(".composer").dataset.taskState).toBe("recording");
-    api.agentVoice.mockClear();
+    voice.edge.mockClear();
     button.dispatchEvent(new MouseEvent("pointerdown",{button:0,bubbles:true}));
     button.dispatchEvent(new MouseEvent("pointerup",{button:0,bubbles:true}));
     await flush();
-    expect(api.agentVoice).not.toHaveBeenCalled();
-    click();
+    expect(voice.edge).not.toHaveBeenCalled();
+    button.click();
     await flush();
-    expect(api.agentVoice.mock.calls.map(call=>call[0])).toEqual(["down","up"]);
+    expect(voice.edge.mock.calls.map(call=>call[0])).toEqual(["down","up"]);
     expect(api.cancelSession).not.toHaveBeenCalled();
     agent.hide();
   });
@@ -1795,24 +1782,23 @@ describe("a member's thread", () => {
     expect($(".ask-card-host").hidden).toBe(true);
     await pick(3);
     expect($(".ask-card-host").hidden).toBe(false);
-    expect($(".ask-q").textContent).toBe("Send it?");
+    expect($(".ask-card .approval-value").textContent).toBe("Send it?");
     await pick(4);
     expect($(".ask-card-host").hidden).toBe(true);
     agent.hide();
   });
 
-  test.each(["hold", "toggle"] as const)("a member has an accessible send button during %s recording, and Stop only once it is sent", async mode => {
-    api.agentHistoryList.mockResolvedValue({turns:[]});
+  test.each(["hold", "toggle"] as const)("a member has an accessible send button and a single Escape cancels %s recording", async mode => {
+    api.core.mockImplementation(privateVoiceThread);
     const agent=mount(mode);await flush();await pick(3);
     const button=$(".cmp-voice");
-    send({type:"Dictation",phase:"listening",agent:true,member_id:3});
+    button.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })); voice.send({ phase: "listening" });
     expect(button.getAttribute("aria-label")).toBe("送出");expect(button.querySelector(".cmp-plane")).not.toBeNull();expect(button.querySelector("svg.i")).toBeNull();expect($(".composer").dataset.taskState).toBe("recording");
     expect(button.tagName).toBe("BUTTON");expect((button as HTMLButtonElement).disabled).toBe(false);
     send({type:"Hotkey",kind:"cancel_key"});
     expect(button.dataset.cancelArmed).toBeUndefined();
     await flush();
-    expect(api.cancelSession).toHaveBeenCalledOnce();
-    send({type:"Dictation",phase:"cancelled",agent:true,member_id:3});
+    expect(voice.edge).toHaveBeenLastCalledWith("cancel");
     expect(button.dataset.cancelArmed).toBeUndefined();agent.hide();
   });
 
@@ -1834,7 +1820,7 @@ describe("a member's thread", () => {
     $(".cmp-input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
     await flush();
     expect(api.cancelSession).toHaveBeenCalledOnce();
-    expect($(".cmp-voice").dataset.cancelArmed).toBeUndefined();
+    expect($(".cmp-stop").dataset.cancelArmed).toBeUndefined();
     expect(api.workerCancel).not.toHaveBeenCalled();agent.hide();
   });
 
@@ -1880,18 +1866,17 @@ describe("a member's thread", () => {
   });
 
   test("the gold card shows in the thread whose member asked, and only there", async () => {
+    vi.useFakeTimers();
     let answered: () => void = () => {};
     api.agentAskText.mockImplementation(() => new Promise<void>((resolve) => (answered = resolve)));
-    mount();
-    await flush();
-    await pick(3);
+    mount(); await flush(); await pick(3);
     $<HTMLTextAreaElement>(".cmp-input").value = "幫我寄信";
     $<HTMLFormElement>(".composer").requestSubmit();
     await flush();
     send({ type: "AgentQuestion", id: "c-1", prefix: "問", text: "寄出這封信？", tier: "T2", timeout_ms: 60_000 });
     await flush();
     expect($(".ask-card-host").hidden).toBe(false);
-    expect($(".ask-q").textContent).toBe("寄出這封信？");
+    expect($(".ask-card .approval-value").textContent).toBe("寄出這封信？");
     await pick(4);
     expect($(".ask-card-host").hidden).toBe(true);
     await pick(0);
@@ -1900,6 +1885,7 @@ describe("a member's thread", () => {
     expect($(".ask-card-host").hidden).toBe(false);
     answered();
     await flush();
+    await vi.runOnlyPendingTimersAsync();
   });
 
   test("a question without a composer request belongs to Raphael's global hotkey", async () => {
@@ -1910,7 +1896,7 @@ describe("a member's thread", () => {
     expect($(".ask-card-host").hidden).toBe(true);
     await pick(0);
     expect($(".ask-card-host").hidden).toBe(false);
-    expect($(".ask-q").textContent).toBe("要關燈嗎");
+    expect($(".ask-card .approval-value").textContent).toBe("要關燈嗎");
     api.agentAskText.mockImplementation(() => new Promise<void>(() => {}));
     await pick(3);
     $<HTMLTextAreaElement>(".cmp-input").value = "考我";
@@ -1926,15 +1912,15 @@ describe("a member's thread", () => {
     send({ type: "AgentQuestion", id: "raphael", member_id: 0, prefix: "問", text: "儲存摘要？", tier: "T2", timeout_ms: 60_000 });
     send({ type: "AgentQuestion", id: "teacher", member_id: 3, prefix: "問", text: "開始練習？", tier: "T2", timeout_ms: 60_000 });
     await flush();
-    expect($(".ask-q").textContent).toContain("儲存摘要？");
+    expect($(".ask-card .approval-value").textContent).toContain("儲存摘要？");
     await pick(3);
-    expect($(".ask-q").textContent).toBe("開始練習？");
+    expect($(".ask-card .approval-value").textContent).toBe("開始練習？");
     await pick(4);
     expect($(".ask-card-host").hidden).toBe(true);
     send({ type: "AgentQuestionClosed", id: "teacher" });
     await pick(0);
     expect($(".ask-card-host").hidden).toBe(false);
-    expect($(".ask-q").textContent).toContain("儲存摘要？");
+    expect($(".ask-card .approval-value").textContent).toContain("儲存摘要？");
     agent.hide(); agent.show(); await flush();
     expect($(".ask-card-host").hidden).toBe(false);
     await pick(3);
@@ -2145,7 +2131,7 @@ describe("the details panel", () => {
     expect($(".mb-det").hidden).toBe(false);
     expect($(".page-agent").dataset.det).toBe("open");
     $('[data-det="close"]').click(); expect([$(".page-agent").dataset.det, $(".mb-det").hidden, $(".mb-det").classList.contains("leaving"), $(".mb-det").style.width !== ""]).toEqual([undefined, false, true, true]);
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(320);
     expect([$(".mb-det").hidden, $(".mb-det").style.width]).toEqual([true, ""]);
     expect($(".page-agent").dataset.det).toBeUndefined();
     await pick(0);
@@ -2629,10 +2615,10 @@ describe("Raphael apart from the slimes", () => {
     members: [member(0, { name: "拉斐爾", raphael: true } as Partial<Member>), ...LIST.members.filter(m => slimes.includes(m.id)).map(m => ({ ...m, chief: m.id === primary }))],
     groups: [], team_context: { primary_id: primary, chief_id: primary, members: slimes.map(id => ({ id, name: `成員${id}`, role: "", blurb: "" })) } as unknown as MembersList["team_context"],
   });
-  const quick = [{ id: 1, member_id: 0, title: "Main", kind: "standard", is_default: 1, updated_at_ms: 1 }];
+  const mainConversation = [{ id: 1, member_id: 0, title: "Main", kind: "standard", is_default: 1, updated_at_ms: 1 }];
   const readConversations = (): void => {
     api.core.mockImplementation(async (method: string, params: { member_id?: number }) =>
-      method === "conversations.list" ? { conversations: [...quick, { id: 31, member_id: 3, title: "Cobalt", is_default: 1, kind: "standard", updated_at_ms: 1 }].filter(c => c.member_id === (params.member_id ?? 0)) } : { questions: [] });
+      method === "conversations.list" ? { conversations: [...mainConversation, { id: 31, member_id: 3, title: "Cobalt", is_default: 1, kind: "standard", updated_at_ms: 1 }].filter(c => c.member_id === (params.member_id ?? 0)) } : { questions: [] });
   };
   const pillName = (): string => $(".mb-pill-t").textContent!;
   const listed = (): string[] => [...document.querySelectorAll<HTMLElement>(".mb-col [data-member]")].map(row => row.dataset.member!);
@@ -2756,7 +2742,7 @@ describe("Raphael apart from the slimes", () => {
     agent.hide();
   });
 
-  test("a waiting question's row on Ideas and Tasks leads back to the conversation that holds it", async () => {
+  test("a waiting question's button on Ideas and Tasks leads back to the conversation that holds it", async () => {
     api.membersList.mockResolvedValue(roster(3)); readConversations();
     api.agentHistoryList.mockResolvedValue({ turns: [], pending_questions: [{ id: "first", task_id: 7, turn_id: 2, member_id: 0, kind: "ask_owner", card_id: "",
       question: "先做哪一件事？", options: [], free_text: true, state: "asked", result: null }] });
@@ -2764,8 +2750,8 @@ describe("Raphael apart from the slimes", () => {
     for (const view of ["ideas", "tasks"]) {
       $(`[data-rz="view"][data-view="${view}"]`).click();
       expect($('.mb-chat').dataset.rzView).toBe(view);
-      await vi.waitFor(() => expect($(".pending-questions:not([hidden]) .pending-question:not(:disabled)")).not.toBeNull());
-      $(".pending-question").click();
+      await vi.waitFor(() => expect($(".waiting-cards:not([hidden]):not(:disabled)")).not.toBeNull());
+      $(".waiting-cards").click();
       await vi.waitFor(() => expect($('.mb-chat').dataset.rzView).toBeUndefined());
       expect(api.ownerQuestionBring).toHaveBeenLastCalledWith("first");
     }

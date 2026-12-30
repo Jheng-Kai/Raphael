@@ -34,9 +34,19 @@ export function signInFailure(error: unknown): string {
   if (/cancel/i.test(text)) return "";
   return t(SIGN_IN_FAILURES.find(([words]) => words.test(text))?.[1] ?? "brains.chatgptFailed");
 }
+const cliId = (ref: string): string | undefined => ref.startsWith("cli:") ? ref.split(/[:?]/, 2)[1] : undefined;
+export function cliBilling(ref: string, clis: readonly CliBrain[] = knownClis()): string {
+  const cli = clis.find(c => cliId(ref) === c.id);
+  return t(cli?.pay_per_use ? "providers.apiKey" : "brains.subscription");
+}
+export function cliStatus(cli?: CliBrain): string {
+  if (!cli?.installed) return t("brains.missing");
+  if (cli.pay_per_use) return [cli.disconnected && t("brains.disconnected"), t("brains.payPerUse")].filter(Boolean).join(" · ");
+  return t(cli.disconnected ? "brains.disconnected" : cli.available ? "brains.ready" : cli.logged_in === null ? "brains.statusUnknown" : "brains.signedOut");
+}
 export function cliBrainLine(ref: string): string {
-  const cli = CLIS.find((c) => ref === `cli:${c.id}` || ref.startsWith(`cli:${c.id}:`));
-  return cli ? `<span class="mb-brain">${providerMark(cli.mark)}<span>${esc(cli.name)} · ${esc(t("brains.subscription"))}</span></span>` : "";
+  const cli = CLIS.find((c) => cliId(ref) === c.id);
+  return cli ? `<span class="mb-brain">${providerMark(cli.mark)}<span>${esc(cli.name)} · ${esc(cliBilling(ref))}</span></span>` : "";
 }
 export function cliModels(clis: readonly CliBrain[], availableOnly = true): CatalogModel[] {
   return clis.filter((c) => !availableOnly || c.available).flatMap((c) => {
@@ -44,7 +54,8 @@ export function cliModels(clis: readonly CliBrain[], availableOnly = true): Cata
     const models = c.models.filter((m) => m.id !== `cli:${c.id}`).map((m) => ({ ...m, id: m.id.startsWith(`cli:${c.id}:`) ? m.id : `cli:${c.id}:${m.id}` }));
     return models.map((m) => ({
       ...m, provider: m.provider ?? known.maker,
-      provider_id: `cli:${c.id}`, provider_name: `${known.name} ${t("brains.subscription")}`,
+      provider_id: `cli:${c.id}`, provider_name: `${known.name} ${t(c.pay_per_use ? "providers.apiKey" : "brains.subscription")}`,
+      ...(c.pay_per_use ? { billing_source: "api_key" } : {}),
       input_per_mtok: null, output_per_mtok: null, per_minute: null, free: false, variable_price: false,
       context_length: m.context_length ?? null, created_at_ms: null, capabilities: {}, input_modalities: ["text"], roles: { answer: { usable: true, reason: null } },
     }));
@@ -83,15 +94,16 @@ export function cliDirectoryHTML(v: CliBrainsView, role = ""): string {
   const only = ROLE_SUBSCRIPTIONS[role];
   const cards = cliCardsHTML(v, "dir:", only);
   if (!cards) return "";
+  const note = v.clis.some(c => c.pay_per_use && (!only || only.includes(c.id))) ? "" :
+    `<p class="note pv-group-note">${esc(t("providers.subscriptionsNote"))}</p>`;
   return `<section class="sgroup"><h3>${esc(t("brains.accounts"))}</h3>` + (v.state === "failed" ? unreadCard("dir:") :
-    `<p class="note pv-group-note">${esc(t("providers.subscriptionsNote"))}</p><div class="pv-grid">${cards}</div>`) + `</section>`;
+    `${note}<div class="pv-grid">${cards}</div>`) + `</section>`;
 }
 
 function cliCardsHTML(v: CliBrainsView, k = "", only?: readonly string[]): string {
   return (!only || only.includes("chatgpt") ? chatgptCardHTML(v, k) : "") + CLIS.filter((known) => !only || only.includes(known.id)).map((known) => {
     const cli = v.clis.find((c) => c.id === known.id);
-    const status = v.state !== "ready" ? t("common.loading") :
-      t(cli?.disconnected ? "brains.disconnected" : !cli?.installed ? "brains.missing" : cli.available ? "brains.ready" : "brains.signedOut");
+    const status = v.state !== "ready" ? t("common.loading") : cliStatus(cli);
     const version = cli?.available ? cli.version?.match(/\d+(?:\.\d+)+(?:[-+][\w.-]+)?/)?.[0] : null;
     const label = t(cli?.installed ? "brains.connect" : "brains.install");
     const action = v.state !== "ready" ? "" : cli?.available ?
@@ -106,10 +118,10 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
   let generation = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
   const poll = visibilityGate(() => void load(), () => timer !== null && host.visible());
-  async function load(): Promise<void> {
+  async function load(refresh = false): Promise<void> {
     const mine = ++generation;
     try {
-      const [{ clis }, chatgpt] = await Promise.all([api.brainsCli(), api.chatgptStatus().catch(() => null)]);
+      const [{ clis }, chatgpt] = await Promise.all([api.brainsCli(refresh), api.chatgptStatus().catch(() => null)]);
       if (mine !== generation) return;
       rememberClis(clis);
       value = { ...value, clis, chatgpt, state: "ready" };
@@ -153,13 +165,13 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
   }
   async function retry(button: HTMLButtonElement): Promise<void> {
     const document = button.ownerDocument, held = document.activeElement === button;
-    await load();
+    await load(true);
     if (!held || document.activeElement !== document.body) return;
     document.querySelector<HTMLElement>(`[data-k="${button.dataset.k}"], .cli-accounts button:not(:disabled)`)?.focus({ preventScroll: true });
   }
   async function chatgptClick(button: HTMLButtonElement): Promise<void> {
     if (button.dataset.chatgptDisconnect !== undefined) {
-      if (await askDisconnect("ChatGPT")) await api.chatgptSignOut().catch(() => undefined).then(load);
+      if (await askDisconnect("ChatGPT")) await api.chatgptSignOut().catch(() => undefined).then(() => load());
     } else if (button.dataset.chatgpt === "cancel") {
       await api.chatgptCancel().catch(() => undefined);
       value = { ...value, chatgpt: value.chatgpt && { ...value.chatgpt, signing_in: false }, chatgptError: "" };

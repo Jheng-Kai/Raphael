@@ -15,7 +15,7 @@ test("an HTML page gets the window's own theme words and chart colours, in both 
   expect(given).toEqual(["bg", "surface", "fg", "fg-2", "muted", "line", "accent", "on-accent", "link", "ok", "warn", "err"]);
   for (const [theme, palette] of [["light", light], ["dark", dark]] as const) {
     const colours = hexes(pages.match(new RegExp(`\\("${theme}", \\(([^)]*)\\)\\)`))![1]!);
-    expect(colours, theme).toEqual(names.map(name => palette[name]!.toLowerCase()));
+    expect(colours, theme).toEqual(names.map(name => palette[name]!.replace(/^var\(--([\w-]+)\)$/, (_, key) => palette[key]!).toLowerCase()));
     const charts = hexes(pages.match(new RegExp(`"${theme}": \\(([^)]*)\\)`))![1]!);
     expect(charts, theme).toEqual(Array.from({ length: 8 }, (_, index) => palette[`chart-${index + 1}`]!.toLowerCase()));
   }

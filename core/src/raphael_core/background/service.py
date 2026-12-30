@@ -15,9 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from ..agent.interruption import RESUME_NOTE
-from ..agent.answers import Reply, owner_script, pending_replies
-from .final import report_from
-from .routine_outcome import ROUTINE_REPORT, ROUTINE_SILENT, AUTOMATIC, MANUAL, manual, quiet_result, incomplete
+from ..agent.answers import Reply, owner_script
+from ..agent.chat_messages import pass_marker
+from .final import report_from, validate_terminal
+from .routine_outcome import ROUTINE_REPORT, ROUTINE_SILENT, AUTOMATIC, MANUAL, manual, quiet_result, incomplete, failure as routine_failure
 from ..agent.attribution import STEP_SESSION, is_task_step, performer
 from ..agent.conversations import Conversations
 from ..agent import delegate as delegation
@@ -29,10 +30,12 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn, silent_sql
-from ..agent.permissions import permission_identity, plugin_question
+from ..agent.permissions import plugin_question
+from ..agent.card_facts import card_facts
+from .question_view import show_approval
+from ..agent.side_place import lane, panel_id
 from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
 from ..agent.ledger import Ledger
-from ..agent.narration import PUBLIC_PROGRESS_RULES
 from ..agent.progress_updates import ProgressUpdates
 from ..agent.quotes import quoted_words
 from ..agent.persona import (
@@ -51,7 +54,7 @@ from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, O
 from ..worker.loop import INCOMPLETE, ToolOutcome, result_text
 from ..worker.owner_input import harness_message
 from ..worker.tool_results import ResultClass
-from ..agent.safety import PASS, asked_with, card_words
+from ..agent.safety import PASS, asked_with
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, changed_project_rules, handoff_refused, project_rules_prompt, team_tools_for, roster_prompt_async
@@ -66,7 +69,6 @@ from ..brain.windows import known_window
 from ..clock import wall_clock_ms
 from ..failures import Failure, KINDS as FAILURE_KINDS
 from ..members.activity import Activity, current, member_turn
-from ..members.store import notification_enabled
 from ..protocol import BUSY, INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..memory.store import UNCONFIRMED, MemorySnapshot
 from ..messaging.words import compose
@@ -81,12 +83,11 @@ from ..worker.loop import WAITING as PAUSED_KIND
 from .brief import BRIEF_WINDOW_MS, TaskBrief, ToolUse
 from .host import WorkerCrashed, WorkerHost, WorkerStopped, WorkerUnavailable
 from .run import NOT_MADE_WHILE_WAITING, MemoryReader, RunLimits, TaskRun, Waiting
-from .routine_outcome import failure as routine_failure
 from .routine_report import report_lines
 from .routine_words import ROOM_SKIPPED
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
 from .outcomes import computer_files, exists_unreadable, named_files, worker_trace
-from .handback import title
+from .handback import stoppable_task, title, waits_for_work
 from .tasks import FINAL_STATES, HANDED_ON_SQL, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore
 
 logger = logging.getLogger(__name__)
@@ -258,10 +259,11 @@ def _prompts(
     previous_files: Sequence[dict] | None = None,
     brain: tuple | None = None,
     fallback_language: str | None = None,
+    chat: bool = False,
 ) -> tuple[str, str]:
     if speaker.is_raphael:
         system = worker_system_prompt(
-            model_calls=limits.model_calls, tool_calls=limits.tool_calls, speaker=speaker, cli=cli
+            model_calls=limits.model_calls, tool_calls=limits.tool_calls, speaker=speaker, cli=cli, chat=chat
         )
     else:
         system = member_worker_system_prompt(
@@ -271,7 +273,7 @@ def _prompts(
             personality=speaker.personality,
             model_calls=limits.model_calls,
             tool_calls=limits.tool_calls,
-            cli=cli,
+            cli=cli, chat=chat,
         )
     parts = [
         f"Current date and time: {moment.get('date', '')} {moment.get('time', '')}, "
@@ -318,7 +320,7 @@ def _prompts(
             f"{calls}\n</previous_attempt>"
         )
     parts.append(language_reminder(fallback_language))
-    return system + ("" if cli else PUBLIC_PROGRESS_RULES), "\n\n".join(parts)
+    return system, "\n\n".join(parts)
 
 
 class BackgroundService(Alarms):
@@ -405,6 +407,7 @@ class BackgroundService(Alarms):
         self.owner_questions = OwnerQuestions(conn, self._owner_answered, now_ms)
         self._setup = None
         self._owner_tools = None
+        self._offer_exchange = None
         self._attachment_store = None
         self._expiry: asyncio.TimerHandle | None = None
         self._member_name: Callable[[int], str | None] | None = None
@@ -540,8 +543,9 @@ class BackgroundService(Alarms):
         if task.routine_id is not None:
             self._notify("routines.changed", {"member_id": task.member_id})
 
-    def use_owner_tools(self, execute) -> None:
+    def use_owner_tools(self, execute, offer_exchange=None) -> None:
         self._owner_tools = execute
+        self._offer_exchange = offer_exchange
 
     def use_setup(self, begin) -> None:
         self._setup = begin
@@ -551,26 +555,24 @@ class BackgroundService(Alarms):
             self._history.add_message(task.turn_id, "media", json.dumps(payload, ensure_ascii=False))
             self._changed(task.id, RUNNING)
 
-    def _running_in(self, member_id, conversation_id):
+    def _running_in(self, member_id, conversation_id, chat=None):
         for task_id, run in list(self._runs.items()):
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if (task and task.state == RUNNING and task.room_id is None and origin is not None and origin.member_id == member_id
-                    and origin.conversation_id == conversation_id and not self._history.silent(origin.id)):
+            if (task and task.state == RUNNING and task.room_id is None and origin is not None and origin.lane == lane(member_id, conversation_id, chat) and not self._history.silent(origin.id)):
                 yield run
 
-    def _waiting_in(self, member_id, conversation_id):
+    def _waiting_in(self, member_id, conversation_id, chat=None):
         for paused in list(self._paused.values()):
             task = self._store.get(paused.task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if (paused.answer is None and task and task.room_id is None and origin is not None and origin.member_id == member_id
-                    and origin.conversation_id == conversation_id):
+            if (paused.answer is None and task and task.room_id is None and origin is not None and origin.lane == lane(member_id, conversation_id, chat)):
                 yield paused
 
-    def joinable(self, member_id, conversation_id):
-        return any(self._running_in(member_id, conversation_id)) or any(self._waiting_in(member_id, conversation_id))
+    def joinable(self, member_id, conversation_id, chat=None):
+        return any(self._running_in(member_id, conversation_id, chat)) or any(self._waiting_in(member_id, conversation_id, chat))
 
-    def _holding(self, member_id, conversation_id):
+    def _holding(self, member_id, conversation_id, chat=None):
         live = [*self._runs, *self._active, *(task_id for task_id, paused in self._paused.items() if paused.answer is None)]
         live += [row[0] for row in self._metrics_conn.execute(
             "SELECT w.id FROM worker_tasks w JOIN agent_turns t ON t.id=w.turn_id WHERE t.member_id=? AND w.room_id IS NULL"
@@ -579,17 +581,16 @@ class BackgroundService(Alarms):
         for task_id in dict.fromkeys(live):
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if (task and task.room_id is None and origin is not None and origin.member_id == member_id
-                    and origin.conversation_id == conversation_id and not self._history.silent(origin.id)):
+            if (task and task.room_id is None and origin is not None and origin.lane == lane(member_id, conversation_id, chat) and not self._history.silent(origin.id)):
                 held.append(task_id)
         return held
 
-    def busy(self, member_id, conversation_id):
-        return bool(self._holding(member_id, conversation_id))
+    def busy(self, member_id, conversation_id, chat=None):
+        return bool(self._holding(member_id, conversation_id, chat))
 
-    async def stop_conversation(self, member_id, conversation_id) -> bool:
-        cancelled = self.cancel_conversation_alarm(member_id, conversation_id)
-        held = self._holding(member_id, conversation_id)
+    async def stop_conversation(self, member_id, conversation_id, chat=None) -> bool:
+        cancelled = self.cancel_conversation_alarm(member_id, conversation_id, chat)
+        held = self._holding(member_id, conversation_id, chat)
         if not held:
             return cancelled
         self._store.mark_tasks_stopping(held)
@@ -605,7 +606,7 @@ class BackgroundService(Alarms):
             return
         origin = self._history.get(task.turn_id) if task.turn_id else None
         if origin is not None and origin.conversation_id is not None:
-            self.conversation_free((origin.member_id, origin.conversation_id))
+            self.conversation_free(origin.lane)
 
     def of_task(self, task: Task | None) -> bool:
         origin = self._history.get(task.turn_id) if task is not None and task.turn_id else None
@@ -618,13 +619,13 @@ class BackgroundService(Alarms):
         return dataclasses.replace(turn, member_id=performer(turn), peer_id=None,
                                    conversation_id=Conversations(self._metrics_conn, self._now_ms).main(performer(turn)))
 
-    async def steer(self, member_id, conversation_id, text, ticket=None, *, harness_note=False):
-        for run in self._running_in(member_id, conversation_id):
+    async def steer(self, member_id, conversation_id, text, ticket=None, *, harness_note=False, chat=None):
+        for run in self._running_in(member_id, conversation_id, chat):
             if await self._steer_run(run, text, ticket, harness_note=harness_note):
                 return True
         if ticket is None:
             return False
-        for paused in self._waiting_in(member_id, conversation_id):
+        for paused in self._waiting_in(member_id, conversation_id, chat):
             if paused.task_id in self._cli_loops:
                 if not await self._steer_run(paused.run, text, ticket):
                     continue
@@ -665,12 +666,12 @@ class BackgroundService(Alarms):
     def words_held(self) -> set[int]:
         return set(self._handed)
 
-    def unacknowledged_steers(self, member_id, conversation_id) -> tuple[int, ...]:
+    def unacknowledged_steers(self, member_id, conversation_id, chat=None) -> tuple[int, ...]:
         tickets = []
         for task_id, loop in self._cli_loops.items():
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if origin is not None and origin.member_id == member_id and origin.conversation_id == conversation_id:
+            if origin is not None and origin.lane == lane(member_id, conversation_id, chat):
                 tickets.extend(loop.unacknowledged_steers())
         return tuple(tickets)
 
@@ -690,7 +691,7 @@ class BackgroundService(Alarms):
         task = self._store.get(task_id)
         turn = self._history.get(task.turn_id) if task and task.turn_id else None
         if turn is not None and self.owner_steer_refused is not None:
-            self.owner_steer_refused(ticket, (turn.member_id, turn.conversation_id))
+            self.owner_steer_refused(ticket, turn.lane)
 
     def _restore_steers(self, turn_id, messages):
         included = {message.get("owner_ticket") for message in messages}
@@ -773,13 +774,16 @@ class BackgroundService(Alarms):
 
     async def _owner_tool(self, task, name, arguments, *, from_routine, approval=None, action=None):
         from ..agent.owner_questions import ASK_OWNER, question_input
-        if not task.turn_id:
+        if not task.conversation_turn_id:
             return ToolResult(name, False, None, "conversation_required")
         if name == ASK_OWNER:
             try:
                 payload = question_input(arguments)
             except ValueError:
                 return ToolResult(name, False, None, "bad_arguments")
+            run = self._runs.get(task.id)
+            if run and run.delivery and (first := run.delivery.passes()):
+                return ToolResult(name, False, None, "not_made", instruction=first)
             question = self.owner_questions.open(task, name, payload)
             return ToolResult(name, True, {"owner_wait": question["id"]})
         if self._owner_tools is None:
@@ -851,15 +855,23 @@ class BackgroundService(Alarms):
                 return None
             if self._history.latest_shown(origin.member_id, origin.conversation_id) == origin.id:
                 return origin.id
-        moved = self._history.add(session_id=f"{origin.session_id}:asked-{question['id']}", question="", route=origin.route,
-                                  prefix=origin.prefix, text="", status="done", source=origin.source, model=origin.model,
-                                  member_id=origin.member_id, conversation_id=origin.conversation_id,
-                                  peer_id=origin.peer_id if is_task_step(origin) else None,
-                                  scope=origin.scope, room_id=origin.room_id, thread_id=origin.thread_id)
         with self._metrics_conn:
-            self._metrics_conn.execute("UPDATE owner_questions SET turn_id=? WHERE id=?", (moved, question["id"]))
+            moved = self._history.add(session_id=f"{origin.session_id}:asked-{question['id']}", question="", route=origin.route,
+                                      prefix=origin.prefix, text="", status="done", source=origin.source, model=origin.model,
+                                      member_id=origin.member_id, conversation_id=origin.conversation_id,
+                                      peer_id=origin.peer_id if is_task_step(origin) else None,
+                                      scope=origin.scope, room_id=origin.room_id, thread_id=origin.thread_id, in_transaction=True)
+            self._metrics_conn.execute("UPDATE owner_questions SET turn_id=?1,after_turn_id=?1,after_message_seq=-1 WHERE id=?2",
+                                       (moved, question["id"]))
             self._metrics_conn.execute("UPDATE agent_inbox SET steered_into=? WHERE steered_into=?", (moved, origin.id))
-        self.attach_turn(question["task_id"], moved)
+            self._store.attach_turn(question["task_id"], moved, in_transaction=True)
+            if origin.status == "running":
+                silent = self._history.silent(origin.id) and not self._history.has_generated(origin.id)
+                said = [] if silent else [line["text"] for line in self._history.messages([origin.id]).get(origin.id, [])
+                                          if line["kind"] == "reply"]
+                self._history.resolve(origin.id, prefix="" if silent else origin.prefix, text="\n\n".join(said),
+                                      status="withdrawn" if silent else "done", in_transaction=True)
+        self._ensure_pump()
         if origin.scope == "room":
             self._show_owner_wait(self._store.get(question["task_id"]), request_id=f"owner-question-{question['id']}-{moved}")
         for turn_id in (origin.id, moved):
@@ -1075,7 +1087,6 @@ class BackgroundService(Alarms):
             "owner_questions.bring": self._bring_owner,
             "background.waiting.list": self._waiting_list,
             "worker.rerun": self._rerun,
-            "worker.announce_pending": self._announce_pending,
             "background.questions.list": self._questions_list,
             "background.answer": self._answer,
         }.items():
@@ -1147,7 +1158,7 @@ class BackgroundService(Alarms):
 
         try:
             if approval is None:
-                self._gate.check(Action(name, arguments), None, worker=True)
+                self._gate.check(Action(name, arguments), None)
             else:
                 self._gate.check_for(action or approval.action, name, arguments, approval)
         except (NotApproved, UnknownTool):
@@ -1177,7 +1188,7 @@ class BackgroundService(Alarms):
                 or type(requires_artifact) is not bool
                 or set(arguments)-{'member_id','request','stage_id','done_when','mode','requires_artifact','files','deliverables'}):
             return refused('bad_arguments')
-        if member == speaker.id and source.scope != "room" and (source.scope != "private" or source_task is not None):
+        if member == speaker.id and source.scope != "room" and (not source.owner_chat or source_task is not None):
             return refused('self_handoff')
         target = self._speaker(member)
         if target is None:
@@ -1189,7 +1200,7 @@ class BackgroundService(Alarms):
             return refused('worker_disabled')
         parent = source_task if source.scope != "room" else None
         ask_parent = None
-        if parent is None and source.scope == 'private' and source.status == 'running':
+        if parent is None and source.owner_chat and source.status == 'running':
             parent = self._store.existing_asker(source.id)
             if parent is None:
                 ask_parent = {'language': language, 'model': getattr(self._speaker(source.member_id), 'model', None)
@@ -1272,7 +1283,7 @@ class BackgroundService(Alarms):
         if self._host.disabled:
             return refused("worker_disabled")
         source = self._source(source_turn_id)
-        if source is None or source.member_id != speaker.id or source.scope != "private":
+        if source is None or source.member_id != speaker.id or not source.owner_chat:
             return refused("source_unavailable")
         current = self._speaker(speaker.id)
         if current is None:
@@ -1283,17 +1294,23 @@ class BackgroundService(Alarms):
                 return refused("nested")
             if parent.generation and (parent.id not in self._runs or self._runs[parent.id].generation != parent.generation):
                 return refused("cancelled")
+        from .delegate_results import collected, finish, tell
+        if "message" in arguments:
+            return await tell(self, source, arguments) or refused("not_running")
+        chat = self.command_source(("task", parent.id) if parent else ("chat", *source.lane), source.id)
+        parent = None if chat else parent
         from ..worker.turn_waits import active
         waits = active(self._metrics_conn, parent.id if parent else None, source.id)
         if "collect" in arguments:
+            if chat:
+                return collected(self, source, arguments) or refused("bad_arguments")
             identifier = arguments["collect"]
             if len(arguments) != 1 or type(identifier) is not int or not waits or identifier not in waits.batches:
                 return refused("bad_arguments")
             return delegation.collection(await waits.collect(identifier))
-        parsed = delegation.parse(arguments)
-        if isinstance(parsed, str):
-            return refused(parsed)
-        pieces, timeout = parsed
+        pieces = delegation.parse(arguments)
+        if isinstance(pieces, str):
+            return refused(pieces)
         if self._store.delegated_from(source.id) + len(pieces) > MAX_DELEGATED:
             return refused("delegate_limit")
         default = speaker.model or self._settings.get("agent_model")
@@ -1309,30 +1326,25 @@ class BackgroundService(Alarms):
             self._queue.append(identifier)
             self._changed(identifier, QUEUED)
         self._ensure_pump()
-        from .delegate_results import finish
-        work = finish(self, source, parent, ids, pieces, timeout, default)
+        work = finish(self, source, parent, ids, pieces, default, chat=chat)
+        if chat:
+            self.watch_work(chat, f"work-{ids[0]}", asyncio.create_task(work))
+            return delegation.handed({"state": "running", "workers": [
+                {"task_id": identifier, "goal": title(piece.goal)} for identifier, piece in zip(ids, pieces)]})
         return delegation.collection(await waits.start(ids, self._store, work)) if waits else await work
 
-    async def _wait_for_delegates(self, ids, timeout, parent) -> set[int]:
-        budget = min(delegation.CALL_BUDGET_S, self._limits.seconds * 5 / 6)
-        limit = min(timeout, budget)
-        began = last = self._clock()
-        worked = dict.fromkeys(ids, 0.0)
+    async def _wait_for_delegates(self, ids, parent, *, chat=None) -> set[int]:
+        budget = float("inf") if chat else min(delegation.CALL_BUDGET_S, self._limits.seconds * 5 / 6)
+        began = self._clock()
         timed_out: set[int] = set()
         try:
             while pending := [self._delegates[identifier] for identifier in ids if not self._delegates[identifier].done()]:
                 await asyncio.wait(pending, timeout=DELEGATE_HEARTBEAT_S, return_when=asyncio.FIRST_COMPLETED)
-                now = self._clock()
-                elapsed, last = now - last, now
                 if parent is not None and (run := self._runs.get(parent.id)) is not None:
                     run.touch()
+                over = self._clock() - began >= budget
                 for identifier in ids:
-                    if self._delegates[identifier].done():
-                        continue
-                    child = self._store.get(identifier)
-                    if child is not None and child.state == RUNNING:
-                        worked[identifier] += elapsed
-                    if worked[identifier] >= limit or now - began >= budget:
+                    if over and not self._delegates[identifier].done():
                         timed_out.add(identifier)
                         self._budget_stopped.add(identifier)
                         await self._cancel({"task_id": identifier})
@@ -1366,11 +1378,11 @@ class BackgroundService(Alarms):
             " AND (member_id=? OR from_member_id=?) ORDER BY id", (member, member)).fetchall()
         held = self._tasks_above(source_turn_id)
         own = [self._store.get(row[0]) for row in rows if row[0] not in held]
-        own = [task for task in own if task is not None]
+        source = self._source(source_turn_id)
+        own = [task for task in own if task and not waits_for_work(task) and panel_id(task.session_id) == (source.chat_id if source else None)]
         wanted = arguments.get("task_id")
         if wanted is None:
-            return ToolResult(name, True, {"tasks": [{"task_id": task.id, "title": title(task.text), "state": task.state,
-                                                      "member_id": task.member_id} for task in own]})
+            return ToolResult(name, True, {"tasks": [stoppable_task(task, self._command_jobs) for task in own]})
         if type(wanted) is not int:
             return ToolResult(name, False, None, "bad_arguments", instruction="task_id must be a whole number from the list.")
         if wanted in held:
@@ -1491,10 +1503,8 @@ class BackgroundService(Alarms):
 
     def _work_brief(self, task):
         owner = neutralize(self._settings.get("owner_name") or "") or "the owner"
-        common = ('First send a useful short acknowledgment addressed to the owner as an explicit public message, in '
-                  'your own voice and the language the owner writes in. Do the work here, in your own private conversation, with its '
-                  'actions, cards, attachments and full result; this is where you speak to the owner. Start the final result '
-                  'with a short report of what you actually accomplished. ')
+        common = ('Do the work here in your own private conversation, with its actions, cards, attachments and full result. '
+                  'Start the result with a short report in your own voice and the language the owner writes in. ')
         if self._own_work(task):
             place = 'the group chat' if (task.report_room_id or task.room_id) is not None else 'the conversation it came from'
             return ('\nThis is your own background work, queued by you from ' + place + '; it is not a request from a '
@@ -1672,31 +1682,6 @@ class BackgroundService(Alarms):
             logger.warning("Could not read the tasks for the assistant: %s", type(exc).__name__)
             return []
 
-    async def _announce_pending(self, params: dict) -> dict:
-        self.announce_pending()
-        return {}
-
-    def announce_pending(self) -> None:
-        try:
-            pending = [task for task in self._store.unannounced() if not task.quiet]
-            self._store.mark_announced()
-        except sqlite3.Error as exc:
-            logger.warning("Could not read the unreported tasks: %s", type(exc).__name__)
-            return
-        if not pending or pending[0].id in self._discarded:
-            return
-        task = pending[0]
-        self._notify(
-            "worker.report",
-            {
-                "task_id": task.id,
-                "state": task.state,
-                "notify": notification_enabled(self._metrics_conn, task.member_id),
-                "prefix": task.report_prefix or "",
-                "text": task.report_text or "",
-            },
-        )
-
     def clear(self) -> list[asyncio.Task]:
         try:
             self._paused.clear()
@@ -1771,6 +1756,12 @@ class BackgroundService(Alarms):
             return self._store.get(task_id)
         except sqlite3.Error:
             return None
+
+    def task_of_turn(self, turn_id: int) -> Task | None:
+        return self._store.for_turns([turn_id]).get(turn_id)
+
+    def steps(self, task_id: int) -> list:
+        return self._store.steps(task_id)
 
     @property
     def running(self) -> bool:
@@ -1994,16 +1985,15 @@ class BackgroundService(Alarms):
             self._store.start(task.id)
             run.reopen()
             results = self._child_results(task.id)
-            messages = [*messages,harness_message(_results_message(results))]
             if run.model.startswith('cli:'):
                 from .cli import member_loop
                 spec = {**spec,'user':spec['user']+'\n'+_results_message(results),'results':_results_message(results),
-                        'tool_conversation':self._restore_steers(task.turn_id,[])}
+                        'tool_conversation':self._restore_steers(task.turn_id,messages)}
                 self._cli_loops[task.id] = member_loop(self._cli_brains,self._cli_quota,task,run,spec,
                     wait_s=CLI_QUESTION_WAIT_S,progress=lambda text:self._progress(task,text),sessions=self.room_sessions())
                 await self._carry_cli(task,run,spec)
             else:
-                await self._carry(task,run,{**spec,'messages':messages})
+                await self._carry(task,run,{**spec,'messages':[*messages,harness_message(_results_message(results))]})
             return
         paused = self._paused.get(task.id)
         if paused is not None:
@@ -2036,6 +2026,7 @@ class BackgroundService(Alarms):
         ledger = task_ledger(self._spend, task, origin)
         selected_model = self._models.pop(task.id, task.model_ref or self._settings.get("agent_model"))
         delegated = task.mode == "delegate"
+        whole = self._store.get(task.parent_task_id) if delegated and task.parent_task_id else task
         selected_model = selected_model if delegated else speaker.model or selected_model
         if not selected_model:
             self._conclude(task, None, "failed", PREFIXES[language].negative,
@@ -2062,10 +2053,11 @@ class BackgroundService(Alarms):
                     files.append(file)
                 except (RpcError, OSError, AttachmentError):
                     logger.warning("An earlier task attachment is unavailable")
-        private = task.scope != "room" and (task.scope == "private" or task.mode == "consult") and not delegated
-        memory = self._memory_of(task.member_id) if private or delegated else self._shared_memory()
+        private = task.scope != "room" and (task.scope == "private" or task.mode == "consult")
+        memory = self._memory_of(task.member_id) if private else self._shared_memory()
         team = team_tools_for(self._team, speaker) if self._team_tool else []
-        team = [name for name in team if (name == "skill_read" if delegated else name != "room_meeting" or speaker.is_chief)]
+        team = [name for name in team if (name not in delegation.STAYS_WITH_THE_CONVERSATION if delegated
+                                          else name != "room_meeting" or speaker.is_chief)]
         if task.scope == 'room':
             from ..agent.team import worker_definition
             from .snapshot import ToolRef, BUILTIN
@@ -2092,12 +2084,14 @@ class BackgroundService(Alarms):
             prepare = getattr(self._gate.plugins, 'prepare', None)
             if prepare is not None:
                 await prepare(speaker.id)
-            snapshot = take_snapshot(self._gate.plugins,memory=memory is not None and not delegated,history=private,
+            snapshot = take_snapshot(self._gate.plugins,memory=memory is not None,history=private,
                 speaker=speaker,team=team,turned_off=self._tools.turned_off(),
                 max_tier=Tier.T3 if self._gate.full_permission else SNAPSHOT_MAX_TIER,
-                background_management=task.scope == "private" and not delegated and task.from_member_id in (None, task.member_id),
+                background_management=task.scope == "private" and whole is not None and whole.from_member_id in (None, task.member_id),
                 routine=task.routine_id is not None,
                 child=delegated)
+            if self._offer_exchange and task.scope == "private" and not delegated:
+                self._offer_exchange(snapshot, task)
         run = TaskRun(
             task_id=task.id,
             language=language,
@@ -2117,7 +2111,7 @@ class BackgroundService(Alarms):
             progress=lambda text: self._progress(task, text),
             reply=lambda value: self._reply(task, value),
             clock=self._clock,
-            memory=None if delegated else memory,
+            memory=memory,
             request=task.text,
             attachments=files,
             team=self._team_call(speaker, task, ledger) if team else None,
@@ -2129,10 +2123,13 @@ class BackgroundService(Alarms):
             attachment_store=self._attachment_store,
             artifact=lambda payload: self._artifact(task, payload),
         )
-        run.generation = task.generation
+        run.generation, run.told_by_member = task.generation, delegated
+        run.asked_here = self._asked_here(task)
+        run.ended_work = lambda: self.ended_work(("task", task.id))
         run.waits.unread = lambda: bool(self._unread_words(run))
-        if task.scope == "private" and not run.from_routine and task.turn_id:
-            run.memory_messages.extend(self._history.added_messages(task.turn_id))
+        asked = self._history.get(task.source_turn_id) if delegated else None
+        if task.scope == "private" and not run.from_routine and task.conversation_turn_id:
+            run.memory_messages.extend(self._owner_messages(task, delegated))
         from ..agent.actions import observed_action
         run.tool_allowed = lambda key, arguments=None: self._member_allows(task.member_id, key, arguments)
         snapshot.tool_allowed = run.tool_allowed
@@ -2151,13 +2148,14 @@ class BackgroundService(Alarms):
         run.room_speech = task.scope == "room"
         run.owner_language = self._owner_words(task, speaker)
         run.updates = (ProgressUpdates(self._clock)
-                       if task.scope == "private" and task.routine_id is None and task.mode not in ("consult", "delegate") else None)
+                       if task.scope == "private" and task.routine_id is None and task.mode not in ("consult", "delegate", "work") else None)
         run.tool_seconds = self._limits.seconds
         run.action = lambda name, arguments: observed_action(self._history, task.turn_id, language,
             snapshot.refs[name].name if name in snapshot.refs else name, arguments,
             server=snapshot.refs[name].server if name in snapshot.refs else None,
             changed=lambda: self._changed(task.id, RUNNING))
-        if task.dispatch_policy == "alarm" or chain is not None or (task.routine_id is not None and task.session_id.startswith(f"routine:{task.routine_id}:event:")):
+        if (task.dispatch_policy == "alarm" or chain is not None or asked is not None and asked.source == "alarm" or whole is None
+                or whole.routine_id is not None and whole.session_id.startswith(f"routine:{whole.routine_id}:event:")):
             run._memory_untrusted = run.outside_request = True
         from ..computer.vm_tools import vm_scope
         @contextmanager
@@ -2190,11 +2188,11 @@ class BackgroundService(Alarms):
             notices.append(skill_failure(name, error))
 
         request, skill_loaded = task.text, False
-        if not delegated and resolve_async is not None:
+        if resolve_async is not None:
             request, skill_loaded = await resolve_async(speaker.id, task.text, on_failure=on_skill_failure)
-        elif not delegated and resolve is not None:
+        elif resolve is not None:
             request, skill_loaded = resolve(speaker.id, task.text, on_failure=on_skill_failure)
-        elif not delegated and expand is not None:
+        elif expand is not None:
             request = expand(speaker.id, task.text)
         if notices:
             request += "\n\n" + skill_instruction(notices)
@@ -2213,7 +2211,7 @@ class BackgroundService(Alarms):
             memory_snapshot=None if memory is None else await memory.snapshot_async(),
             attachments=self._tools.masked(files),
             speaker=speaker,
-            cli=room_cli,
+            cli=room_cli, chat=task.mode not in ("consult", "work", "delegate"),
             paths=self._stored_paths(files),
             previous_files=previous_files,
             brain=brain_ref(selected_model),
@@ -2236,20 +2234,19 @@ class BackgroundService(Alarms):
             user += ROUTINE_SILENT if self._may_pass(task) else AUTOMATIC if personal == 0 else ROUTINE_REPORT
             if personal:
                 user += MANUAL
-        if (current := getattr(self, "messaging_context", None)) and not delegated:
+        if current := getattr(self, "messaging_context", None):
             user += current(speaker.id)
         from ..brain.owner import owner_context
-        from ..agent.team import skills_text
         roster = await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context), window=known_window(model))
-        user += skills_text(roster) if delegated else roster
+        user += roster
         rules = await project_rules_prompt(self._team, speaker.id, known_window(model))
         system += run.snapshot.prepare(self._gate, task.language)
+        system += run.offer_messages(task, self._history, room_cli)
         system += getattr(self._gate.plugins, "sandbox_guidance", "")
         system += owner_context(self._settings, speaker.id, folders=self.member_folders,
                                 target=self.folder_target(speaker.id))
-        if not delegated:
-            system += ('\nAssigned work starts NOW. Deadlines or dates in documents are context, never permission to defer. '
-                       'A mention is not an assignment. A future-tense promise without action is incomplete.')
+        system += ('\nAssigned work starts NOW. Deadlines or dates in documents are context, never permission to defer. '
+                   'A mention is not an assignment. A future-tense promise without action is incomplete.')
         if task.scope == 'room':
             system += ('\nYou are speaking in a meeting. Start work outside the meeting in a private task. '
                        'Speak briefly; the room says whether you may reply exactly (pass) instead. Never ask for approval in this room.')
@@ -2348,14 +2345,14 @@ class BackgroundService(Alarms):
                     if room_cli:
                         spec["tool_conversation"] = steers
             else:
-                spec = {**recovered['spec'],'messages':with_current_rules([*self._restore_steers(task.turn_id, recovered['messages']),
-                    harness_message(_results_message(results))])}
+                earlier = self._restore_steers(task.turn_id, recovered['messages'])
+                spec = {**recovered['spec'],'messages':with_current_rules([*earlier, harness_message(_results_message(results))])}
                 if room_cli:
                     if changed := changed_project_rules([{"role": "user", "content": spec["user"]}], rules):
                         spec["user"] += "\n\n" + changed
                     spec['user'] += '\n'+_results_message(results)
                     spec['results'] = _results_message(results)
-                    spec["tool_conversation"] = [message for message in spec["messages"] if "owner_ticket" in message]
+                    spec["tool_conversation"] = [message for message in earlier if message.get("role") != "system"]
         if origin is not None and origin.source == "room":
             def room_budget():
                 row = self._metrics_conn.execute("SELECT e.cost FROM room_exchanges e JOIN room_messages m "
@@ -2512,9 +2509,9 @@ class BackgroundService(Alarms):
             if self._model_observer is not None and loop.actual_model:
                 self._model_observer(loop.actual_model)
             if outcome.kind == 'handoff' and task.scope == 'room':
-                self._speech_handed_off(task,run,loop.tool_messages,loop._buffer)
+                self._speech_handed_off(task, run)
             elif outcome.kind == 'handoff':
-                self._wait_for_handoffs(task,run,spec,[])
+                self._wait_for_handoffs(task, run, spec, [*spec.get("tool_conversation", ()), *loop.tool_messages])
             elif outcome.kind == PAUSED_KIND and run.waiting:
                 waiting = run.waiting
                 messages = [{"role":"system","content":loop.system}, {"role":"user","content":loop.user}]
@@ -2579,7 +2576,7 @@ class BackgroundService(Alarms):
                     self._host.kill()
                 reply = {"status": "stopped", "kind": "limit_time"}
             if reply.get('kind') == 'handoff' and task.scope == 'room':
-                self._speech_handed_off(task,run,reply.get('messages') or [])
+                self._speech_handed_off(task, run)
             elif reply.get('kind') == 'handoff':
                 self._wait_for_handoffs(task,run,spec,reply.get('messages') or [])
             elif self._pauses(run, reply):
@@ -2621,7 +2618,7 @@ class BackgroundService(Alarms):
 
         async def call(name: str, arguments: dict, **consent) -> ToolResult:
             current = self._store.get(task.id)
-            source_turn_id = current.turn_id if current else None
+            source_turn_id = current.conversation_turn_id if current else None
             if task.scope == 'room':
                 if name not in ('handoff','room_post','ask_member','work_status','set_alarm'):
                     return ToolResult(name,False,None,'room_speech_only',instruction='Start this as private work with handoff.')
@@ -2643,10 +2640,9 @@ class BackgroundService(Alarms):
 
         return call
 
-    def _speech_handed_off(self, task, run, messages, final=''):
-        text = final.strip() or next((m['content'].strip() for m in reversed(messages)
-            if m.get('role') == 'assistant' and isinstance(m.get('content'),str) and m['content'].strip()), '(pass)')
-        self._conclude(task,run,'done','',text,None,None,replies=[text])
+    def _speech_handed_off(self, task, run):
+        lines = run.delivery.sent if run.delivery else []
+        self._conclude(task, run, "done", "", "\n\n".join(lines), None, None, replies=lines, passed=not lines)
 
     def _wait_for_handoffs(self,task,run,spec,messages):
         self._store.progress(task.id, model_calls=run.model_calls, tool_calls=run.tool_calls, cost_usd=run.ledger.total)
@@ -2718,6 +2714,8 @@ class BackgroundService(Alarms):
         with command_scope(run_context(run)):
             if local:
                 waiting.directory = str(waiting.arguments.get("cwd") or self._gate.plugins.permission_folder())
+            waiting.facts = card_facts(ref.key, waiting.arguments, gate=self._gate, tool=ref, language=language,
+                                       team=self._team, descriptor=descriptor, reason=waiting.screening.reason, folder=waiting.directory)
             if waiting.screening.switch and waiting.tier < Tier.T3:
                 waiting.scopes = self._gate.scopes(ref.key, waiting.arguments)
         pending = self._questions.open(task.session_id, task.turn_id or 0, action, waiting.tier, language,
@@ -2775,22 +2773,9 @@ class BackgroundService(Alarms):
                 "prefix": prefix,
                 "text": text,
                 "expires_at_ms": question.expires_at_ms,
-                "notify": notification_enabled(self._metrics_conn, member_id),
-                "notice": {"prefix": PREFIXES[language].notice, "text": self._notice(language, member_id)},
             },
         )
         self._changed(task.id, WAITING, ending=True)
-
-    def _notice(self, language: str, member_id: int) -> str:
-        name = None
-        if member_id and self._member_name is not None:
-            try:
-                name = self._member_name(member_id)
-            except Exception:
-                name = None
-        if name:
-            return phrase(language, "worker_waiting", member=name)
-        return phrase(language, "worker_waiting_self")
 
     def _closed(self, paused: _Paused, state: str) -> None:
         self._notify(
@@ -2802,19 +2787,6 @@ class BackgroundService(Alarms):
                 "state": state,
             },
         )
-
-    @staticmethod
-    def _question_view(question: Question) -> dict[str, Any]:
-        return {
-            "id": question.id,
-            "task_id": question.task_id,
-            "member_id": question.member_id,
-            "prefix": question.prefix,
-            "text": question.text,
-            "tier": question.tier,
-            "created_at_ms": question.created_at_ms,
-            "expires_at_ms": question.expires_at_ms,
-        }
 
     def waiting_questions(self, member_id: int | None = None, room_id: int | None = None, thread_id: int | None = None) -> list[dict[str, Any]]:
         self.sweep_questions()
@@ -2828,9 +2800,11 @@ class BackgroundService(Alarms):
         for q in rows:
             if q.id not in live:
                 continue
-            view = self._question_view(q)
+            view = q.view()
             paused = self._paused[q.task_id]
             task = self._store.get(q.task_id)
+            if task and (chat := panel_id(task.session_id)):
+                view["chat_id"] = chat
             view.update(digest=paused.pending.digest, room_id=task.room_id if task else None)
             view['thread_id'] = task.thread_id if task else None
             if view['room_id'] is not None and view['thread_id'] is None:
@@ -2840,26 +2814,7 @@ class BackgroundService(Alarms):
                 continue
             if (room_id is not None and view["room_id"] != room_id) or (member_id is not None and (view["room_id"] is not None or self.of_task(task))):
                 continue
-            own, lead = card_words(paused.run.language, paused.waiting.screening,
-                                   paused.waiting.arguments.get("description") if is_local(paused.waiting.ref.key) else None)
-            if is_local(paused.waiting.ref.key):
-                first = not self._settings.get("local_commands_seen")
-                view["permission"] = {"id": q.id, "source": "background", "kind": "local_access" if first else "local_command",
-                    "service": (self._member_name(q.member_id) if self._member_name else None) or "Raphael", "tool": "local_exec",
-                    "summary": paused.waiting.arguments.get("command", ""), "reason": paused.waiting.directory,
-                    "explain": "\n".join((own, lead)).rstrip("\n"),
-                    "digest": paused.pending.digest, "always": bool(paused.waiting.scopes),
-                    "state": "pending", "expires_at_ms": q.expires_at_ms}
-            elif paused.waiting.scopes:
-                ref = paused.waiting.ref
-                view["permission"] = {"id": q.id, "source": "background", "kind": "tool",
-                    "service": permission_identity(ref, paused.waiting.arguments)[0], "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
-                    "explain": own, "always": True, "state": "pending", "expires_at_ms": q.expires_at_ms}
-            elif paused.waiting.screening.descriptor is not None:
-                ref = paused.waiting.ref
-                view["permission"] = {"id": q.id, "source": "background", "kind": "tool_descriptor",
-                    "service": ref.server, "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
-                    "always": False, "state": "pending", "expires_at_ms": q.expires_at_ms}
+            show_approval(view, q, paused, self._settings, self._member_name)
             views.append(view)
         return views
 
@@ -2882,7 +2837,6 @@ class BackgroundService(Alarms):
     async def _waiting_list(self, params: dict) -> dict:
         waiting = sorted([*self.waiting_questions(), *self.owner_questions.pending()], key=lambda question: question.get("created_at_ms") or 0)
         return {"waiting": [{"id": question["id"], "member_id": question["member_id"], "room_id": question.get("room_id"),
-                             "notify": notification_enabled(self._metrics_conn, question["member_id"]),
                              "member_name": (self._member_name(question["member_id"]) if self._member_name and question["member_id"] else None) or ""}
                             for question in waiting]}
 
@@ -2906,7 +2860,8 @@ class BackgroundService(Alarms):
             thread_id = row[0]
         elif thread_id is not None:
             raise invalid_params('thread_id requires room_id')
-        return {"questions": self.waiting_questions(member_id, room_id, thread_id)}
+        return {"questions": [q for q in self.waiting_questions(member_id, room_id, thread_id)
+                              if q.get("chat_id") == params.get("chat_id")]}
 
     async def _answer(self, params: dict) -> dict:
         task_id, question_id = params.get("task_id"), params.get("question_id")
@@ -3146,11 +3101,12 @@ class BackgroundService(Alarms):
                 if task.scope != "private":
                     return []
                 origin = self._history.get(task.turn_id) if task.turn_id else None
-                if origin is not None and (origin.scope != "private" or origin.session_id.startswith(STEP_SESSION)):
+                if origin is not None and (not origin.owner_chat or origin.session_id.startswith(STEP_SESSION)):
                     return []
             return self._history.recent(
                 CONTEXT_TURNS, member_id=task.member_id, unfinished=True, changes=self._gate.step_changes, without=task.turn_id,
                 conversation_id=origin.conversation_id if task.mode != "consult" and origin is not None else None,
+                chat_id=panel_id(task.session_id) if task.mode != "consult" else None,
             )
         except sqlite3.Error:
             return []
@@ -3182,37 +3138,21 @@ class BackgroundService(Alarms):
             self._changed(task.id, RUNNING)
         self._notify('worker.progress', {'task_id':task.id,'turn_id':task.turn_id,'room_id':task.room_id,'text':text,'kind':'progress'})
 
-    def _reply(self, task: Task, reply: Reply, *, final: bool = False) -> None:
-        if task.mode == "delegate":
-            if not final:
-                reply = owner_script(reply, chinese_variant(self._settings.get("languages")))
-                subagents.record(self, task, "reply", "\n\n".join(reply.messages) or reply.text)
-            return
-        from ..agent.member_reactions import emoji_of
-        if task.room_id and emoji_of(reply.text):
-            return
-        if task.id in self._discarded or not self._has_linked_turn(task):
-            return
+    def _reply(self, task: Task, reply: Reply) -> bool:
         current = self._store.get(task.id)
         run = self._runs.get(task.id)
-        if run is not None and (run.routine_denials or task.routine_id and not final and not run.owner_joined):
-            return
-        if (current is None or current.state not in ("queued", "running", "waiting")
-                or current.generation != task.generation or self._history.get(task.turn_id) is None):
-            return
-        if run is not None and (run.cancelled or current.generation != run.generation):
-            return
+        if (task.id in self._discarded or not current or current.generation != task.generation
+                or current.state not in ("queued", "running", "waiting") or run and run.cancelled):
+            return False
         reply = owner_script(reply, chinese_variant(self._settings.get("languages")))
-        lines = reply.messages or ([reply.text] if reply.text else [])
-        if task.mode == 'work':
-            lines = self._take_handback(task, lines)
-        if final:
-            saved = [item["text"] for item in self._history.messages([task.turn_id]).get(task.turn_id, [])
-                     if item["kind"] == "reply"]
-            lines = pending_replies(saved, lines)
-        for line in lines:
-            self._history.add_message(task.turn_id, "reply", compose(reply.prefix if task.member_id == 0 else "", line, None))
+        if task.mode == "delegate":
+            subagents.record(self, task, "progress", reply.text)
+        elif self._has_linked_turn(task) and not (run and run.routine_denials):
+            self._history.add_message(task.turn_id, "reply", reply.text)
+            if run:
+                run.published += 1
             self._notify("agent.turn", {"turn_id": task.turn_id, "member_id": task.member_id})
+        return True
 
     def _owner_words(self, task: Task, speaker) -> str | None:
         if task.scope != "private" or task.routine_id is not None:
@@ -3267,8 +3207,8 @@ class BackgroundService(Alarms):
         answered_in_time = status == "done" and task.id in self._budget_stopped
         if ((run.cancelled and not run.timed_out) or current.generation != run.generation) and not answered_in_time:
             status = 'cancelled'
+        final = "" if status != "done" and pass_marker(reply.get("final")) else reply.get("final") or ""
         if status == "done":
-            from .final import validate_terminal
             names,wrapup=None,task.room_id is None
             if task.room_id is not None and self._team is not None:
                 names=[speaker.name for speaker in self._team.roster() if speaker.id!=task.member_id and self._handoff_member_allowed(task.room_id,speaker.id)]
@@ -3278,8 +3218,9 @@ class BackgroundService(Alarms):
                 message=self._metrics_conn.execute('SELECT kind FROM room_messages WHERE turn_id=?',(task.turn_id,)).fetchone()
                 wrapup=task.mode is not None or bool(message and message['kind']=='wrapup')
             plain = task.member_id!=0 or task.room_id is not None or task.mode == 'delegate'
-            report = report_from(str(reply.get('final') or ''),language,plain=plain,long=not plain,
-                                 literal=run.model.startswith('cli:'), cut=reply.get('detail') == INCOMPLETE)
+            report = report_from(str(final),language,plain=plain,long=not plain,
+                                 literal=run.model.startswith('cli:'), cut=reply.get('detail') == INCOMPLETE,
+                                 delivery=run.delivery, reminder_failed=reply.get("reminder_failed", False))
             if report:
                 report = owner_script(report, chinese_variant(self._settings.get("languages")))
                 clean = lambda value: validate_terminal(value,names=names,wrapup=wrapup).text if value else value
@@ -3296,42 +3237,40 @@ class BackgroundService(Alarms):
                 self._conclude(task,run,'failed','',phrase(language,'no_answer' if terminal.reason == 'missing_terminal' else 'error'),None,terminal.reason)
                 return
             if task.mode == 'work' and any(child['state']!='completed' for child in self._child_results(task.id)):
-                self._conclude(task,run,'failed','',phrase(language,'work_children_open') + '\n\n' + report.text,report.detail,'child_work_incomplete')
-                return
+                text = phrase(language, 'work_children_open') + ('' if pass_marker(report.text) else '\n\n' + report.text)
+                return self._conclude(task, run, 'failed', '', text, report.detail, 'child_work_incomplete')
             passed, rejected = quiet_result(self._metrics_conn, task, run, report, self._may_pass(task))
             if rejected:
                 return self._conclude(task, run, "failed", "", incomplete(language, run), None, rejected)
             if task.routine_id is not None and (why := routine_failure(run.succeeded, run.last_refused, run.tool_calls)):
                 said = '' if passed else report.text
                 failure_text = said if run.routine_denials and why == 'routine_refused' else phrase(language, why) + ('\n\n' + said if said else '')
+                lines = ()
+                if run.delivery and run.delivery.sent:
+                    lines = report.messages if failure_text == said else [*report.messages, phrase(language, why)]
                 self._conclude(task, run, 'failed', '', failure_text,
-                               None if passed else report.detail, why)
-                return
-            if passed:
-                self._conclude(task, run, 'done', '', '', None, None, passed=not run.routine_denials)
+                               None if passed else report.detail, why, replies=lines)
                 return
             if (task.mode == 'work' or task.requires_artifact) and (failure := self._store.completion_reason(
                     task, verifiable=self._record_artifacts(task, current.created_at_ms,
                         '\n'.join([report.text, report.detail or '', *report.messages])), said=report.text)):
                 said_why = {'work_without_action': 'work_only_words', 'artifact_unreadable': 'work_file_unreadable'}.get(failure, 'work_file_missing')
-                text = phrase(language,said_why) + ('\n\n' + report.text if failure == 'work_without_action' else '')
+                text = phrase(language,said_why) + ('\n\n' + report.text if failure == 'work_without_action' and not passed else '')
                 self._conclude(task,run,'failed','',text,report.detail if failure == 'work_without_action' else None,failure)
                 return
+            if passed:
+                return self._conclude(task, run, 'done', '', '', None, None, passed=not run.routine_denials)
             if note := self._artifact_note(task):
                 report = dataclasses.replace(report, detail='\n\n'.join(filter(None, [report.detail, note])))
-            self._reply(task, report, final=True)
-            if plain:
-                self._conclude(task, run, "done", report.prefix, report.text, report.detail, None, replies=report.messages)
-            else:
-                self._conclude(task, run, "done", report.prefix, report.text, report.detail, None,
-                               replies=report.messages or [report.text])
+            self._conclude(task, run, "done", report.prefix, report.text, report.detail, None,
+                           replies=report.messages or [report.text])
         elif status == "cancelled":
             key = "worker_cancelled_unsure" if run.call_cut_off else "worker_cancelled"
             self._conclude(
                 task, run, "cancelled", notice, phrase(language, key, steps=steps), None, "cancelled"
             )
         elif status == "stopped" and isinstance(kind, str) and kind.startswith("limit_"):
-            said = str(reply.get("final") or "").strip()
+            said = str(final).strip()
             if not said:
                 self._conclude(task, run, "limit", notice, phrase(language, f"worker_{kind}", steps=steps), None, kind)
             else:
@@ -3344,7 +3283,7 @@ class BackgroundService(Alarms):
         elif status == "stopped" and kind == "failed":
             detail = reply.get("detail")
             if str(detail).startswith("cli_"):
-                self._conclude(task, run, "failed", negative, reply.get("final") or phrase(language, "error"), reply.get("diagnostic_detail"), detail)
+                self._conclude(task, run, "failed", negative, final or phrase(language, "error"), reply.get("diagnostic_detail"), detail)
                 return
             diagnostic = getattr(run, "model_failure", None)
             if detail == "tools":
@@ -3518,6 +3457,7 @@ class BackgroundService(Alarms):
         cost = (current.cost_usd if current else task.cost_usd) if run is None else run.ledger.total
         prior_cost = 0.0
         terminal_replies = replies or [text]
+        delivered = run.published if run and replies else 0
         if run and run.routine_denials and not silent:
             terminal_replies, detail = report_lines(task.language, run.routine_denials, terminal_replies, detail)
         reaction = None
@@ -3560,22 +3500,20 @@ class BackgroundService(Alarms):
                     if reaction:
                         record(self._metrics_conn, task.turn_id, reaction[0], task.member_id, reaction[1], self._now_ms())
                     self._history.publish_terminal(task.turn_id,prefix=prefix,text=turn_text,detail=turn_detail,
-                        status='withdrawn' if unseen else _TURN_STATUS.get(state,'error'),
+                        status='withdrawn' if unseen and not passed else _TURN_STATUS.get(state,'error'),
                         cost_usd=max(0.0, cost - prior_cost - getattr(run, "conversation_cost", 0.0)),
                         model=run.ledger.model if run is not None else None,
                         failure=(failure or turn_failure(reason, run.model if run is not None else task.model_ref,
                                                          getattr(run, "model_failure", None)))
                                 if state == "failed" and (failure or not _brainless(reason)) else None,
-                        replies=pending_replies(
-                            [item["text"] for item in self._history.messages([task.turn_id]).get(task.turn_id, []) if item["kind"] == "reply"],
-                            [compose(prefix,line,None) for line in terminal_replies if line]))
+                        replies=[compose(prefix, line, None) for line in terminal_replies[delivered:] if line])
                     if task.scope == 'room' and state == 'done':
                         self._metrics_conn.execute('UPDATE room_messages SET text=? WHERE turn_id=? AND room_id=? AND member_id=?',
                             (turn_detail or turn_text, task.turn_id, task.room_id, task.member_id))
             if state == "cancelled" and task.id in self._budget_stopped:
                 reason = "limit_time"
             self._store.finish(task.id, state, prefix=prefix, text=text, detail=detail, reason=reason,publish=publish,
-                               handback=handback)
+                               handback=handback, passed=passed and unseen)
             if run is not None:
                 from ..brain.runs import save_metrics
                 save_metrics(self._metrics_conn, "task", task.id, task.started_at_ms or task.created_at_ms,
@@ -3611,8 +3549,7 @@ class BackgroundService(Alarms):
         if not task.quiet and not silent:
             self._notify(
                 "worker.report",
-                {"task_id": task.id, "state": state, "prefix": prefix, "text": fit_text(text, task.language)[0],
-                 "notify": notification_enabled(self._metrics_conn, task.member_id)},
+                {"task_id": task.id, "state": state, "prefix": prefix, "text": fit_text(text, task.language)[0]},
             )
         self._changed(task.id, state, ending=True)
         self._deliver_handoffs()
@@ -3684,14 +3621,13 @@ class BackgroundService(Alarms):
         room_turn = restart and earlier is not None and earlier.route == "room"
         of_task = old.session_id.startswith(STEP_SESSION)
         kept = routine_run or room_turn or of_task and earlier is not None
-        working = kept or old.mode == "work"
         turn_id = history.add(
             session_id=f'work:{new_id}' if old.mode == 'work' else old.session_id,
             question=earlier.question if routine_run or earlier is not None and old.mode != 'work' else '' if old.mode == 'work' else old.text,
             route=earlier.route if kept else "worker" if old.mode == "work" else "delegate",
             prefix=PREFIXES[old.language].understood if old.member_id == 0 and not kept else "",
-            text="" if working else phrase(old.language, "handoff"),
-            status="running" if working else "done",
+            text="",
+            status="running",
             conversation_id=earlier.conversation_id if earlier is not None else None,
             source=VOICE if earlier is None else earlier.source,
             member_id=earlier.member_id if earlier is not None else old.member_id,

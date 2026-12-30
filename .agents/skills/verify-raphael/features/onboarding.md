@@ -14,7 +14,7 @@ R-GUIDE-02. In `onboarding-services` compare expired sign-in, missing key, failu
 
 While the guide is up the window is the card itself: guide-window.ts
 sizes it to 1080 x 720 under the control strip (on a screen
-whose free area is smaller it takes that area less a 32 px edge, never below the app's 512 x 520), centres it,
+whose free area is smaller it takes that area less a 32 px edge, never below 720 x 480), centres it,
 turns off resizing and maximizing (no maximize
 button, no resize edges, a double-click on the strip does nothing) and, when the guide ends, gives back only the resizing and
 maximizing: the window keeps the size and place the guide had, so the step into the app is a step into a page and not a new
@@ -39,21 +39,17 @@ from the keyboard and comes before the primary in the tab order; neither has an 
 the one exception to the shared button height. The pair is neither two stacked pills (the stack takes room the AI tools
 and services steps need), nor a round arrow beside one wide pill, nor a worded pill at each end of the row: it is two
 round buttons together in the middle, without words. The pair stands in the same place on
-every step and never stacks, and the height a second pill would take belongs to the step's content. The welcome keeps
-its one wide pill (360 px) in the middle and nothing else; a status in a tile
-wraps inside it in every language. There is no back arrow at the top: the welcome has the pill alone, with nothing but `onboarding.start` ("Start") on the first page; a close mark shows only for someone who has been
+every step and never stacks, and the height a second pill would take belongs to the step's content. The welcome has
+no foot: its one small pill stands under the name (step 0); a status in a tile
+wraps inside it in every language. There is no back arrow at the top: the welcome has nothing but `onboarding.start` ("Start") under its heading; a close mark shows only for someone who has been
 through the guide before, never on a first run. The guide is the first run's only:
 Settings has no tour entry;
 `settings-owner` checks that General has no way back into it.
 
-0. **Welcome** (`onboarding`, check `onboarding-welcome`): Raphael's emblem (the voice screen's
-   canvas renderer, appearing as on the desktop), its name as one wordmark for every language,
-   「智慧之王ラファエル」 (`public/brand/wordmark.svg` through a CSS mask in the text colour; a reader
-   hears `onboarding.welcomeTitle`), and under it what the team can do typed
-   instead of a slogan: an ask appears a letter at a time with a caret, Raphael's
-   answer in its manner (告。/解。/否。) fades in under it, then the ask is deleted and the next typed (six
-   pairs, `onboarding.demo*`); with reduced motion the first pair stands; a reader hears one sentence
-   (`onboarding.demoSummary`). Then one pill, `onboarding.start` ("Start").
+0. **Welcome** (`onboarding`, check `onboarding-welcome`): Raphael's blue slime (76 px) and the name "Raphael", the
+   same in every language, on one line (the step's heading, which takes the focus), and under it one small pill,
+   `onboarding.start` ("Start"), the two together in the middle of the window. There is no foot and no foot fade, and
+   nothing else but the language at the top left.
 1. **The first slime** (`onboarding-slime`, checks `onboarding-slime-waits` and `onboarding-slime`, R-CHIEF-01, R-RAPHAEL-UI-06): the owner's
    first slime, their chief of staff from then on, is a slime of their own, not Raphael. Its slime stands large in the middle (112 px,
    wearing the chief's crown), under it its name in the app's ordinary field (at most 16 characters, centred), and under
@@ -66,9 +62,12 @@ Settings has no tour entry;
    slimes on this step: the slime being made is the picture.
 2. **AI tools** (`onboarding-tools`): a store (every
    tool equal, never ordered by what one owner set up). A search box (typos forgiven, R-FIND-01),
-   then `onboarding.popular` ("Popular"), the same for everyone (`POPULAR_TOOLS`: ChatGPT, Claude Code, Codex, OpenAI,
-   Anthropic, Google Gemini), then every other tool under its kind (subscription accounts, official,
-   gateways and clouds, this computer), each kind by name. OpenRouter is a gateway among the others. The two store steps use a 900 px column.
+   then `onboarding.agents` ("AI agents"), all six in one order for everyone (ChatGPT, Claude Code, Codex, Antigravity,
+   Cursor, GitHub Copilot), then every provider under its kind (official, gateways and clouds, this computer), each kind
+   by name except that the official ones start with OpenAI, Anthropic and Google Gemini (`LEADING_PROVIDERS`). OpenRouter is a gateway among the others. The two store steps use a 900 px column.
+   CLI tiles share the Settings sign-in status. An unconfirmed account has its own wording. A metered
+   Claude or Codex key discloses billing before Connect and stays labelled after connection (R-CLI-SIGNIN-12,
+   `app/src/main/onboarding/screens.test.ts`).
    Every tile is one row, as a store's app is (a tile is never tall, an email never
    breaks over two lines and OpenRouter's heavy mark does not sit unevenly): the mark at 20 px in a 36 px soft
    square, the name over one quiet line that ends in … instead of wrapping (ChatGPT signed in shows
@@ -80,11 +79,14 @@ Settings has no tour entry;
    Settings > Models (`createCliBrains`).
 3. **Services** (`onboarding-services`, `onboarding-service-waiting`, `onboarding-services-composio`,
    `onboarding-composio-key`, `onboarding-composio-saved`, `onboarding-services-n8n`): a search box,
-   then, when Composio has no key, Composio's card across the step (Composio is connected first, and only
-   without it are the connectors that need no Composio shown): `providers.connect` opens its
-   masked key field with `common.cancel` ("Cancel") and `common.paste` ("Paste") in the card, and its line says where the project key is; a
-   refused key is told beside it in the store's own words, a saved one reads the store again with
-   Composio's apps and the card goes. Under it `onboarding.connBuiltin` ("Works without Composio"; `onboarding.popular` once Composio is set up)
+   then Composio's card across the step (Composio is connected first, and only
+   without it are the connectors that need no Composio shown). Without a key it recommends connecting it first, names apps it
+   brings and shows the marks of four of them; `providers.connect` opens its
+   masked key field with `common.cancel` ("Cancel") and `common.paste` ("Paste") in the card, its line says where the project key is, and
+   `onboarding.composioSite` ("Open Composio") at the card's top right opens that page in the browser (`COMPOSIO_KEYS_URL`; without a sign-in
+   Composio asks for it first and then goes on to the page); a
+   refused key is told beside the field in the store's own words, a saved one reads the store again with
+   Composio's apps. Once it has a key the card stays with a check and says how to use its apps; until the core has said which it is there is no card. Under it `onboarding.connBuiltin` ("Works without Composio"; `onboarding.popular` once Composio is set up)
    and up to eighteen popular apps that ask only a sign-in, from the built-in catalog plus the
    Composio-managed apps once it has a key. A search looks through every app the guide knows,
    whatever it asks (typed letters first, near spellings only when nothing matches, at most thirty):
@@ -147,7 +149,7 @@ real Next button from the welcome and names the first slime 小藍 in the red ho
 checks `first-slime-named`: one `members.create` kept both in a new member, the chief of staff, Raphael is unchanged, and the sidebar's first row wears them); `onboarding-services` signs in to Gmail through the managed
 connector and `onboarding-abilities` switches reading web pages off, so the rendered checks see a
 changed state. The Composio scenes start without a key: `onboarding-composio-key` types a consumer
-key (refused beside its field), `onboarding-composio-saved` a project key (the card goes and
+key (refused beside its field), `onboarding-composio-saved` a project key (the card keeps a check and
 Composio's apps join); `onboarding-services-n8n` searches n8n and opens its address field (check
 `onboarding-composio` for the card). Check that each tile is one row with its mark in its square,
 its name, one line and its control on the right inside it, that the tiles stand in three columns
@@ -195,7 +197,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   | `tour-step-8` | Press the account avatar | (its menu opens and the tour moves on into it) |
   | `tour-step-9`, `tour-step-9-seen` | Press `nav.dictation` ("Dictation") in the lit account menu | The dictation page, beside the dimmed sidebar |
   | `tour-step-10`, `tour-step-10-seen` | Press Raphael's slime beside search | Raphael's own conversation, which stays open to the end |
-  | `tour-step-11` | Hold the quick-ask keys together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real quick-ask corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
+  | `tour-step-11` | Hold the keys of Raphael's shortcut together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real shortcut's corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
 
   A missing action is skipped at entry. Nothing moves on by the clock: a press the app does not react to leaves the step
   as it was. `tour.gotIt` closes what the step opened through the window's own path; after the dictation page it
@@ -248,10 +250,10 @@ remain separate checks.
 
 ## Every slime answers a press
 
-R-GUIDE-01: each slime of the guide (the one being made, each picker slime, the three floating by a title) is pushed down
+R-GUIDE-01: each slime of the guide (the one being made, the welcome's, each picker slime, the three floating by a title) is pushed down
 by a press and springs back, as the sidebar's slimes do (`slime.css`, "a squish that follows the press and the release";
 the guide's pictures are given back only the transition their still rule stopped, in the motion-allowed block, so reduced
-motion keeps them still). A floating slime and the large one only squish: they take no focus and change no step. Scene
+motion keeps them still). The welcome's slime, a floating slime and the large one only squish: they take no focus and change no step. Scene
 `onboarding-slime-press` (motion on) presses each with the real mouse (`slime-press` in driver.mjs: scale while held, back
 after, the press reaches the slime, the step unchanged) and once more with reduced motion, where nothing squishes.
 
@@ -262,15 +264,15 @@ inside it and clear of its name; the card keeps its designed size and sits in th
 rendered checks enforce this on `.ob-tile`: one row of at most 64 px (a wrapping status excepted),
 the 36 px mark square, the line on one line and the control on the right of the name, centred (the
 `.ob-item` hook of audit.mjs matches no element of the guide).
-R-UI-37: a headline of at least 22px per screen (`.ob-col > h2`; the dialogs of the abilities keep
-their own size). The welcome's one action is a wide pill (`.ob-actions`, 360px); every later step
+R-UI-37: a headline of at least 22px per screen (`.ob-col > h2`; the welcome's is 60 px; the dialogs of the abilities keep
+their own size). The welcome's one action is a small pill under its heading; every later step
 has the two round buttons together in the middle, the way back on a quiet grey and the way on in the
 solid accent (R-UI-16 lets the way back keep that grey).
 `onboarding-tools`, `onboarding-services` and `onboarding-abilities` carry the rendered check of the
 same name (`onboarding-welcome` for the welcome): the expected tiles in three columns, the control
 inside its tile, whole names, a headline, the floating slimes clear of the title, the pair centred
 (the foot one control tall plus its padding, the content ending above it) and no purpose line. Vitest
-(`onboarding/mount.test.ts`): the welcome draws the pill alone, and every later step a pair of round
+(`onboarding/mount.test.ts`): the welcome draws its start button and no foot, and every later step a pair of round
 buttons, the way back before the way on, each named for assistive tech; the way back goes back one step.
 
 UI hand-off also runs these named scenes at 1920x1080 in both themes, as required by the shared

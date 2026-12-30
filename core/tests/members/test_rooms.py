@@ -4,7 +4,7 @@ from raphael_core.agent.history import AgentHistory
 from raphael_core.members.rooms import RoomsService
 from raphael_core.agent.speaker import MAX_DEPTH
 from raphael_core.computer.attachment_transfer import place_attachment
-from raphael_core.protocol import RpcError
+from raphael_core.protocol import METHOD_NOT_FOUND, RpcError
 from raphael_core.services.attachment_store import AttachmentStore, attachment_access, room_scope, turn_scope
 from raphael_core.services.attachments import Attachment
 
@@ -397,23 +397,14 @@ async def test_attachment_only_room_message_is_saved_and_retry_does_not_resave(r
         await rig.call("rooms.send", {**request, "request_id":"bad", "attachments":[{"data":"bad"}]})
 
 
-async def test_voice_uses_existing_transcriber_and_rejects_invalid_audio(rig, rooms):
-    import base64
-    import io
-    import wave
-    from unittest.mock import AsyncMock
-    audio = io.BytesIO()
-    with wave.open(audio, "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(16000)
-        wav.writeframes(b"\x00\x00" * 10)
-    rooms._transcribe_audio = AsyncMock(return_value="Draft transcript")
-    assert await rig.call("rooms.transcribe", {"data":base64.b64encode(audio.getvalue()).decode(), "ui_language":"en"}) == {"text":"Draft transcript"}
-    rooms._transcribe_audio.assert_awaited_once_with(audio.getvalue(), "en")
-    for value in (None, "!", base64.b64encode(b"not audio").decode()):
-        with pytest.raises(RpcError):
-            await rig.call("rooms.transcribe", {"data":value})
+async def test_room_voice_accepts_only_the_same_text_path_as_typing(rig, rooms):
+    room = await create(rig, [0])
+    with pytest.raises(RpcError) as error:
+        await rig.call("rooms.transcribe", {"data": "invalid"})
+    assert error.value.code == METHOD_NOT_FOUND
+    await rig.call("rooms.send", {"room_id": room["id"], "request_id": "spoken", "text": "Combined words"})
+    history = (await rig.call("rooms.messages", {"room_id": room["id"]}))["messages"]
+    assert [row["text"] for row in history if row["member_id"] is None] == ["Combined words"]
 
 
 async def test_room_reply_metadata_defaults_and_persisted_recipient_zero(rig, rooms):
@@ -501,3 +492,23 @@ async def test_audited_group_names_and_legacy_mentions(rig, rooms):
         await rig.call("rooms.send", {"room_id": room["id"], "request_id": "ambiguous", "text": "@Ops"})
     assert rig.conn.execute("SELECT count(*) FROM room_messages").fetchone()[0] == 0
     assert rooms._targets(room, f"@Ops#{other.id}") == [members[1]]
+
+
+async def test_room_passages_keep_the_selection_apart_from_the_words_and_cannot_cross_threads(rig, rooms):
+    room = await create(rig, [0])
+    thread = rooms._thread(room)
+    own = rig.conn.execute("INSERT INTO room_messages(room_id,thread_id,text,created) VALUES(?,?,'Long original',1)",
+                           (room["id"], thread)).lastrowid
+    branch = (await rig.call("rooms.thread_open", {"room_id": room["id"], "message_id": own}))["thread_id"]
+    sent = {"text": "Explain", "room_id": room["id"], "quote": {"message_id": own, "text": "original", "author": "You"}}
+    for here in (thread, branch):
+        result = await rig.call("rooms.send", {**sent, "thread_id": here, "request_id": str(here)})
+        row = rig.conn.execute("SELECT * FROM room_messages WHERE id=?", (result["message_id"],)).fetchone()
+        message = rooms._message(row)
+        assert message["text"] == "Explain" and message["reply_to_member"] is None
+        reference = message["reply_reference"]
+        assert reference["message_id"] == own and reference["passage"] == {"text": "original", "author": "You"}
+        record = next(m for m in rooms._exchanges.transcript(room, here) if m["id"] == row["id"])
+        assert "original" in record["text"] and record["text"].endswith("Explain")
+    with pytest.raises(RpcError):
+        await rig.call("rooms.send", {**sent, "request_id": "invalid", "quote": {**sent["quote"], "message_id": row["id"]}})

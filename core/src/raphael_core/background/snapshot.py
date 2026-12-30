@@ -5,9 +5,8 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..agent.offer_search import SEARCHES
+from ..agent.offer_search import READ_OFFERS, SEARCHES
 from ..agent.card_tools import CARD_TOOLS
-from ..agent.commands import COMMANDS
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_ACTIONS, WEB_TOOLS, ToolGate, ordinary_read
 from ..agent.plugins import Offer, PluginHub, PluginTool, make_offer
 from ..agent.policy import Tier
@@ -17,10 +16,9 @@ from ..agent.team import FOUND_TEAM_TOOLS, TEAM_MESSAGES, TEAM_TIER, TEAM_TOOLS,
 from ..agent.harness_tools import REMOVE_KEY, DEFINITIONS as HARNESS_DEFINITIONS, definitions_for, tool as harness_tool
 from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from ..agent.owner_questions import BACKGROUND_TOOLS
-from ..agent.harness_tools import NEXT_STEP, ROUTINE_TOOLS
+from ..agent.harness_tools import ROUTINE_TOOLS
 from ..agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE, TEAM_READS
 from ..answer_forms import MAP_KINDS, MAP_URL
-from ..computer.tools import PRESENCE_TOOLS, TOOLS as DESKTOP_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
 from ..agent.toolpick import scored
 from ..agent.show_items import DEFINITION as SHOW_ITEMS
@@ -36,12 +34,24 @@ BUILTIN_SERVER = "Raphael"
 FIND_TOOLS = "find_tools"
 USE_TOOL = "use_tool"
 
-SELDOM = frozenset({*COMMANDS, "computer", "map", *SEARCHES, *CARD_TOOLS, "show_items", "show_trip"}) - {"open"}
+SELDOM = frozenset({"map", "read_offers", *SEARCHES, *CARD_TOOLS, "show_items", "show_trip"})
 
 _MAP_WORDS = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"\S"}
 
 _DEFINITIONS: dict[str, dict[str, Any]] = {
     **SEARCHES,
+    "ask_main": {
+        "description": "Pass a request to the main conversation when the owner asks you to. It answers here.",
+        "parameters": {"type": "object", "properties": {"message": {"type": "string", "minLength": 1, "maxLength": 16000}},
+                       "required": ["message"], "additionalProperties": False},
+    },
+    "side_chats": {
+        "description": "List side chats here, read one by chat_id, or send it a message and get its answer.",
+        "parameters": {"type": "object", "properties": {
+            "chat_id": {"type": "string"}, "message": {"type": "string", "minLength": 1, "maxLength": 16000},
+        }, "additionalProperties": False},
+    },
+    "read_offers": READ_OFFERS,
     **CARD_TOOLS,
     "weather": {
         "description": (
@@ -132,14 +142,14 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     FIND_TOOLS: {
         "description": (
-            "Find tools by task or name: places on a map, flights, hotels, cars, events, stock prices, scores, a delivery, spending, sub-workers, set_alarm, template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns names, descriptions and schemas "
-            "for use_tool. With approval in private chat, all members can manage members, routines, folders, groups, conversations, "
-            "connections, models and settings. Use management tools, never edit Raphael's database or core files."
+            "Find tools by task or name: places on a map, flights, hotels, cars, events, stock prices, scores, a delivery, spending, side chats, set_alarm, template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns tool details for use_tool. "
+            "In private chat with approval, any member can manage members, routines, folders, groups, conversations, "
+            "connections, models and settings. Use these tools, never edit Raphael's database or core files."
         ),
         "parameters": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "What you want a tool to do, in English."}
+                "query": {"type": "string", "description": "Task or tool name in English."}
             },
             "required": ["query"],
         },
@@ -173,7 +183,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
 }
 
 TAKEN = frozenset({*WEB_TOOLS, *MEMORY_READ_TOOLS, *ATTACHMENT_TOOLS, *TEAM_TOOLS, *_DEFINITIONS,
-                   *PRESENCE_TOOLS, *HARNESS_DEFINITIONS})
+                   *HARNESS_DEFINITIONS})
 
 FIND_MAX = 6
 FIND_NAMES = 80
@@ -219,10 +229,22 @@ class Snapshot:
     management: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
     tool_allowed: Any = field(default=lambda _key: True, repr=False)
     work: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
-    owner_screen: bool = False
     draft_first: bool = False
     gate: ToolGate | None = field(default=None, repr=False)
     reasons: dict[str, str] = field(default_factory=dict, repr=False)
+
+    def own(self, name: str, tier: Tier, item: dict[str, Any], kind: str = BUILTIN) -> None:
+        self.refs[name] = ToolRef(kind, name, BUILTIN_SERVER, name, tier)
+        self.definitions.append({"type": "function", "function": {"name": name, **item}})
+
+    def with_discovery(self):
+        self.own(FIND_TOOLS, Tier.T0, _DEFINITIONS[FIND_TOOLS], FIND)
+        self.own(USE_TOOL, Tier.T0, _DEFINITIONS[USE_TOOL], USE)
+        self.definitions.sort(key=lambda item: item["function"]["name"])
+        return self
+
+    def offer_chat(self, name):
+        self.work[name] = _DEFINITIONS[name]
 
     def prepare(self, gate, language):
         instructions = gate.instructions(language)
@@ -238,8 +260,8 @@ class Snapshot:
         if self.pool and (tool := self.pool.by_alias.get(name)):
             if self.gate.reads_only(tool.server, tool.name):
                 return item
-        elif name not in (*WEB_ACTIONS, USE_TOOL, "computer", "computer_open", "computer_act", "show_page", "update_page", "set_my_job") and (
-                name in (FIND_TOOLS, "ask_owner", NEXT_STEP) or ordinary_read(name, {}) or self.gate.tier_now(name) == Tier.T0):
+        elif name not in (*WEB_ACTIONS, USE_TOOL, "show_page", "update_page", "set_my_job") and (
+                name in (FIND_TOOLS, "ask_owner") or ordinary_read(name, {}) or self.gate.tier_now(name) == Tier.T0):
             return item
         return with_question(item)
 
@@ -439,33 +461,26 @@ def take_snapshot(
     owner_management: bool = True,
     background_management: bool = False,
     routine: bool = False,
-    owner_screen: bool = False,
     child: bool = False,
-    next_step: bool = False,
-    desktop: bool = False,
 ) -> Snapshot:
-    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin, owner_screen=owner_screen,
+    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin,
                         draft_first=speaker.draft_first and not child)
-
-    def own(name: str, tier: Tier, item: dict[str, Any], kind: str = BUILTIN) -> None:
-        snapshot.refs[name] = ToolRef(kind, name, BUILTIN_SERVER, name, tier)
-        snapshot.definitions.append({"type": "function", "function": {"name": name, **item}})
 
     def native(name: str, item: dict[str, Any]) -> None:
         tool = _native_tool(name)
         if tool.deferred or name in SELDOM:
             snapshot.work[name] = item
         else:
-            own(name, tool.tier, item)
+            snapshot.own(name, tool.tier, item)
 
     for name in WEB_TOOLS:
-        if speaker.uses(name) and name not in turned_off:
+        if speaker.uses(name) and name not in turned_off and not (name == "read_offers" and "web_read" in turned_off):
             native(name, _DEFINITIONS[name])
     for name in MEMORY_READ_TOOLS if memory and history else ():
-        own(name, Tier.T0, _DEFINITIONS[name])
+        snapshot.own(name, Tier.T0, _DEFINITIONS[name])
     for name in ATTACHMENT_TOOLS:
         if name not in turned_off:
-            own(name, Tier.T0, _DEFINITIONS[name])
+            snapshot.own(name, Tier.T0, _DEFINITIONS[name])
     for name in team:
         if name == "create_member":
             continue
@@ -474,35 +489,32 @@ def take_snapshot(
         elif name in TEAM_TOOLS:
             snapshot.refs[name] = ToolRef(BUILTIN, name, BUILTIN_SERVER, name, TEAM_TIER)
             snapshot.definitions.append(worker_definition(name))
-    everywhere = (() if child else
-                  ("self_check", "raphael_help", "connections_list",
-                   *((*sorted(BACKGROUND_TOOLS), *sorted(ROUTINE_TOOLS)) if not interactive else ())))
+    everywhere = ("self_check", "raphael_help", "connections_list",
+                  *((*(() if child else sorted(BACKGROUND_TOOLS)), *sorted(ROUTINE_TOOLS)) if not interactive else ()))
     for name in everywhere:
         native(name, HARNESS_DEFINITIONS[name])
     if not interactive and not child and not speaker.depth:
         snapshot.work["proposal_create"] = HARNESS_DEFINITIONS["proposal_create"]
-    for name in () if interactive or child else sorted(TEAM_READS):
+    for name in () if interactive else sorted(TEAM_READS):
         if routine:
-            own(name, harness_tool(name).tier, HARNESS_DEFINITIONS[name])
+            snapshot.own(name, harness_tool(name).tier, HARNESS_DEFINITIONS[name])
         else:
             snapshot.work[name] = HARNESS_DEFINITIONS[name]
     if interactive:
         from ..management import MANAGEMENT_TOOLS
         for name, item in definitions_for(speaker):
-            if name in everywhere or (name == NEXT_STEP and not next_step):
+            if name in everywhere:
                 continue
             if name in MANAGEMENT_TOOLS or name == REMOVE_KEY:
                 if owner_management:
                     snapshot.management[name] = item
                 continue
-            if not owner_screen and (name == "computer" or name in COMMANDS) or name in turned_off:
+            if name in turned_off:
                 continue
             native(name, item)
     elif memory and history:
         for name, item in MEMORY_DEFINITIONS.items():
-            own(name, harness_tool(name).tier, item)
-    for spec in DESKTOP_TOOLS if desktop and owner_screen else ():
-        own(spec.name, Tier.T0, {"description": spec.description, "parameters": spec.parameters})
+            snapshot.own(name, harness_tool(name).tier, item)
     if background_management:
         from ..management import BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, DEFINITIONS as management_definitions
         snapshot.management.update({name: item for name, item in management_definitions.items()
@@ -523,7 +535,4 @@ def take_snapshot(
             pool = make_offer([tool for alias, tool in pool.by_alias.items() if alias not in clash])
         snapshot.pool = pool
         snapshot._list([alias for alias, tool in pool.by_alias.items() if tool.pinned and not tool.deferred])
-    own(FIND_TOOLS, Tier.T0, _DEFINITIONS[FIND_TOOLS], FIND)
-    own(USE_TOOL, Tier.T0, _DEFINITIONS[USE_TOOL], USE)
-    snapshot.definitions.sort(key=lambda item: item["function"]["name"])
-    return snapshot
+    return snapshot.with_discovery()

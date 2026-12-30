@@ -1,6 +1,3 @@
-import re
-from pathlib import Path
-
 import pytest
 
 from raphael_core.computer import safety
@@ -69,11 +66,7 @@ def test_a_chord_outside_the_allowlist_is_refused_and_says_why(text, why):
     assert refused.value.why == why
 
 
-def test_the_shell_refuses_the_same_closing_chords():
-    keys_rs = Path(__file__).resolve().parents[3] / "app" / "src-tauri" / "src" / "computer" / "keys.rs"
-    body = re.search(r"const CLOSE_LETTERS: &\[char\] = &\[(.*?)\];", keys_rs.read_text(encoding="utf-8"), re.S)
-    assert body, "keys.rs has CLOSE_LETTERS"
-    assert tuple(re.findall(r"'(.)'", body.group(1))) == safety._CLOSE_LETTERS
+def test_navigation_chords_stay_available():
     assert parse_chord("alt+w") == ("alt", "w")
     assert parse_chord("ctrl+e") == ("ctrl", "e")
 
@@ -86,13 +79,12 @@ def test_a_chord_is_written_the_way_the_owner_reads_it():
 
 @pytest.mark.parametrize("name", ["Send", "傳送", "发送", "보내기", "Delete", "Buy now", "Submit", "Message", "Close", "關閉", "七", "Postcode"])
 @pytest.mark.parametrize("role", ["Button", "Edit"])
-def test_a_name_alone_neither_asks_nor_refuses_nor_gives_a_kind(name, role):
+def test_a_name_alone_neither_asks_nor_refuses(name, role):
     target = {"name": name, "role": role}
     for step in ({"action": "click", **target}, {"action": "keys", "chord": ("enter",), **target},
                  {"action": "keys", "chord": ("space",), "focused_name": name, "focused_role": role}):
         assert judge(declared_final=False, **step) is None
         assert judge(declared_final=True, **step) == CONFIRM
-        assert safety.step_kinds(step) == set()
 
 
 @pytest.mark.parametrize(
@@ -104,19 +96,6 @@ def test_a_name_alone_neither_asks_nor_refuses_nor_gives_a_kind(name, role):
 def test_a_sign_in_a_payment_or_a_code_is_the_owners(name):
     assert judge(action="click", declared_final=False, name=name, role="Button") == HANDOFF
     assert judge(action="type", declared_final=False, name=name, role="Edit") == HANDOFF
-
-
-def test_the_shell_checks_the_live_focus_against_the_same_hand_off_words():
-    policy = Path(__file__).resolve().parents[3] / "app" / "src-tauri" / "src" / "computer" / "policy.rs"
-    source = policy.read_text(encoding="utf-8")
-
-    def rust_list(name):
-        body = re.search(rf"const {name}: &\[&str\] = &\[(.*?)\];", source, re.S)
-        assert body, name
-        return tuple(re.findall(r'"([^"]*)"', body.group(1)))
-
-    assert rust_list("HANDOFF_EN") == safety._HANDOFF_EN
-    assert rust_list("HANDOFF_CJK") == safety._HANDOFF_CJK
 
 
 def test_a_password_field_is_the_owners_whatever_it_is_called():
@@ -207,10 +186,7 @@ def test_other_keys_on_a_selected_file_run(chord):
                  focused_role="ListItem", focused_actions=SELECTED) is None  # fmt: skip
 
 
-def test_the_shell_refuses_the_same_deleting_keys_away_from_a_text_field():
-    keys_rs = Path(__file__).resolve().parents[3] / "app" / "src-tauri" / "src" / "computer" / "keys.rs"
-    source = keys_rs.read_text(encoding="utf-8")
-    assert "pub fn deletes_items(self) -> bool" in source
+def test_deleting_keys_are_distinct_from_navigation_chords():
     assert all(safety.deletes_items(chord) for chord in DELETING)
     for chord in [("alt", "delete"), ("alt", "backspace"), ("ctrl", "shift", "d"), ("alt", "d"), ("enter",)]:
         assert not safety.deletes_items(chord), chord
@@ -241,17 +217,6 @@ PRESSES = [("shift", "enter"), ("shift", "space"), ("alt", "enter"), ("ctrl", "s
 def test_enter_or_space_with_modifiers_and_no_known_focus_asks_first(chord):
     assert judge(action="keys", declared_final=False, chord=chord) == CONFIRM
     assert judge(action="keys", declared_final=False, chord=chord, focused_name="七", focused_role="Button") is None
-
-
-def test_the_owner_reads_a_chord_as_the_mac_presses_it_and_the_shell_always_gets_windows_names():
-    from raphael_core.computer.safety import chord_label, chord_text
-    assert chord_label(("ctrl", "enter"), mac=True) == "⌘Return"
-    assert chord_label(("ctrl", "shift", "s"), mac=True) == "⇧⌘S"
-    assert chord_label(("ctrl", "left"), mac=True) == "⌥←"
-    assert chord_label(("ctrl", "backspace"), mac=True) == "⌥Delete"
-    assert chord_label(("ctrl", "home"), mac=True) == "⌘↑"
-    assert chord_label(("ctrl", "tab"), mac=True) == "⌃Tab"
-    assert chord_label(("ctrl", "enter"), mac=False) == chord_text(("ctrl", "enter")) == "Ctrl+Enter"
 
 
 def looking(answer, seen=None):
@@ -307,13 +272,3 @@ def test_the_look_reads_the_focused_field_its_text_its_keys_and_the_button_a_key
     typed = {"action": "type", "declared_final": False, "text": "hello", "focused_name": "Search payments"}
     assert safety.step_view("App", typed)["text"] == "hello"
     assert safety.step_view("App", typed)["target"] == "Search payments"
-
-
-def test_only_keys_give_a_step_its_kind():
-    text = {"action": "keys", "focused_name": "Message", "focused_role": "Edit", "focused_actions": EDITABLE}
-    for chord in (("ctrl", "enter"), ("ctrl", "shift", "enter"), ("alt", "s")):
-        assert safety.step_kinds({**text, "chord": chord}) == {"send"}
-    for chord in DELETING:
-        assert safety.step_kinds({**text, "chord": chord}) == set()
-        assert safety.step_kinds({**text, "chord": chord, "role": "ListItem", "actions": SELECTED}) == {"delete"}
-    assert safety.step_kinds({"action": "type", "name": "Search", "text": "Send"}) == set()

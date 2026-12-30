@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   avatarClear: vi.fn(),
   avatarGet: vi.fn(),
   memberMessagingStatus: vi.fn(),
+  memberMessagingSetEnabled: vi.fn(),
   memberMessagingConnect: vi.fn(),
   telegramStatus: vi.fn(),
   messagingCall: vi.fn(),
@@ -52,6 +53,7 @@ function mount() {
   host = {
     app: { undo: { begin: vi.fn() }, device: () => device } as unknown as AppContext,
     member: () => LIST.members.find((m) => m.id === current)!,
+    people: { nameOf: () => "", faceOf: () => "", accentOf: () => "", personOf: (_id, name) => ({ name, face: "", accent: "" }) },
     list: () => LIST,
     update: vi.fn(async (_id: number, _patch: MemberPatch) => true),
     close: vi.fn<() => void>(),
@@ -84,6 +86,67 @@ describe("a member's panel", () => {
     expect(panel.el.querySelector('.mb-panel-tasks, .mb-task-list, [data-panel-task]')).toBeNull();
     expect(panel.el.querySelector('.mb-tab-body > :first-child')?.matches('.mb-panel-routines')).toBe(true);
   });
+  test("Details puts saved side chats after routines and messaging and leaves no empty section", async () => {
+    api.core.mockImplementation(async method => method === "agent.history.side.list"
+      ? { chats: [{ chat_id: "one", question: "Which day?", at_ms: Date.now() }] } : {});
+    const panel = mount(); await flush();
+    const sections = () => [...panel.el.querySelectorAll(".mb-tab-body > section")].map(el => el.className);
+    expect(sections()).toEqual(["mb-panel-routines", "mb-panel-suggest", "side-chat-list"]);
+    api.core.mockResolvedValue({ chats: [] });
+    current = 4;
+    panel.showMember(); await flush();
+    expect(sections()).toEqual(["mb-panel-routines", "mb-panel-suggest"]);
+  });
+
+  test("a saved side chat shows the first question above a relative day or date in a routine row", async () => {
+    const time = (day: number, hour: number) => new Date(2026, 4, day, hour, 20).getTime();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(time(6, 15));
+    try {
+      const chats = [time(6, 15) - 10_000, time(6, 14), time(5, 15), time(3, 14)]
+        .map((at_ms, i) => ({ chat_id: String(i), question: `What happened ${i}?`, at_ms }));
+      api.core.mockImplementation(async method => method === "agent.history.side.list" ? { chats } : { messages: [] });
+      const panel = mount(); await flush();
+      const rows = [...panel.el.querySelectorAll(".side-chat-list .mb-routine-row > .mb-rt > .mb-rt-main")];
+      expect(rows.map(row => row.querySelector("b")?.textContent)).toEqual(chats.map(chat => chat.question));
+      expect(rows.map(row => row.querySelector("b + span > time")?.textContent)).toEqual(["剛剛", "今天 14:20", "昨天", "5 月 3 日"]);
+      panel.el.querySelector<HTMLButtonElement>("[data-side-open]")!.click(); await flush();
+      clock.mockReturnValue(time(6, 15) + 60_000);
+      panel.el.querySelector<HTMLButtonElement>(".side-chat .back-button")!.click();
+      expect(panel.el.querySelector("[data-side-open] time")?.textContent).toBe("今天 15:19");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test("Details scopes the two-line side rows and the bin to the current member", async () => {
+    let resolve!: (value: unknown) => void;
+    const first = "First question ".repeat(20);
+    api.core.mockImplementation(async (method, params) => method !== "agent.history.side.list" ? { files: [] }
+      : params.member_id === 3 ? new Promise(done => { resolve = done; })
+      : { chats: [{ chat_id: "b", question: first, at_ms: Date.now() }, { chat_id: "a", question: "Before", at_ms: 1 }] });
+    const panel = mount(); await flush();
+    current = 4;
+    panel.showMember(); await flush();
+    resolve({ chats: [{ chat_id: "wrong", question: "Other", at_ms: 1 }] }); await flush();
+    const section = panel.el.querySelector(".mb-tab-body > .side-chat-list")!;
+    expect(section.querySelector(".mb-dh")?.textContent).toBe("側邊對話");
+    const rows = [...section.querySelectorAll(".mb-card > .side-chat-row")];
+    expect(rows.map(row => row.querySelector(".mb-rt-main > b")?.textContent)).toEqual([first, "Before"]);
+    for (const row of rows) {
+      expect(row.querySelectorAll(".side-chat-link > svg > path")).toHaveLength(2);
+      expect(row.querySelector("time")?.textContent).toBeTruthy();
+      expect(row.querySelector<HTMLButtonElement>("[data-side-delete]")?.tabIndex).toBe(0);
+    }
+    const css = readFileSync(join(__dirname, "side-chat.css"), "utf8");
+    expect(css).toMatch(/\.side-chat-row \.side-chat-delete \{[^}]*opacity: 0; pointer-events: none/);
+    expect(css).toContain(".side-chat-row:is(:hover, :focus-within) .side-chat-delete { opacity: 1; pointer-events: auto;");
+    panel.select("library"); await flush();
+    expect(panel.el.querySelector(".side-chat-list")).toBeNull();
+    expect(panel.el.querySelector("[data-det=close]")).toBeTruthy();
+    panel.select("computer");
+    expect(panel.el.querySelector("[data-det=close]")).toBeTruthy();
+  });
+
   test('the shared three tabs support arrow navigation and reset for another member', async () => {
     const panel = mount(); await flush();
     const selected = () => panel.el.querySelector<HTMLElement>('.mb-tabs [aria-selected="true"]')!;
@@ -656,6 +719,33 @@ test("a failed Library thumbnail shows its picture mark and Retry restores both 
   } finally {
     document.querySelector<HTMLButtonElement>(".lb-close")?.click();
     vi.unstubAllGlobals();
+  }
+});
+
+test("each platform keeps the disclosure focused and its own switch never opens it", async () => {
+  const linked = { connected: true, enabled: true, bot: { username: "sample" }, allowed: [{ user_id: "1", name: "A" }], pending: [] };
+  api.memberMessagingStatus.mockResolvedValue(linked);
+  api.memberMessagingSetEnabled.mockResolvedValue({ ...linked, enabled: false });
+  const panel = mount();
+  await flush();
+  for (const kind of ["telegram", "slack", "discord"]) {
+    const find = (selector: string) => panel.el.querySelector<HTMLButtonElement>(`[data-msg-kind="${kind}"] ${selector}`)!;
+    const head = () => find('button[data-msg="expand"]');
+    expect(head().getAttribute("aria-expanded")).toBe("false");
+    head().focus();
+    head().click();
+    expect(document.activeElement).toBe(head());
+    expect(head().getAttribute("aria-expanded")).toBe("true");
+    expect(find('.msg-person [data-msg="disconnect"]')).not.toBeNull();
+    expect(panel.el.querySelectorAll(".msg-person")).toHaveLength(1);
+    find(".msg-head").click();
+    expect(head().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(head());
+    find('[role="switch"]').click();
+    await flush();
+    expect(api.memberMessagingSetEnabled).toHaveBeenLastCalledWith(current, false, kind === "telegram" ? undefined : kind);
+    expect(head().getAttribute("aria-expanded")).toBe("false");
+    expect(find('[role="switch"]').getAttribute("aria-checked")).toBe("false");
   }
 });
 

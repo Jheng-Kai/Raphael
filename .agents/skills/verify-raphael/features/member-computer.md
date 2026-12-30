@@ -11,7 +11,7 @@ Docker installation and engine status. Local commands follow the owner's permiss
 
 The panel follows the computer the member used. A handoff shows the computer that
 needs the owner. The Computer settings provide status, setup and Docker maintenance.
-Only a quick question can operate the owner's actual desktop.
+Nothing operates the owner's actual desktop (R-PC-01); a private conversation can open something on it when asked (R-PC-06).
 
 Coverage includes both prior panel records, deferred tools, status without startup and
 changes to the panel in `core/tests/computer/test_host_computer.py`. The handoff is covered
@@ -593,11 +593,10 @@ Stated limits: two tabs with the same address and title cannot be told apart, so
 is shown, is not claimed (`shown: null`); the watch does not fight a drag, so a window held still half across for a second is
 put back; a member's typed tools still act on a background tab without bringing it forward (the driver's own design).
 
-## The first call after a wake is waited for; "your computer" is the member's
+## The first call after a wake is waited for
 
-R-COMP-FIRST-01, R-COMP-OWN-01. A member's first computer action after a sleep is waited for: it does not fail with
-`docker_stopped`, `driver_configuration_failed` or `task_stopped` and make the owner ask again; and a request that says "use your computer"
-(for example 「用你的電腦開…」), said into the overlay, goes to the member's own computer, not to the owner's own PC with an empty reply.
+R-COMP-FIRST-01. A member's first computer action after a sleep is waited for: it does not fail with
+`docker_stopped`, `driver_configuration_failed` or `task_stopped` and make the owner ask again.
 
 - Start: `VmTools._call` waits through `_awake` (the start, again after a pause while it fails with `TRANSIENT_START`; at most
   `start_attempts` tries and `start_budget_s` seconds), then `_configured` (the driver's refusal of its first set-up calls,
@@ -606,11 +605,6 @@ R-COMP-FIRST-01, R-COMP-OWN-01. A member's first computer action after a sleep i
   is the answer at once. `ComputerWork.begin` revives a work item whose stop was only inferred from a cancelled first call.
   Offline: core/tests/computer/test_first_call.py (fakes for each transient kind, the bound, each real failure, the cut-short call
   and the owner's own stop).
-- Whose computer: the router's route `own_computer` (R-COMP-OWN-01) sends a quick request for the member's computer to the
-  member's turn of the quick question, which holds both computers: the model reads the message and picks (R-PC-01); every
-  other request keeps the shortcut (which can only use the owner's PC), and nothing asks which computer; the shortcut says
-  `opened`. Offline: core/tests/agent/test_whose_computer.py.
-  The quick overlay's own look scenes are unchanged (no UI change), so no look run.
 
 ## The computer wakes by a decision, waits for a loaded PC, keeps its panels whole
 
@@ -1317,9 +1311,9 @@ undelivered screenshots), split into all, pages, media and files. member-panel-w
   for the look audit's language check (`.lib-title`).
 - Everything at once up to the core's bound of 100, scrolling inside the panel; there is no "Show more" control.
   The empty and failed sentences stand under the four chips.
-- A press opens a picture in the lightbox, a page itself, whole, in the area beside the sidebar (R-PAGE-08: not the reply that published the page, where the card is pressed; see Conversation), an attachment with `open_attachment`, and a
-  delivered file with the `open_library_file` command, which hands the member id and the Library handle to
-  `members.library_file` (never a path, never `computer.team_file`).
+- A press opens a picture in the lightbox, a page itself, whole, in the area beside the sidebar (R-PAGE-08: not the reply that published the page, where the card is pressed; see Conversation), and readable files in the conversation’s file page.
+  For a delivery without an attachment id, `computer.file_view` checks the member id and Library handle.
+  The outside action keeps `open_library_file` and its check through `members.library_file`. See R-FILE-11 and R-FILE-12.
 
 Scenes: `member-panel-library` (`members.libraryAll`), one per chip (`-pages`, `-media`, `-files`), `-single` (the `single` fixture: a member whose
 deliverables are all media; the four chips still show, `members.libraryAll` lists the five) and `-single-pages` (its `members.libraryPages` chip: one quiet line),
@@ -1350,7 +1344,7 @@ cover the absent computer's bare screen and the SSH editor opened from the setti
 ## Three-tab member panel and local engine recovery
 
 R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and offline states.
-Open Details from the conversation title for routines and messaging. Library filters up to 100 delivered items
+Open Details from the conversation title for routines, messaging and any saved side chats. Library filters up to 100 delivered items
 by kind and groups them by recency. It keeps pages and recorded files available without a running computer.
 Computer is the third tab. The gear opens member settings, including computer location and maintenance.
 
@@ -1795,7 +1789,7 @@ the XFCE loader or guest time zone.
 
 ## Three computer levels
 
-Details opens on routines and messaging. Open the gear for the profile, skills and commands.
+Details opens on routines, messaging and any saved side chats. Open the gear for the profile, skills and commands.
 The switch beside a routine changes whether it runs. Open the row to read it.
 Use the Computer tab for the preview and enlarge the screen to take control.
 
@@ -1921,23 +1915,22 @@ desktop-owner. Offline proof: members/test_teaching.py, evaluate/test_teaching.p
 Real Docker/cua accessibility, screenshot privacy across third-party applications,
 native shell, live model quality and judge remain separately unverified.
 
-## The owner's screen is a quick question's; hidden commands are every turn's (R-PC-01, R-PC-02, R-PC-06)
+## Nothing operates the owner's screen; hidden commands are every turn's (R-PC-01, R-PC-02, R-PC-06)
 
-What shows on the owner's screen is driven only from a quick question (Alt+Space). One switch decides it,
-`take_snapshot(owner_screen=...)` (`permissions.owner_screen`: a quick question asked at this computer, never nested):
-without it a turn is offered and finds none of the harness `computer` tool (the guarded run on the owner's desktop) or the
-fixed commands (open, volume, media, lock_screen, copy_text). That is every typed or spoken conversation, Raphael's or a
-member's, rooms, exchanges, Telegram/Slack/Discord, background tasks, routines and event runs, on API and CLI brains, in
-every permission mode. The fast router (Jev) is asked about a quick question alone. What such a turn shows on a screen
-(a website, YouTube, a program, clicks, typing) it shows on the member's own computer; with none it says so.
+No tool moves the pointer, presses keys, reads windows, changes the volume or locks this computer, on API and CLI brains,
+in every conversation, task and permission mode. What a turn shows on a screen (a website, a video, clicks, typing) it shows
+on the member's own computer; with none it says so. One rule says where something opens, the same for a page, an app, a file
+and a folder: on the member's side, and on the owner's desktop, by a local command, only when the message names this
+computer or nothing else can open it (R-PC-06).
 
 In private chats a local background job wakes its member on completion (R-WORK-25). The member can finish the turn and later read or stop that job in the same conversation. A leading long sleep is refused in a foreground command.
+Distinguish listing work, checking a command and stopping one. Check both `stop_work` with a command ID and `local_job` with stop set in `core/tests/agent/test_action_sentences.py`.
 
 The local commands (`mcp:local/local_exec`, `mcp:local/local_job`, its background jobs, and a CLI brain's own command)
 run hidden on the owner's PC from every turn and task, through the approval machinery: the
 first-consent card and the chat approvals without a timer in a private conversation at this computer, the 30-minute
 background approvals of a task or a routine, in the stored mode (ask, always, never; `chat.modeBypass` runs without a card).
-Settings has no control for the mode. Where no card can be shown (a phone, an exchange, a quick question) a command runs
+Settings has no control for the mode. Where no card can be shown (a phone, an exchange) a command runs
 only under `chat.modeBypass`; a room's speaking turn has its speaking tools alone. Every prompt says commands may run hidden on the owner's PC with the owner's approval and that work to be
 seen is done on the member's own computer (`agent/capabilities.py`, `persona._SHARED_CONTRACT`).
 
@@ -1950,28 +1943,28 @@ Claude Code's own move point) becomes such a job and keeps running: the call ret
 so no call waits longer than a CLI brain will (R-WORK-08). The real-shell cases in `core/tests/computer/test_local_commands.py`
 exercise both paths with a descendant that inherits the output handles.
 
-The safety net (R-PC-06): outside a quick question a command whose purpose is to show something on the owner's screen
+A command that opens something on the owner's screen (R-PC-06)
 (Start-Process, saps, start, cmd /c start, explorer, Invoke-Item, ii, rundll32 url.dll, Process.Start, on Windows a URL, a shortcut
-or a document typed as the command, a windowed program, `open` on a Mac) is refused in every mode without a card, and the
-member is told to open it on its own computer (`computer/on_screen.py`, checked in `LocalTools.tier_for_call` and `call`,
-`AgentService._cli_permission` and the background CLI loop). It stops a model that picked the wrong computer; it is no
+or a document typed as the command, a windowed program, `open` on a Mac, `code` for an editor window) follows the permission
+mode in a private conversation or side chat the owner typed or spoke in, Raphael's shortcut included, and the wake of a command or
+handed work such a message started: a card with the full command in `chat.modeAsk` and `chat.modePlan`, none in `chat.modeBypass`.
+Check there with a website, an app, a file and a folder: a website with no word about this computer opens in Raphael Chrome,
+the same website "on this computer" opens in the owner's browser, and the calculator or a project in VS Code opens here. In a task, a timed alarm, a routine, an exchange, a room and a phone's message it is refused in every mode
+without a card; the refusal begins with the fragment and sends the member to its own computer (`computer/on_screen.py`,
+checked in `LocalTools.tier_for_call` and `call`, `AgentService._cli_permission` and the background CLI loop). It stops a model that picked the wrong computer; it is no
 defence against someone set on getting round it.
 PowerShell string expressions, format strings and assignments do not open anything, nor does what stands in brackets in a word or after one (`a-$(date).pdf`). Explicit invocations such as
 `& "<folder>\app.exe"` still take the screen route.
 
-A quick question can operate the owner's desktop. When the owner names the member's computer
-the turn skips the desktop shortcut. Local commands in a quick question retain their permission rules.
-
-Offline: core/tests/agent/test_owner_pc_reach.py (lists, prompts, API and CLI, every mode, a quick question beside the
-member's own computer), computer/test_local_commands.py (contexts, the table of commands that show something and of those
+Offline: core/tests/agent/test_owner_pc_reach.py (lists, prompts, API and CLI, every mode), computer/test_local_commands.py (contexts, the table of commands that show something and of those
 that do not, every mode), computer/test_commands_that_show_nothing.py, agent/test_local_commands.py and agent/test_local_command_flow.py (cards in a conversation, the
 CLI's own command), background/test_local_commands.py (30-minute approvals, a task's refused opener),
-members/test_local_commands.py, members/test_cli_brains.py, members/test_connection_floor.py
-and agent/test_whose_computer.py. No look scene changes: nothing rendered changed (the cards are the existing ones).
+background/test_command_wakes.py (what a wake may open),
+members/test_local_commands.py, members/test_cli_brains.py and members/test_connection_floor.py. No look scene changes: nothing rendered changed (the cards are the existing ones).
 
 ## The owner's files: read everywhere, write in the owner's folders (R-PC-04, R-PC-05)
 
-Members read every file of the owner's computer from every turn, task and source, and write only in chosen folders; its screen stays a quick question's. Modelled on Claude Code (its file tools read the whole computer; Write and Edit only the
+Members read every file of the owner's computer from every turn, task and source, and write only in chosen folders; nothing operates its screen. Modelled on Claude Code (its file tools read the whole computer; Write and Edit only the
 working and added directories). `computer/owner_files.py` adds five pinned plugin tools under the `owner_files` server,
 offered by `LocalTools.offered_for` beside the local commands but not keyed `mcp:local/`, so `take_snapshot` never drops them:
 every turn and task, every source and brain (API, and CLI through its MCP list) and every permission mode has them.
@@ -2018,13 +2011,12 @@ Native picker, file-manager opening and the Linux bind mounts require real accep
 ## Owner-PC commands (hidden, every turn's, with the card; see above)
 
 Owner-PC diagnostics and CLI work use local__local_exec rather than the Linux
-sandbox or guarded real-desktop mouse/keyboard tool. A quick question sees the
-pinned local_exec/local_job definitions on API and CLI MCP paths, no other turn does.
+sandbox. Every turn sees the pinned local_exec/local_job definitions on API and CLI MCP paths.
 Settings has no control for the mode,
-and the setting itself stays: ask (default), always and never, one value for a quick question. First consent names the
-requesting member and asks for all members, with four real answers. Later command cards show Allow/Skip
-and no way into a setting. Exact multiline commands and cwd appear on the shared
-permission card; no command arguments or results appear in public steps. The
+and the setting itself stays: ask (default), always and never. First consent names the
+requesting member and asks for all members, with four real answers. Later command cards name the standing scope only where it applies.
+R-PC-EXPLAIN-01 puts the member's description above the computer and folder, then
+the exact, masked command and a copy button in the shared approval well; no command arguments or results appear in public steps. The
 background renderer uses the same card. Chat has no timer (also in CLI/shell);
 background questions expire after 30 minutes. Esc denies once. Phone/Telegram
 answers never approve. Always still asks after outside content or for dangerous,
@@ -2045,7 +2037,7 @@ npm run look -- local-command-consent local-command-later local-command-backgrou
 Inspect every contact sheet, all pending/settled/background cards and settings at
 both themes and all widths. Compare the existing Gmail permission card with local
 cards and the shared dropdown with its settings neighbors. Checks verify exact
-command wrapping, four/two functional buttons, no gold duplicate, no timeline echo,
+command wrapping, the available answers, no gold duplicate, no timeline echo,
 saved modes and card containment. Core tests: agent/test_local_commands.py,
 computer/test_local_commands.py and background/test_local_commands.py. Frontend:
 permission-card.test.ts, pages/settings-view.test.ts, pages/agent-cards.test.ts,
@@ -2075,9 +2067,8 @@ by a background driver listing; exact pinned Linux schema capture remains pendin
 as described above. Missing tools are removed, and changed schemas are validated
 before forwarding when the refreshed definition is available. The real catalog
 stays in memory for later turns in this process. Core-owned
-`PluginTool.pinned` metadata excludes them from the 40-plugin budget, keyword
-shortlists, model refinement and the foreground planner's selection. Other plugins
-keep their existing cap and discovery. Driver updates/installs, configuration,
+`PluginTool.pinned` metadata excludes them from the plugin budget and from
+keyword discovery. Other plugins keep their existing cap and discovery. Driver updates/installs, configuration,
 recording/replay, escalation, lifecycle and redundant script runners are excluded;
 unknown future driver names are excluded too. No backend-supplied flag can pin a
 normal plugin tool. The gate and owner-control lease still apply on every call.
@@ -2259,8 +2250,7 @@ The UI side is R-PANEL-06 (the computer is the third tab only; Details has no co
 
 ## The computer is the third tab only, and the quiet thread
 
-R-PANEL-06. The computer is already a tab above, so it lives in the third tab (`members.panelTab.computer`, "Computer") only. Details holds routines, including presets for Raphael, and the chat platforms (`settings.paneMessaging`, "Messaging"), for every
-member and in every state of the computer; no row, heading, state word, small screen or press for the computer. Nothing of such a row exists:
+R-PANEL-06. The computer is already a tab above, so it lives in the third tab (`members.panelTab.computer`, "Computer") only. Details shows routines including Raphael’s presets, then chat platforms (`settings.paneMessaging`) and any saved side chats of the selected conversation. New computer activity leaves an open side chat and its draft intact. Check `new computer activity leaves an open side chat and its draft in place` in `pages/agent-written-words.test.ts`. In every computer state there is no row, heading, state word, small screen or press for the computer. Nothing of such a row exists:
 no `computer-row.ts` (the model the viewer published and the row drew), no `rowShown` (the stream the viewer opened unseen while
 Details was open), no `member-computer-open` event or download / start words of a row, no `woken`
 note in the state's place and no `computer.row.*`, `computer.woke.*` or `desktop.event` words. A PC that cannot give a
@@ -2454,9 +2444,9 @@ grant/target before and after the final observation; revoked reads return no tre
 ## A key for a program on the owner's computer or a member's computer, and paste into the computer (R-KEY-01, R-KEY-02, R-KEY-03, R-PASTE-01)
 
 A member that needs the owner's key for a script in its computer calls `request_secret` with `key` (an environment
-variable name) and `purpose`; the secure card (`secret-card.ts`, `keyCardHTML`) is titled `cards.keyTitle` ("Save key"), with the quiet waiting dot and its words beside the title, the variable in monospace and its purpose below. It takes the value in one masked field beside Save, with a vault hint; its way out is the × at its top right and nothing of it stands under the card (R-CARD-21): on the owner's own message the × takes the message back, on work the member handed itself it answers that work's waiting question
-(Credential Manager, a `vault_entries` row of kind `key`, never the conversation, a row or a log). The member then
-is told by `request_secret` to ask in the conversation for a value that is no secret (a user name, an e-mail, a site: no key card; any non-empty key is accepted, including one character, R-KEY-05), renews an expired key under the same name with `request_secret` `replace: true` (one entry per name and scope is kept, the newest, R-KEY-04) and may propose deleting its own private key with `remove_key`, which the owner approves on a card. It runs `local_exec` on the owner's own computer, or `vm_exec` on the Docker computer, with `keys: [NAME]`: the core
+variable name) and `purpose`; the secure card (`secret-card.ts`, `keyCardHTML`) is titled `cards.keyTitle` ("Save key"), with the quiet waiting dot and its words beside the title, the variable in monospace and its purpose below. It takes the value in one masked field beside Save, with a vault hint; its way out is the × at its top right and nothing of it stands under the card (R-CARD-21): during the opening turn, × closes the card, shows `ownerQuestion.left` and tells the member once, leaving unrelated work running. Compare `cards.done` after a save. After the turn parks, × takes back the initiating message or answers the waiting question in background work. Save sends the value straight to the vault
+(Credential Manager or a `vault_entries` row of kind `key`). The conversation and logs never receive it.
+The tool tells the member to ask in the conversation for a value that is no secret (a user name, an e-mail, a site: no key card; any non-empty key is accepted, including one character, R-KEY-05), renews an expired key under the same name with `request_secret` `replace: true` (one entry per name and scope is kept, the newest, R-KEY-04) and may propose deleting its own private key with `remove_key`, which the owner approves on a card. It runs `local_exec` on the owner's own computer, or `vm_exec` on the Docker computer, with `keys: [NAME]`: the core
 hands the values to that one process's environment (the PowerShell or zsh process `local_exec` starts; `docker exec -e NAME`
 with the value in the docker process's own environment; never an argument) and replaces them in everything returned,
 including a background job's log and a file read later. No key needs Docker (R-KEY-02). The Keys tab of the safety pane's saved-entries list (`vault.ts`) shows

@@ -41,14 +41,6 @@ class CountingModel(EchoClient):
         await self._enter()
         return await super().complete_json(**kwargs)
 
-    async def decide(self, **kwargs):
-        await self._enter()
-        return await super().decide(**kwargs)
-
-    async def plan_tools(self, **kwargs):
-        await self._enter()
-        return await super().plan_tools(**kwargs)
-
     async def chat_tools(self, **kwargs):
         await self._enter()
         return await super().chat_tools(**kwargs)
@@ -918,3 +910,40 @@ async def test_a_turn_cut_short_keeps_the_words_already_said(chat_of, status):
     ask.replies = ["said before the stop"]
     turn = agent._record(ask, "answer", "", "", status, None, Ledger(agent._spend))
     assert agent._history.get(turn).text == "said before the stop"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_send_message_reaches_the_channel_before_the_turn_ends_and_survives_redelivery(chat_of, kind):
+    from agent.test_narration import chat as say, send
+    chat = await chat_of(kind, member=True)
+    release = asyncio.Event()
+    checked = asyncio.Event()
+    calls = []
+
+    async def answer(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            return say("Private.", send("Checking."))
+        if len(calls) == 2:
+            checked.set()
+            await release.wait()
+            return say("", send("Ready."))
+        return say("Private final.")
+
+    chat.model.chat_tools = answer
+    job = asyncio.create_task(chat.deliver(7, "Check for me"))
+    try:
+        async with asyncio.timeout(5):
+            await checked.wait()
+            while not chat.sent:
+                await asyncio.sleep(0)
+        assert [text for _, text in chat.sent] == ["Checking."] and not job.done()
+    finally:
+        release.set()
+        await job
+    await chat.restart()
+    await chat.deliver(7, "Check for me")
+    assert [text for _, text in chat.sent] == ["Checking.", "Ready."]
+    [turn] = await chat.turns()
+    assert chat.app.agent.channel_receipts.units(turn["id"]) == 2
+    assert "Private" not in turn["text"]

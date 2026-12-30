@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent.conftest import actions, client
+from agent.conftest import client
 from agent.test_permission_cards import chat, finished, typed, use
 from agent.test_service import Rig
 from raphael_core.agent.gate import ToolGate
@@ -76,14 +76,14 @@ async def page(conn, tmp_path, monkeypatch):
     ("browser_click", {"x": 5, "y": 9}, "button", "傳送", "mousePressed"),
     ("press_key", {"key": "Enter"}, "textbox", "Message", "keyUp"),
 ])
-async def test_a_page_control_the_member_asks_about_waits_once(conn, page, client, actions, mode, name, arguments, role, label, delivery):
+async def test_a_page_control_the_member_asks_about_waits_once(conn, page, client, mode, name, arguments, role, label, delivery):
     page.settings.set("action_mode", mode)
     page.target.update(role=role, name=label)
     tool = page.tools[name]
     arguments = {**arguments, "ask_first": "Send the finished mail"}
     client.chats = [chat("", use(tool.alias_group + "__" + name, arguments)), finished("Done.")]
     cards = PermissionCards(conn)
-    rig = Rig(conn, client, actions, plugins=page.hub, gate=page.gate, permissions=cards)
+    rig = Rig(conn, client, plugins=page.hub, gate=page.gate, permissions=cards)
     try:
         asked = await typed(rig)
         assert asked["status"] == "confirm" and not page.inputs

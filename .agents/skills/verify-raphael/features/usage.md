@@ -21,7 +21,7 @@ Enter, leaving the field or closing the popover; what is not a number is said un
 null by default (no hidden cap for a new install), and null never stops anything.
 
 `runs.allowance` ("Plan usage") follows (`usage-analytics.ts`): each signed-in subscription brain (Claude, Codex, Antigravity) has one card, its
-name with the maker's mark and, at its right, `brains.subscription` ("Subscription"); every window it reports (`usage.fiveHour`, `usage.weekly`: "5-hour limit", "Weekly limit") is a row: its name over how long until
+name with the maker's mark and, at its right, `brains.subscription` ("Subscription"); every window it reports (`usage.fiveHour`, `usage.weekly`, then `usage.monthly` for 30 days) is a row: its name over how long until
 it resets (and what there is to add, such as when a number from the last run was updated), a bar of what is left, and what is left at the card's right edge, every bar of a card starting on one line;
 an honest line says when the percentage is unknown or the allowance ran out. A window whose reported reset has passed says
 `account.reset` ("Reset"), with no number or bar. ChatGPT has its card, named by its account, with `brains.manageUsage` ("Manage usage"), which opens its own usage page, and
@@ -117,9 +117,13 @@ joins it. Every opening asks again, however soon after the last; only the catalo
 
 What a reading really asks for, per subscription (no model turn is ever spent):
 
+The allowance cards use the same CLI sign-in as member runs and omit accounts connected with an API key.
+For paid CLI turns, the ledger records the reported amount or marks the catalog estimate (R-SPEND-07,
+`test_an_api_key_cli_records_api_use_and_marks_only_catalog_prices_as_estimates`).
+
 | Source | What `usage.allowances` does |
 | --- | --- |
-| Codex | Starts `codex app-server` and asks `account/rateLimits/read` (8 s limit): the live 5-hour and weekly windows and credits. |
+| Codex | Starts `codex app-server` and asks `account/rateLimits/read` (8 s limit): the live 5-hour, weekly and 30-day windows and credits. A 43,200-minute window is `monthly` for the limit row, the account menu (`runs.monthly`) and the warning (R-QUOTA-01). |
 | Claude | Nothing live (no CLI command or file gives its windows without a model turn; `claude auth status` only says whether it is signed in). Its card can therefore keep an old `runs.allowanceWarning` ("Approaching limit") until a Claude turn names that window again. The windows are what earlier turns reported in their `rate_limit_event` packets, each naming one window (`rateLimitType`), with the time it was updated. A window that no recent event named keeps its last row for good (the table is keyed by subscription and window) and shows `runs.allowanceUpdated` ("Updated …"), then `runs.allowanceExpired` ("Reported reset has passed; awaiting the next run") once its reset time has passed. Which window the CLI names is the CLI's choice; Raphael cannot ask for one, so a 5-hour row can stay eleven days old while the weekly row is current. |
 | Antigravity (Gemini) | Nothing live; only what its turns reported. |
 | Cursor | Nothing: its CLI reports no allowance window, so it has no card here and no quota warning. |
@@ -176,13 +180,13 @@ toast shows and that no model, member or setting call follows the event.
 
 ## Gotchas
 
-R-SPEND-01 covers paid model requests in member turns, tasks, computer runs and their checkpoints.
+R-SPEND-01 covers paid model requests in member turns, tasks and their checkpoints.
 The core stores the request identity before sending, marks it sent just before the provider is asked, and saves usage
 before posting the spend row. A request refused or never sent leaves no charge; one sent and cut is one marked estimate,
 at once while the process lives and at the next start otherwise. Startup (`connect(reconcile_spend=True)` in `App`) posts
 each pending sent request once, with a marked estimate when the provider usage was lost, and drops the unsent ones.
-The subprocess crash and database write failure cases are in core/tests/agent/test_ledger.py; the paths of the task, the
-computer run and the checkpoint are in core/tests/background/test_run_spend.py and core/tests/computer/test_run_spend.py.
+The subprocess crash and database write failure cases are in core/tests/agent/test_ledger.py; the paths of the task and
+the checkpoint are in core/tests/background/test_run_spend.py.
 Calls not under this rule yet are listed in the rule: the safety check, the tool picker, plugin tool planning, the web
 search, the memory fold and reflection, image reading, skill review, computer teaching, dictation cleanup, cloud
 speech-to-text and the learning review. Their rows are written after the call and are not reconciled after a stop.

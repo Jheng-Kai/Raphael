@@ -1,0 +1,9 @@
+.mb-det > .side-chat { position: relative; z-index: auto; flex: 1; min-height: 0; width: 100%; border-left: 0; }
+.mb-det > .side-chat > header { justify-content: flex-start; padding-inline-start: var(--sp-3); }
+.side-chat .room-side-scroll { margin-top: 0; overflow-wrap: anywhere; }
+.side-chat > :is(.room-side-scroll, .room-thread-dock) { padding-inline: var(--pa-dpad); }
+.side-chat-row .side-chat-delete { flex: none; opacity: 0; pointer-events: none; }
+.side-chat-row:is(:hover, :focus-within) .side-chat-delete { opacity: 1; pointer-events: auto; }
+.side-chat-row .mb-rt-main .side-chat-waiting { color: var(--text); }
+.side-chat .conversation-card.connector-card { width: 100%; max-width: min(100%, var(--pa-bw)); }
+.side-chat .conversation-card .btn:not(.icon, .question-choice) { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }

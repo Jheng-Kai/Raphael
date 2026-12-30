@@ -64,6 +64,7 @@ async def test_a_declined_routine_delete_keeps_the_routine(wired_connections, cl
 async def test_a_cli_brains_confirmed_routine_delete_finishes_the_turn(wired_connections, tmp_path, monkeypatch, mode,
                                                                         screening, brain):
     import httpx
+    from cli_signin_kit import command as signed_cli
     from raphael_core.agent.cli.discovery import CliBrains
     from raphael_core.agent.cli.drivers import Driver, Event
 
@@ -71,11 +72,7 @@ async def test_a_cli_brains_confirmed_routine_delete_finishes_the_turn(wired_con
     agent.settings.set("action_mode", mode)
     extra = install_rules(background, screening)
     routine = await own_routine(agent)
-    (tmp_path / ".codex").mkdir()
-    (tmp_path / ".codex/auth.json").touch()
-    (tmp_path / ".claude").mkdir()
-    (tmp_path / ".claude/.credentials.json").write_text("{}")
-    agent.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={brain: ["fake"]})
+    agent.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={brain: signed_cli(tmp_path, brain)})
     agent.settings.set("agent_model", f"cli:{brain}:test")
     replies = []
     receipts = []

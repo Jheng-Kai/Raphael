@@ -34,14 +34,6 @@ impl Cf {
         string_of(self.as_ptr())
     }
 
-    pub fn boolean(&self) -> Option<bool> {
-        bool_of(self.as_ptr())
-    }
-
-    pub fn int(&self) -> Option<i64> {
-        int_of(self.as_ptr())
-    }
-
     pub fn array(&self) -> Option<Vec<Cf>> {
         array_of(self.as_ptr())
     }
@@ -112,18 +104,6 @@ pub fn string_of(ptr: CFTypeRef) -> Option<String> {
         buffer.truncate(used.max(0) as usize);
         Some(String::from_utf8_lossy(&buffer).into_owned())
     }
-}
-
-pub fn bool_of(ptr: CFTypeRef) -> Option<bool> {
-    if ptr.is_null() {
-        return None;
-    }
-    unsafe {
-        if CFGetTypeID(ptr) == CFBooleanGetTypeID() {
-            return Some(CFBooleanGetValue(ptr) != 0);
-        }
-    }
-    int_of(ptr).map(|value| value != 0)
 }
 
 pub fn int_of(ptr: CFTypeRef) -> Option<i64> {
@@ -204,7 +184,6 @@ pub fn dict(pairs: &[(CFStringRef, CFTypeRef)]) -> Option<Cf> {
     }
 }
 
-#[cfg(test)]
 pub fn number(value: i64) -> Cf {
     unsafe {
         Cf::owned(CFNumberCreate(
@@ -228,10 +207,10 @@ mod tests {
     }
 
     #[test]
-    fn numbers_and_booleans_read_back() {
-        assert_eq!(number(42).int(), Some(42));
-        assert_eq!(number(-7).boolean(), Some(true));
-        assert_eq!(number(0).boolean(), Some(false));
-        assert_eq!(string("1").int(), None);
+    fn numbers_read_back() {
+        assert_eq!(int_of(number(42).as_ptr()), Some(42));
+        assert_eq!(int_of(number(-7).as_ptr()), Some(-7));
+        assert_eq!(int_of(number(0).as_ptr()), Some(0));
+        assert_eq!(int_of(string("1").as_ptr()), None);
     }
 }

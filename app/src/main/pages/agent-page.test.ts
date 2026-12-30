@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { recording } from "../test-support/voice";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent } from "../types";
 
+const voice = recording();
 const api = vi.hoisted(() => ({
   agentHistoryList: vi.fn(),
   membersGreet: vi.fn(async () => ({ turn_id: 1 })),
@@ -11,7 +13,7 @@ const api = vi.hoisted(() => ({
   agentQuestionOpen: vi.fn(),
   agentQuestionAnswer: vi.fn(),
   ownerQuestionAnswer: vi.fn(),
-  agentVoice: vi.fn(),
+  composerVoice: vi.fn(),
   workerCancel: vi.fn(),
   workerRerun: vi.fn(),
   openLink: vi.fn(),
@@ -92,7 +94,7 @@ beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
   api.core.mockResolvedValue(null);
   api.agentQuestionOpen.mockResolvedValue(null);
-  api.agentVoice.mockResolvedValue(undefined);
+  api.composerVoice.mockImplementation(voice.open);
 });
 
 test("a draft change redraws Raphael's entry once through the member column", async () => {
@@ -148,12 +150,17 @@ test("the latest finished turn shows only its last next step below the reply and
 });
 
 test("a task's result that arrives by itself leaves the next step where it was asked", async () => {
-  const asked = turn(1, { text: "The task has started.", messages: [nextStep(1, "Delete the older task?", "Delete it", "Keep it")] });
+  const asked = turn(1, { text: "The task has started.", steps: [], messages: [
+    { seq: 1, kind: "reply", text: "The task has started.", at_ms: 1 },
+    nextStep(2, "Delete the older task?", "Delete it", "Keep it"),
+  ] });
   api.agentHistoryList.mockResolvedValue({ turns: [turn(2, { question: "", source: "proactive", route: "proactive", text: "The sample list is ready." }), asked] });
   const agent = mount(); await flush();
   const card = agent.el.querySelector<HTMLElement>(".next-step")!;
   expect(card.closest("[data-id]")?.getAttribute("data-id")).toBe("1");
   expect(card.querySelector("p")?.textContent).toBe("Delete the older task?");
+  expect(card.previousElementSibling?.textContent).toContain("The task has started.");
+  expect(agent.el.querySelector(".timeline-event, .work-sentences")).toBeNull();
   agent.hide();
 });
 
@@ -161,7 +168,7 @@ test.each([
   ["running", [turn(1, { status: "running", messages: [nextStep(1, "Ready?", "Continue")] })]],
   ["a newer queued message", [turn(2, { status: "queued" }), turn(1, { messages: [nextStep(1, "Ready?", "Continue")] })]],
   ["a newer steered message", [turn(2, { route: "owner_input" }), turn(1, { messages: [nextStep(1, "Ready?", "Continue")] })]],
-  ["no tool call", [turn(1)]],
+  ["no saved offer", [turn(1)]],
 ])("no next step appears with %s", async (_reason, turns) => {
   api.agentHistoryList.mockResolvedValue({ turns });
   const agent = mount(); await flush();
@@ -614,7 +621,7 @@ test("messages copy plain text, a reply copies as formatted text too, code copie
   copy.mockRestore(); agent.hide();
 });
 
-afterEach(() => {
+afterEach(() => { voice.close();
   vi.useRealTimers();
 });
 
@@ -638,7 +645,25 @@ describe("the context of the open conversation", () => {
   });
 });
 
+test("a disabled microphone cannot start a recording before the conversation is known", async () => {
+  const agent = mount();
+  await flush();
+  const button = document.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  expect(button.disabled).toBe(true);
+  button.click();
+  button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  document.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
+  expect(api.composerVoice).not.toHaveBeenCalled();
+  agent.hide();
+});
+
 describe("the voice button held down with a key", () => {
+  beforeEach(() => {
+    api.core.mockImplementation(async (method: string) => method === "conversations.list"
+      ? { conversations: [{ id: 7, member_id: 0, is_default: 1, kind: "main" }] } : null);
+    api.usageContext.mockResolvedValue({ conversation_id: 7, request: null });
+  });
+
   test("letting the key go ends the recording even when the focus has left the button meanwhile", async () => {
     api.agentHistoryList.mockResolvedValue({ turns: [] });
     mount();
@@ -646,12 +671,12 @@ describe("the voice button held down with a key", () => {
     const button = document.querySelector<HTMLButtonElement>(".cmp-voice")!;
     button.focus();
     button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    expect(api.agentVoice).toHaveBeenCalledWith("down");
+    expect(api.composerVoice).toHaveBeenCalledWith(expect.any(Function), { memberId: 0, conversationId: 7 });
     button.blur();
     document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
-    expect(api.agentVoice.mock.calls).toEqual([["down"], ["up"]]);
+    expect(voice.edge.mock.calls.flat()).toEqual(["start", "up"]);
     document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
-    expect(api.agentVoice).toHaveBeenCalledTimes(2);
+    expect(voice.edge).toHaveBeenCalledTimes(2);
   });
 
   test("a release on the button itself is sent once", async () => {
@@ -661,7 +686,7 @@ describe("the voice button held down with a key", () => {
     const button = document.querySelector<HTMLButtonElement>(".cmp-voice")!;
     button.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
     button.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true }));
-    expect(api.agentVoice.mock.calls).toEqual([["down"], ["up"]]);
+    expect(voice.edge.mock.calls.flat()).toEqual(["start", "up"]);
   });
 });
 

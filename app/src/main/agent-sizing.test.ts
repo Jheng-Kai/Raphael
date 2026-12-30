@@ -20,7 +20,7 @@ describe("the page's responsive sizes", () => {
   test("the tokens are on the page and what it opens at the body, never on :root", () => {
     expect(block).not.toBeNull();
     const selectors = block![1].split(",").map((s) => s.trim());
-    expect(selectors).toEqual([".page-agent", ".side", ".mb-scrim", ".menu.mb-avpop", ".menu.mb-menu", ".menu.mb-toolpop", ".menu.side-search", ".toasts"]);
+    expect(selectors).toEqual([".page-agent", ".side", ".mb-scrim", ".menu.mb-avpop", ".menu.mb-menu", ".menu.side-search", ".toasts"]);
     expect(/(^|[\s,])(:root|html|body|\*)([\s,{]|$)/.test(block![1])).toBe(false);
   });
 
@@ -41,7 +41,7 @@ describe("the page's responsive sizes", () => {
 
   test("a closing details panel leaves the flow at its edge, takes no press, and keeps the narrow window's scrim until it has gone", () => {
     expect(members).toContain(".page.page-agent > .mb-det.leaving { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; }");
-    expect(members).toContain("animation: mb-det-out 0.16s ease-in forwards; pointer-events: none; }");
+    expect(members).toContain(".mb-det.leaving { pointer-events: none; }");
     expect(members).toContain(".page-agent[data-det-overlay]:has(> .mb-det.leaving) > .mb-det-scrim { pointer-events: none; }");
   });
 
@@ -90,7 +90,7 @@ describe("the page's responsive sizes", () => {
     expect(css).toMatch(/\.chat-message \{[^}]*grid-template-columns: minmax\(0, max-content\) auto;[^}]*max-width: 100%/);
     expect(css).not.toMatch(/\.chat-message \{[^}]*fit-content\(60ch\)/);
     expect(css).toMatch(/\.ra-body > \.ans \{[^}]*max-width: 100%/);
-    expect(css).toMatch(/\.thread > \.day \{[^}]*align-self: stretch; text-align: center;/);
+    expect(css).toMatch(/\.thread \.day \{[^}]*align-self: stretch; text-align: center;/);
   });
 
   test("every token a rule reads is set, and every token set is read", () => {
@@ -219,7 +219,7 @@ test("the subagent controls fit a narrow window and a full desktop at 140 percen
   expect(peer).toContain(".subagent-index { flex: none; color: var(--text-3); }");
   expect(sheet).toContain("--layout-card-max: calc(12 * var(--sp-6));");
   const space = (n: number) => Number(new RegExp(`--sp-${n}: (\\d+)px`).exec(sheet)![1]);
-  const diameter = Number(/\.peer-head,[^{}]*\.btn\.icon,[^{]*\{ flex: none; width: (\d+)px;/.exec(sheet)![1]);
+  const diameter = Number(/\.peer-chat > header,[^{}]*\.btn\.icon,[^{]*\{ flex: none; width: (\d+)px;/.exec(sheet)![1]);
   const width = 12 * space(6) + 2 * (space(2) + space(3) + diameter + parseInt(value("pa-chat-pad")));
   const narrowBar = Number(/max-width: 767px\) \{ :root \{ --sidebar-width: (\d+)px/.exec(read("sidebar.css"))![1]);
   const wideBar = Number(/--sidebar-width: (\d+)px/.exec(sheet)![1]);
@@ -236,13 +236,24 @@ test("in a conversation between members a small face stands level with the last 
   expect(peer).toContain(".peer-foot { display: flex; justify-content: center; padding: var(--sp-3) 0 calc(var(--sp-4) + 4px); }");
   expect(peer.match(/\.peer-latest[^{]*\{/g)).toHaveLength(1);
   expect(strip(read("conversation-view.ts"))).toContain('"conversation-latest peer-latest"');
-  expect(strip(read("agent.css"))).toContain(".page-agent .btn.conversation-latest { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; width: 32px; height: 32px;");
+  expect(strip(read("agent.css"))).toContain(".page-agent .btn.conversation-latest { left: 50%; transform: translateX(-50%); }");
+});
+
+test("a side chat aligns answers, activity and the composer with the Details padding", () => {
+  const css = read("side-chat.css");
+  expect(css).toContain(".side-chat > :is(.room-side-scroll, .room-thread-dock) { padding-inline: var(--pa-dpad); }");
+  expect(css).toContain(".side-chat .room-side-scroll { margin-top: 0;");
+  expect(css).not.toContain("--side-lead");
 });
 
 test("a member's conversation wears its colour on selected words in the owner's bubble, send, stop and its computer", () => {
   const css = read("agent.css");
-  expect(css).toContain(".mb-chat[data-member-bubble] .owner-message :is(.bubble, .bubble *)::selection { background: var(--on-bubble); color: var(--member-bubble); }");
-  expect(css).toContain('.mb-chat[data-member-bubble] .composer .cmp-pair { --round-fill: var(--member-bubble); --round-ink: var(--mic-ink); }');
+  expect(css).toContain(":is(.mb-chat, .side-chat)[data-member-bubble] .owner-message { --bubble: var(--member-bubble); }");
+  for (const ink of ["light", "dark"]) {
+    expect(css).toContain(`:is(.mb-chat, .side-chat)[data-member-bubble="${ink}"] .owner-message { --on-bubble: var(--on-tint-${ink}); }`);
+  }
+  expect(css).toContain(":is(.mb-chat, .side-chat)[data-member-bubble] .owner-message :is(.bubble, .bubble *)::selection { background: var(--on-bubble); color: var(--member-bubble); }");
+  expect(css).toContain(':is(.mb-chat, .side-chat)[data-member-bubble] .composer .cmp-pair { --round-fill: var(--member-bubble); --round-ink: var(--mic-ink); }');
   expect(read("pages/agent.ts")).toContain('memberChat.style.setProperty("--member-accent", memberAccent(color));');
 });
 
@@ -254,8 +265,8 @@ test("under a pointer a reply's buttons stay one row beside its bubble in a room
   expect(hover).toContain(".au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(3 * var(--h-ctl-sm) + 3 * var(--sp-1) + var(--sp-3)); }");
   expect(hover).toContain("> .chat-message:not(:has(> .rich-block)):has(> .ans-line) { grid-template-columns: minmax(0, max-content); }");
   expect(hover).not.toContain(".message-table");
-  expect(hover).toContain(".au-room-pane .ra-body > .chat-message:has(> .message-quote) { --quote-gap: var(--sp-1); }");
-  expect(hover).toContain("> .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }");
+  expect(hover).not.toContain("--quote-gap:");
+  expect(hover).toContain("> .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px))); }");
   expect(hover).toContain("> .ans-line > .shared-actions { flex: 0 1 auto; flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }");
   expect(hover).toContain("> .ans-line > .shared-actions::after { margin-inline-start: 0; }");
   expect(room).toContain("@media (hover: none) {\n.au-room-pane.has-side-thread { --actions-under: var(--actions-row); }");
@@ -270,4 +281,11 @@ test("the message box's buttons stand the same 8 px from its outer edge whatever
 
 test("the pane's layout classes leave the shared bubble width alone", () => {
   expect(agent).not.toMatch(/\.main\.(?:is-snug|is-slim|can-split-thread)\) \.(bubble|owner-message|ra) \{[^}]*\bwidth:/);
+});
+
+
+test("side cards fill the available panel up to the conversation width and let long words wrap", () => {
+  const sheet = strip(read("side-chat.css"));
+  expect(sheet).toMatch(/\.side-chat [^{]*\.conversation-card[^{]*\{[^}]*width: 100%;[^}]*max-width: min\(100%, var\(--pa-bw\)\);/);
+  expect(sheet).toMatch(/\.side-chat [^{]*\.conversation-card[^{]*\.btn[^{]*\{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/);
 });

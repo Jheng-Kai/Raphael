@@ -10,7 +10,6 @@ const api = vi.hoisted(() => ({
   agentAskText: vi.fn(),
   agentQuestionOpen: vi.fn(),
   agentQuestionAnswer: vi.fn(),
-  agentVoice: vi.fn(),
   workerCancel: vi.fn(),
   workerRerun: vi.fn(),
   core: vi.fn(),
@@ -84,6 +83,19 @@ test("a picture the member sent stands as a message with the actions of a reply 
   const report = agent.el.querySelector<HTMLElement>('.tn[data-id="7"] .chat-message[data-message="3"]')!;
   expect(report.hasAttribute("data-picture")).toBe(false);
   expect(acts(report)).toEqual(["more-message"]);
+  agent.hide();
+});
+
+test("pictures sent one after another share a row and keep their own actions, and one alone or a document stands outside it", async () => {
+  const third = `${"e".repeat(32)}.png`, last = `${"f".repeat(32)}.png`;
+  const value = turn();
+  value.messages = [...value.messages!.slice(0, 3), media(5, third, "plan.png", "image/png"), { seq: 6, kind: "reply", at_ms: 6, text: "兩張都畫好了。" }, media(7, FIRST, "a.png", "image/png"), media(8, SECOND, "b.jpg", "image/jpeg"), media(9, last, "c.png", "image/png")];
+  api.agentHistoryList.mockResolvedValue({ turns: [value] });
+  const agent = await open();
+  const rows = [...agent.el.querySelectorAll<HTMLElement>('.tn[data-id="7"] .picture-row')];
+  expect(rows.map(row => [...row.children].map(node => (node as HTMLElement).dataset.message))).toEqual([["1", "2"], ["7", "8", "9"]]);
+  for (const node of rows.flatMap(row => [...row.children])) expect(acts(node)).toEqual(["copy-message", "more-message"]);
+  for (const alone of ["3", "5"]) expect(agent.el.querySelector(`.chat-message[data-message="${alone}"]`)!.closest(".picture-row")).toBeNull();
   agent.hide();
 });
 
@@ -204,6 +216,9 @@ test("a video the member sent is a message whose reactions and reply wait in its
   document.querySelector<HTMLElement>('#app-popover [data-pick="reply"]')!.click(); await flush();
   const card = agent.el.querySelector<HTMLElement>(".cmp-quote")!;
   expect(card.querySelector(".message-quote .quote-mark svg")).not.toBeNull();
+  const thumb = card.querySelector<HTMLVideoElement>(".message-quote video[muted][playsinline]")!;
+  expect(thumb.dataset.attachment).toBe(CLIP);
+  expect(thumb.hasAttribute("controls")).toBe(false);
   expect(card.querySelector(".quote-text")!.textContent).toBe("影片");
   expect(card.textContent).not.toContain("attachment:");
   const input = agent.el.querySelector<HTMLTextAreaElement>(".composer .cmp-input")!;

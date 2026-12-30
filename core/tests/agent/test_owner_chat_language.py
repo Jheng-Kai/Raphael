@@ -40,12 +40,18 @@ async def test_the_interface_language_stays_the_windows_after_an_english_turn(ma
 
 @pytest.mark.parametrize("source", ["app", "telegram"])
 @pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
-async def test_cli_public_message_is_not_repeated_as_progress(make_rig, monkeypatch, source, brain):
+async def test_cli_text_beside_a_call_is_private_and_the_final_answer_is_shown_once(make_rig, monkeypatch, source, brain):
     rig = make_rig()
     rig.settings.set("agent_model", "cli:" + brain)
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
+    calls = []
+
     async def run(driver, **kwargs):
+        calls.append(kwargs)
+        if len(calls) == 2:
+            yield Event("final", "Finished.")
+            return
         line = "The source confirms the deadline."
         yield Event("text_delta", line)
         yield Event("message", line, data={"id": "public", "final": True})
@@ -55,5 +61,6 @@ async def test_cli_public_message_is_not_repeated_as_progress(make_rig, monkeypa
     monkeypatch.setattr(cli.Driver, "run", run)
     result = await rig.call("agent.ask", {"session_id": "chat", "text": "Check", "ui_language": "en", "source": source})
     messages = rig.history.messages([result["turn_id"]])[result["turn_id"]]
-    assert sum("The source confirms the deadline." in item["text"] for item in messages) == 1
-    assert result["status"] == "done"
+    assert all("The source confirms the deadline." not in item["text"] for item in messages)
+    assert sum("Finished." in item["text"] for item in messages) == 1
+    assert len(calls) == 2 and result["status"] == "done" and result["text"] == "Finished."

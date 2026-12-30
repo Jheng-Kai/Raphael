@@ -30,8 +30,10 @@ function markHTML(item: LibraryItem): string {
   return `<span class="lib-icon" data-kind="${item.kind}">${ico(ICONS[item.kind] ?? "file")}</span>`;
 }
 
-function rowHTML(item: LibraryItem): string {
-  return `<button type="button" class="btn lib-row" data-panel-file="${esc(item.id)}">${markHTML(item)}<span class="lib-title">${esc(item.title)}</span></button>`;
+function rowHTML(item: LibraryItem, member?: number): string {
+  const saved = item.attachment_id && item.kind !== "image" ? ` data-act="attachment-open" data-id="${esc(item.attachment_id)}"`
+    : member !== undefined && !item.attachment_id && item.kind !== "link" && item.kind !== "page" ? ` data-library-member="${member}"` : "";
+  return `<button type="button" class="btn lib-row" data-panel-file="${esc(item.id)}"${saved}>${markHTML(item)}<span class="lib-title">${esc(item.title)}</span></button>`;
 }
 
 export type LibraryFilter = "all" | "pages" | "media" | "files";
@@ -53,7 +55,7 @@ function groupOf(at: number, now: number): (typeof GROUPS)[number]["id"] {
   return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? "week" : "older";
 }
 
-export function panelLibraryHTML(work: PanelWork | null, failed: boolean, now = Date.now(), filter: LibraryFilter = "all"): string {
+export function panelLibraryHTML(work: PanelWork | null, failed: boolean, now = Date.now(), filter: LibraryFilter = "all", member?: number): string {
   const all = (work?.files ?? []).filter(item => FILTER_OF[item.kind] !== null);
   const shown = FILTERS.includes(filter) ? filter : "all";
   const files = (shown === "all" ? all : all.filter(item => FILTER_OF[item.kind] === shown)).sort((a, b) => b.at_ms - a.at_ms);
@@ -62,6 +64,6 @@ export function panelLibraryHTML(work: PanelWork | null, failed: boolean, now = 
   if (!files.length) return bar + `<p class="mb-card mp-empty">${esc(t(failed ? "members.panelReadFailed" : EMPTY_KEYS[shown]))}</p>`;
   return bar + GROUPS.map(group => {
     const items = files.filter(item => groupOf(item.at_ms, now) === group.id);
-    return items.length ? `<section class="lib-group" data-group="${group.id}"><div class="mb-dh">${esc(group.label())}</div><div class="lib-card mb-card">${items.map(rowHTML).join("")}</div></section>` : "";
+    return items.length ? `<section class="lib-group" data-group="${group.id}"><div class="mb-dh">${esc(group.label())}</div><div class="lib-card mb-card">${items.map(item => rowHTML(item, member)).join("")}</div></section>` : "";
   }).join("");
 }

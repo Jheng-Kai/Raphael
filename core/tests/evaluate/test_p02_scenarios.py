@@ -29,10 +29,10 @@ def test_taiwan_writing_accepts_tai_in_either_form():
 
 
 def test_a_code_or_a_number_alone_is_in_no_language():
-    assert not check_reply('QK-46107bba5c87', Scenario('quick-question', ''))
-    assert not check_reply('408', Scenario('quick-question', ''))
-    assert 'reply_not_zh_TW' in check_reply('The code is QK-46107bba5c87', Scenario('quick-question', ''))
-    assert 'reply_not_zh_TW' in check_reply('Done', Scenario('quick-question', ''))
+    assert not check_reply('VC-46107bba5c87', Scenario('spoken-question', ''))
+    assert not check_reply('408', Scenario('spoken-question', ''))
+    assert 'reply_not_zh_TW' in check_reply('The code is VC-46107bba5c87', Scenario('spoken-question', ''))
+    assert 'reply_not_zh_TW' in check_reply('Done', Scenario('spoken-question', ''))
 
 
 def test_a_removed_app_is_stale_only_when_a_reply_still_calls_it_on():
@@ -157,6 +157,9 @@ def cli_brain(monkeypatch, client, scenario, limited=()):
             else:
                 answer, _ = client.answer(effective, user)
             context.answered(native, answer)
+            if "send_message" in system:
+                from harness_kit import cli_send
+                await cli_send({"endpoint": endpoint, "token": token}, answer)
             yield Event('final',answer)
 
         async def interrupt(self):

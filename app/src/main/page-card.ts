@@ -4,24 +4,18 @@ import { cardFailure, cardFailureReason, cardHTML, cardStatusHTML, failedClose, 
 import * as api from "./api";
 import { pageIcon } from "./attachments";
 import { describeError } from "./format";
+import { mountFilePages } from "./file-page";
 import { loadingHTML } from "./loading";
 import { t } from "./i18n";
-import { openDialog } from "./member-dialogs";
+import { frameRoom, hearInput, newFrame, pressedPageLink, pressOf, roomHTML, tellFrameRoom, themeNow, watchRoom } from "./page-frame";
 import { bindNavFrame } from "./nav-layers";
 import { cancelGesture } from "../shared/cancel-gesture";
-import { mountPageView, tellPage, type PageShell, type PageView } from "./page-view";
+import { mountPageView, showTone, tellPage, toneOf, type PageTone, type PageShell, type PageView } from "./page-view";
 import { mountReportView, type ReportPeople, type ReportView } from "./report-page";
 import type { AgentTurn, PageCard, PageOpened } from "./types";
 import { btn, esc, ico, toaster } from "./ui";
 
 const MIN_HEIGHT = 80, MAX_HEIGHT = 2400;
-const ROOM_LIMIT = 2000;
-type PageTone = "light" | "dark" | "mixed";
-const toneOf = (value: unknown): PageTone | null => (value === "light" || value === "dark" || value === "mixed" ? value : null);
-const showTone = (tone: PageTone | null): void => {
-  if (tone) document.documentElement.dataset.pageTone = tone;
-  else delete document.documentElement.dataset.pageTone;
-};
 const SEND_LIMIT = 4000, SEND_GAP_MS = 1000;
 const CARD_WAIT_MS = 10000;
 const DRAW_MS = 15000;
@@ -55,39 +49,6 @@ const clampHeight = (height: unknown, max = MAX_HEIGHT): number => {
   const value = Number(height);
   return Number.isFinite(value) ? Math.min(max, Math.max(MIN_HEIGHT, Math.ceil(value))) : 320;
 };
-
-const POINTER_REACH = 96;
-let lastInput: { kind: "move" | "press" | "tab" | "key"; x: number; y: number } | null = null;
-let hearing: AbortController | undefined, listeners = 0;
-
-function hearInput(): () => void {
-  listeners++;
-  const release = (): void => {
-    if (--listeners) return;
-    hearing?.abort(); hearing = undefined; lastInput = null;
-  };
-  if (hearing) return release;
-  hearing = new AbortController();
-  const { signal } = hearing;
-  const heard = (kind: "move" | "press") => (event: Event): void => {
-    const { clientX: x, clientY: y } = event as PointerEvent;
-    lastInput = { kind, x, y };
-  };
-  window.addEventListener("pointermove", heard("move"), { capture: true, passive: true, signal });
-  window.addEventListener("pointerdown", heard("press"), { capture: true, passive: true, signal });
-  window.addEventListener("keydown", event => { lastInput = { kind: event.key === "Tab" ? "tab" : "key", x: 0, y: 0 }; }, { capture: true, passive: true, signal });
-  return release;
-}
-
-function pressOf(frame: HTMLIFrameElement): "none" | "unsure" | "sure" {
-  if (navigator.userActivation?.isActive !== true || document.activeElement !== frame) return "none";
-  if (lastInput?.kind === "tab") return "sure";
-  if (lastInput?.kind !== "move") return "unsure";
-  const box = frame.getBoundingClientRect(), { x, y } = lastInput;
-  return x >= box.left - POINTER_REACH && x <= box.right + POINTER_REACH && y >= box.top - POINTER_REACH && y <= box.bottom + POINTER_REACH ? "sure" : "unsure";
-}
-
-const themeNow = (): "dark" | "light" => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 
 interface Live {
   id: string;
@@ -129,18 +90,19 @@ export interface PagesHost {
   carry(from: Element, to: Element): () => void;
   sent(): Promise<void> | null;
   close(): void;
-  shown(): { id: string; kind: "page" | "report"; title: string } | null;
+  shown: PageView["shown"];
   show(id: string, title: string, done: () => void): Promise<boolean>;
 }
 
-export function mountPages(thread: HTMLElement, o: { place(pageId: string, text: string): boolean; people?: () => ReportPeople; shell?: PageShell }): PagesHost {
+export function mountPages(thread: HTMLElement, o: { place(pageId: string, text: string): boolean; people?: () => ReportPeople; shell?: PageShell; fileRoot?: HTMLElement }): PagesHost {
   const frames = new Map<string, Live>();
-  let lastSend = 0, asking = false;
+  let lastSend = 0;
   let waiting: string | null = null;
   const stopInput = hearInput();
   const controller = new AbortController(), { signal } = controller;
   let pageView: PageView | null = null;
-  const view = (): PageView => pageView ??= mountPageView(thread.closest<HTMLElement>(".ra-stage") ?? thread.parentElement!, o.shell);
+  const view = (): PageView => pageView ??= mountPageView(thread.closest<HTMLElement>(".room-side-thread, .ra-stage") ?? thread.parentElement!, o.shell);
+  const stopFiles = mountFilePages(o.fileRoot ?? thread, view);
   let reports: ReportView | null = null;
   const reportView = (): ReportView => reports ??= mountReportView(view(), o.people ?? (() => ({ nameOf: () => "", colorOf: () => "var(--text-3)" })));
 
@@ -171,15 +133,11 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   }
   const heard = (live: Live, height: unknown): void => { live.height = clampHeight(height); };
 
-  const tellRoom = (live: Live, frame: HTMLIFrameElement = live.frame): void => {
-    post(live, { raphaelPage: 1, type: "foot", y: live.foot }, frame);
-    post(live, { raphaelPage: 1, type: "head", y: live.head }, frame);
-  };
+  const tellRoom = (live: Live, frame = live.frame): void => tellFrameRoom(frame, live);
   function measureRoom(live: Live): void {
     const { area } = live;
     if (!live.expanded || !area) return;
-    const room = (name: string): number => Math.min(ROOM_LIMIT, area.querySelector<HTMLElement>(`:scope > ${name}`)?.offsetHeight ?? 0);
-    const foot = room(".pgv-foot"), head = room(".pgv-head");
+    const { foot, head } = frameRoom(area);
     if (foot === live.foot && head === live.head) return;
     live.foot = foot;
     live.head = head;
@@ -267,11 +225,8 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     setBodyState(live, "ready");
   }
 
-  function newFrame(live: Live): HTMLIFrameElement {
-    const frame = document.createElement("iframe");
-    frame.setAttribute("sandbox", "allow-scripts allow-forms");
-    frame.setAttribute("referrerpolicy", "no-referrer");
-    frame.className = "pg-frame";
+  function cardFrame(live: Live): HTMLIFrameElement {
+    const frame = newFrame();
     frame.setAttribute("inert", "");
     frame.addEventListener("load", () => {
       if (frame === live.frame) drawn(live);
@@ -282,14 +237,14 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
 
   function make(id: string, rev: number): Live {
     const live = { id, rev, theme: themeNow(), height: null, area: null, box: null, foot: 0, head: 0, roomWatch: null, opened: null, ready: false, failed: null, drawTimer: undefined, expanded: false, reading: 0, next: null, nextHeight: null, nextTone: null, refused: false, tone: null, settle: undefined } as unknown as Live;
-    live.frame = newFrame(live);
+    live.frame = cardFrame(live);
     frames.set(id, live);
     return live;
   }
 
   function replaceInPlace(live: Live, opened: PageOpened, commit: () => void): void {
     const box = live.box!;
-    const next = newFrame(live);
+    const next = cardFrame(live);
     live.next = next;
     next.removeAttribute("inert");
     next.title = opened.title;
@@ -355,7 +310,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
 
   function followPage(): void {
     const shown = pageView?.shown();
-    if (!shown || waiting === shown.id) return;
+    if (!shown?.id || waiting === shown.id) return;
     if (shown.kind === "page") {
       if (!thread.querySelector(`.pg-card[data-page="${CSS.escape(shown.id)}"]`)) pageView!.close();
       return;
@@ -378,22 +333,6 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     };
   }
 
-  function whenPressed(live: Live, title: "page.askOpen", shown: string, act: () => void): void {
-    const press = pressOf(live.frame);
-    if (press === "sure") { act(); return; }
-    if (press === "none" || asking || live.refused) return;
-    asking = true;
-    openDialog({
-      title: t(title), body: `<p class="pg-ask-words">${esc(shown)}</p>`, cls: "mb-confirm pg-ask", blockNavigation: true,
-      actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(t("page.askYes")), attrs: ' data-dlg="yes"' } },
-      onAct(action, _target, dialog) {
-        if (action === "yes") act(); else live.refused = true;
-        dialog.close();
-      },
-      onClose() { asking = false; },
-    });
-  }
-
   function placeText(live: Live, text: unknown): boolean {
     if (typeof text !== "string" || !text.trim() || text.length > SEND_LIMIT) return false;
     const now = Date.now();
@@ -404,18 +343,16 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   }
 
   function openLink(live: Live, url: unknown): void {
-    if (typeof url !== "string") return;
-    let safe: URL;
-    try { safe = new URL(url); } catch { return; }
-    if (safe.protocol !== "https:") return;
-    const open = (): void => {
-      const pressed = cardOf(live), failed = pressed && cardAttempt(thread, pressed, open);
-      void api.openExternalUrl(safe.href).catch(error => {
-        if (live.expanded) toaster.show(t("cards.failed"));
-        else if (!failed?.(cardFailureReason(error))) cardFailure(cardOf(live), open, undefined, cardFailureReason(error));
-      });
-    };
-    whenPressed(live, "page.askOpen", safe.href, open);
+    pressedPageLink(live, url, safe => {
+      const open = (): void => {
+        const pressed = cardOf(live), failed = pressed && cardAttempt(thread, pressed, open);
+        void api.openExternalUrl(safe).catch(error => {
+          if (live.expanded) toaster.show(t("cards.failed"));
+          else if (!failed?.(cardFailureReason(error))) cardFailure(cardOf(live), open, undefined, cardFailureReason(error));
+        });
+      };
+      open();
+    });
   }
 
   const post = (live: Live, message: object, frame: HTMLIFrameElement = live.frame): void => { frame.contentWindow?.postMessage(message, "*"); };
@@ -509,7 +446,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   function expand(live: Live, card: HTMLElement): void {
     const host = view();
     const title = live.opened?.title ?? card.querySelector(".card-title")?.textContent ?? "";
-    host.body.innerHTML = `<div class="pgv-page" tabindex="-1" data-settling><div class="pgv-frame-box"></div><div class="pgv-head" aria-hidden="true"></div><div class="pgv-foot" aria-hidden="true"></div>${loadingHTML()}</div>`;
+    host.body.innerHTML = `<div class="pgv-page" tabindex="-1" data-settling><div class="pgv-frame-box"></div>${roomHTML}${loadingHTML()}</div>`;
     const area = host.body.querySelector<HTMLElement>(".pgv-page")!, box = area.querySelector<HTMLElement>(".pgv-frame-box")!;
     live.expanded = true;
     live.area = area;
@@ -520,7 +457,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     host.open({
       id: live.id, title, kind: "page", opener: card.querySelector<HTMLElement>(".pg-body"),
       reopen: () => { void show(live.id, live.opened?.title ?? title, () => {}); },
-      action: live.opened?.source === "mcp" ? undefined : { icon: "fileDown", label: t("page.report.share"), run: () => { void share(live); } },
+      actions: live.opened?.source === "mcp" ? undefined : [{ icon: "fileDown", label: t("page.report.share"), run: () => { void share(live); } }],
       leave() {
         live.expanded = false;
         live.area = null;
@@ -545,10 +482,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       },
     });
     moveFrame(live.frame, box);
-    if (typeof ResizeObserver === "function") {
-      live.roomWatch = new ResizeObserver(() => measureRoom(live));
-      for (const name of [".pgv-foot", ".pgv-head"]) live.roomWatch.observe(area.querySelector<HTMLElement>(`:scope > ${name}`)!);
-    }
+    live.roomWatch = watchRoom(area, () => measureRoom(live));
     measureRoom(live);
     if (live.reading > 0) {
       const frame = live.frame, at = live.reading;
@@ -633,7 +567,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
 
   function dispose(): void {
     if (signal.aborted) return;
-    controller.abort(); stopInput();
+    controller.abort(); stopInput(); stopFiles();
     changes.disconnect(); themes.disconnect();
     reports?.close(); pageView?.dispose();
     for (const live of frames.values()) {

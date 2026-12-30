@@ -5,7 +5,8 @@ import sys
 import pytest
 
 from raphael_core.agent.cli.brains import BRAINS
-from raphael_core.agent.cli.discovery import CliBrains, brain_ref, cursor_verdict
+from raphael_core.agent.cli.brains.cursor import cursor_verdict
+from raphael_core.agent.cli.discovery import CliBrains, brain_ref
 from raphael_core.agent.cli.drivers import Driver, Event, cursor_home
 from raphael_core.agent.cli.models import cursor_models, cursor_rows
 from raphael_core.brain.meter import Usage, cursor as cursor_usage
@@ -96,24 +97,27 @@ print(Path({str(said)!r}).read_text())
 def test_cursor_sign_in_comes_from_its_status_once_per_change_of_its_sign_in_file(tmp_path):
     brains, files, said, asked = status_rig(tmp_path)
     said.write_text(json.dumps({"status": "authenticated", "isAuthenticated": True}), encoding="utf-8")
-    assert brains.logged_in("cursor") is False and asked() == 0
+    assert brains.logged_in("cursor") is True and asked() == 1
     for path in files:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("{}", encoding="utf-8")
-    assert brains.logged_in("cursor") is True and asked() == 1
-    assert brains.logged_in("cursor") is True and asked() == 1
+    assert brains.logged_in("cursor") is True and asked() == 2
+    assert brains.logged_in("cursor") is True and asked() == 2
     said.write_text(json.dumps({"status": "unauthenticated", "isAuthenticated": False}), encoding="utf-8")
     for path in files:
         os.utime(path, ns=(10**9, 10**9))
-    assert brains.logged_in("cursor") is False and asked() == 2
+    assert brains.logged_in("cursor") is False and asked() == 3
     said.write_text(json.dumps({"status": "error", "message": "offline"}), encoding="utf-8")
     brains.invalidate("cursor")
-    assert brains.logged_in("cursor") is None and asked() == 3
-    assert brains.logged_in("cursor") is None and asked() == 4, "a status that said nothing is asked again"
+    assert brains.logged_in("cursor") is False and asked() == 4
+    said.write_text(json.dumps({"isAuthenticated": True, "status": "authenticated"}))
+    brains.invalidate("cursor")
+    assert brains.logged_in("cursor") is True and asked() == 5
 
 
 async def test_cursor_row_offers_its_own_sign_in_command(tmp_path):
     brains, files, said, _ = status_rig(tmp_path)
+    said.write_text(json.dumps({"status": "unauthenticated", "isAuthenticated": False}))
     row = next(item for item in (await brains.list())["clis"] if item["id"] == "cursor")
     await brains.aclose()
     assert row["name"] == "Cursor" and row["login_command"] == "cursor-agent login"

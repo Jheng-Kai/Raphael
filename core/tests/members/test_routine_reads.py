@@ -1,7 +1,6 @@
-from types import SimpleNamespace
-
 import pytest
 
+from harness_kit import running_task
 from raphael_core.agent.data_floor import READ_CONSENT, WRITE_REFUSAL, DataFloor
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.policy import Tier
@@ -13,8 +12,8 @@ from .test_answering import client, member, setup  # noqa: F401
 def routine_task(rig, team, who, *, scope="private", room_id=None):
     turn_id = AgentHistory(rig.conn).add(session_id="routine:1", question="Health", route="routine", prefix="", text="",
                                          status="running", source="routine", member_id=who.id)
-    return SimpleNamespace(id=1, turn_id=turn_id, member_id=who.id, scope=scope, room_id=room_id, session_id="routine:1",
-                           text="Check", language="en", source_turn_id=None, routine_id=1)
+    return running_task(turn_id=turn_id, member_id=who.id, scope=scope, room_id=room_id, session_id="routine:1",
+                        text="Check", routine_id=1)
 
 
 async def test_a_routines_run_reads_the_team_as_its_member_does_in_the_conversation(setup):

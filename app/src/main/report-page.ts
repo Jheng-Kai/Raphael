@@ -624,7 +624,7 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
     (sizes ??= new ResizeObserver(() => layout())).observe(host);
     current = { id, rev: opened.rev, title: opened.title, report: opened.report };
     if (!host.isConnected) pages.body.replaceChildren(host);
-    pages.open({ id, title: opened.title, kind: "report", opener, leave, reopen: () => { void show(id, false); }, action: { icon: "fileDown", label: t("page.report.share"), run: () => { void share(); } } });
+    pages.open({ id, title: opened.title, kind: "report", opener, leave, reopen: () => { void show(id, false); }, actions: [{ icon: "fileDown", label: t("page.report.share"), run: () => { void share(); } }] });
     host.innerHTML = `<div class="rp-scroll" tabindex="-1"><article class="rp-doc">${reportHTML(opened.title, opened.report, people())}</article></div>`;
     layout(true);
     const page = scroller()!;

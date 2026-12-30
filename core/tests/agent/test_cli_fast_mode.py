@@ -97,7 +97,7 @@ async def test_the_model_list_sets_and_clears_only_its_own_usage_credits_report_
     brains = brains_with(conn, tmp_path)
     answers = []
 
-    async def listed(command, environ, folder, *, cwd=None, credits=None):
+    async def listed(command, environ, folder, *, cwd=None, credits=None, login=None):
         on = answers.pop(0)
         if on == "a turn reported meanwhile":
             brains.fast_reported("claude", "extra_usage_disabled")
@@ -203,7 +203,7 @@ async def test_a_turn_starts_its_cli_at_the_members_speed_and_keeps_what_the_cli
     rig.settings.set("fast_members", [0] if switched else [])
     brains._models["claude"] = claude_rows(CLAUDE, {"model": "opus"})
     monkeypatch.setattr(brains, "command", lambda name: ["fake"])
-    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    monkeypatch.setattr(brains, "logged_in", lambda name: True)
     started = []
 
     class FakeDriver:

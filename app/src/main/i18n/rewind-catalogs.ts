@@ -1,9 +1,13 @@
 export const rewindZh = {
+  "chat.side": "側邊對話",
+  "chat.main": "主對話",
+  "chat.sideAsk": "問{p0}",
+  "slash.btw": "開啟側邊對話，不打斷目前的工作",
   "chat.chooseItem": "選這個",
   "chat.takeItem": "我選這個",
   "chat.sendUnavailable": "目前無法傳送訊息，請稍後再試。",
-  "chat.waitingCommand": "背景等待中",
-  "chat.stopCommand": "停止這個指令",
+  "chat.commandRunning": "1 個指令在背景執行",
+  "chat.commandsRunning": "{p0} 個指令在背景執行",
   "chat.rewind": "回到這裡",
   "chat.rewindBusy": "這段對話中沒有進行中或等你回覆的事項時才能使用",
   "chat.rewindReminder": "這段對話還有一個尚未響起的提醒。提醒響起後（一小時內）就能使用。",
@@ -17,11 +21,15 @@ export const rewindZh = {
 type Words = Record<keyof typeof rewindZh, string>;
 
 export const rewindEn: Words = {
+  "chat.side": "Side chat",
+  "chat.main": "Main conversation",
+  "chat.sideAsk": "Ask {p0}",
+  "slash.btw": "Ask on the side without interrupting the work",
   "chat.chooseItem": "Choose",
   "chat.takeItem": "I'll take this one",
   "chat.sendUnavailable": "The message box is unavailable. Try again in a moment.",
-  "chat.waitingCommand": "Waiting in the background",
-  "chat.stopCommand": "Stop command",
+  "chat.commandRunning": "1 command running in the background",
+  "chat.commandsRunning": "{p0} commands running in the background",
   "chat.rewind": "Go back to here",
   "chat.rewindBusy": "Available when nothing in this conversation is running or waiting for you",
   "chat.rewindReminder": "A reminder is still set in this conversation. Available once it goes off, within an hour.",
@@ -33,11 +41,15 @@ export const rewindEn: Words = {
 };
 
 export const rewindZhCN: Words = {
+  "chat.side": "侧边对话",
+  "chat.main": "主对话",
+  "chat.sideAsk": "问{p0}",
+  "slash.btw": "打开侧边对话，不打断当前工作",
   "chat.chooseItem": "选这个",
   "chat.takeItem": "我选这个",
   "chat.sendUnavailable": "暂时无法发送消息，请稍后再试。",
-  "chat.waitingCommand": "正在后台等待",
-  "chat.stopCommand": "停止命令",
+  "chat.commandRunning": "1 条命令在后台运行",
+  "chat.commandsRunning": "{p0} 条命令在后台运行",
   "chat.rewind": "回到这里",
   "chat.rewindBusy": "此对话中没有进行中或等待你回复的事项时才能使用",
   "chat.rewindReminder": "此对话中还有一个尚未响起的提醒。提醒响起后（一小时内）即可使用。",
@@ -49,11 +61,15 @@ export const rewindZhCN: Words = {
 };
 
 export const rewindJa: Words = {
+  "chat.side": "サイドチャット",
+  "chat.main": "メインの会話",
+  "chat.sideAsk": "{p0}に聞く",
+  "slash.btw": "作業を中断せずに別のチャットで質問する",
   "chat.chooseItem": "選ぶ",
   "chat.takeItem": "これにします",
   "chat.sendUnavailable": "現在メッセージを送信できません。少し待ってからお試しください。",
-  "chat.waitingCommand": "バックグラウンドで待機中",
-  "chat.stopCommand": "コマンドを停止",
+  "chat.commandRunning": "1 件のコマンドをバックグラウンドで実行中",
+  "chat.commandsRunning": "{p0} 件のコマンドをバックグラウンドで実行中",
   "chat.rewind": "ここまで戻る",
   "chat.rewindBusy": "この会話で進行中の作業やあなたの返答待ちがないときに使えます",
   "chat.rewindReminder": "この会話にはまだ鳴っていないリマインダーがあります。リマインダーが鳴った後（1時間以内）に使えます。",
@@ -65,11 +81,15 @@ export const rewindJa: Words = {
 };
 
 export const rewindKo: Words = {
+  "chat.side": "사이드 채팅",
+  "chat.main": "기본 대화",
+  "chat.sideAsk": "{p0}에게 질문하기",
+  "slash.btw": "작업을 방해하지 않고 따로 질문하기",
   "chat.chooseItem": "선택",
   "chat.takeItem": "이걸로 할게요",
   "chat.sendUnavailable": "지금은 메시지를 보낼 수 없어요. 잠시 후 다시 시도해 주세요.",
-  "chat.waitingCommand": "백그라운드에서 대기 중",
-  "chat.stopCommand": "명령 중지",
+  "chat.commandRunning": "백그라운드에서 명령 1개 실행 중",
+  "chat.commandsRunning": "백그라운드에서 명령 {p0}개 실행 중",
   "chat.rewind": "여기로 돌아가기",
   "chat.rewindBusy": "이 대화에서 진행 중이거나 답변을 기다리는 항목이 없을 때 사용할 수 있습니다",
   "chat.rewindReminder": "이 대화에 아직 울리지 않은 알림이 있습니다. 알림이 울린 후(1시간 이내)에 사용할 수 있습니다.",
@@ -81,11 +101,15 @@ export const rewindKo: Words = {
 };
 
 export const rewindEs: Words = {
+  "chat.side": "Chat aparte",
+  "chat.main": "Conversación principal",
+  "chat.sideAsk": "Pregúntale a {p0}",
+  "slash.btw": "Pregunta aparte sin interrumpir el trabajo",
   "chat.chooseItem": "Elegir",
   "chat.takeItem": "Me quedo con esta opción",
   "chat.sendUnavailable": "No puedes enviar mensajes ahora. Vuelve a intentarlo en un momento.",
-  "chat.waitingCommand": "En espera en segundo plano",
-  "chat.stopCommand": "Detener comando",
+  "chat.commandRunning": "1 comando en segundo plano",
+  "chat.commandsRunning": "{p0} comandos en segundo plano",
   "chat.rewind": "Volver aquí",
   "chat.rewindBusy": "Disponible cuando nada en esta conversación esté en curso ni esperando tu respuesta",
   "chat.rewindReminder": "Todavía hay un recordatorio pendiente en esta conversación. Estará disponible cuando suene, en menos de una hora.",
@@ -97,11 +121,15 @@ export const rewindEs: Words = {
 };
 
 export const rewindFr: Words = {
+  "chat.side": "Discussion à part",
+  "chat.main": "Conversation principale",
+  "chat.sideAsk": "Demander à {p0}",
+  "slash.btw": "Poser une question sans interrompre le travail",
   "chat.chooseItem": "Choisir",
   "chat.takeItem": "Je prends cette option",
   "chat.sendUnavailable": "Envoi indisponible pour le moment. Réessayez dans un instant.",
-  "chat.waitingCommand": "En attente en arrière-plan",
-  "chat.stopCommand": "Arrêter la commande",
+  "chat.commandRunning": "1 commande en cours en arrière-plan",
+  "chat.commandsRunning": "{p0} commandes en cours en arrière-plan",
   "chat.rewind": "Revenir ici",
   "chat.rewindBusy": "Disponible quand rien n’est en cours ni en attente de votre réponse dans cette conversation",
   "chat.rewindReminder": "Un rappel est encore prévu dans cette conversation. Disponible une fois qu’il aura sonné, dans l’heure.",
@@ -113,11 +141,15 @@ export const rewindFr: Words = {
 };
 
 export const rewindDe: Words = {
+  "chat.side": "Nebenchat",
+  "chat.main": "Hauptchat",
+  "chat.sideAsk": "{p0} fragen",
+  "slash.btw": "Etwas fragen, ohne die Arbeit zu unterbrechen",
   "chat.chooseItem": "Auswählen",
   "chat.takeItem": "Ich nehme diese Option",
   "chat.sendUnavailable": "Derzeit kannst du keine Nachrichten senden. Versuche es gleich noch einmal.",
-  "chat.waitingCommand": "Warten im Hintergrund",
-  "chat.stopCommand": "Befehl stoppen",
+  "chat.commandRunning": "1 Befehl läuft im Hintergrund",
+  "chat.commandsRunning": "{p0} Befehle laufen im Hintergrund",
   "chat.rewind": "Bis hierhin zurückgehen",
   "chat.rewindBusy": "Verfügbar, wenn in dieser Unterhaltung nichts läuft oder auf deine Antwort wartet",
   "chat.rewindReminder": "In diesem Gespräch ist noch eine Erinnerung gestellt. Verfügbar, sobald sie fällig ist, innerhalb einer Stunde.",
@@ -129,11 +161,15 @@ export const rewindDe: Words = {
 };
 
 export const rewindPtBR: Words = {
+  "chat.side": "Conversa à parte",
+  "chat.main": "Conversa principal",
+  "chat.sideAsk": "Pergunte a {p0}",
+  "slash.btw": "Pergunte à parte sem interromper o trabalho",
   "chat.chooseItem": "Escolher",
   "chat.takeItem": "Vou ficar com esta opção",
   "chat.sendUnavailable": "Não é possível enviar mensagens agora. Tente de novo em instantes.",
-  "chat.waitingCommand": "Aguardando em segundo plano",
-  "chat.stopCommand": "Parar comando",
+  "chat.commandRunning": "1 comando em execução em segundo plano",
+  "chat.commandsRunning": "{p0} comandos em execução em segundo plano",
   "chat.rewind": "Voltar até aqui",
   "chat.rewindBusy": "Disponível quando nada nesta conversa estiver em andamento ou esperando sua resposta",
   "chat.rewindReminder": "Ainda há um lembrete pendente nesta conversa. Disponível quando ele tocar, em até uma hora.",
@@ -145,11 +181,15 @@ export const rewindPtBR: Words = {
 };
 
 export const rewindIt: Words = {
+  "chat.side": "Chat a parte",
+  "chat.main": "Conversazione principale",
+  "chat.sideAsk": "Chiedi a {p0}",
+  "slash.btw": "Fai una domanda senza interrompere il lavoro",
   "chat.chooseItem": "Scegli",
   "chat.takeItem": "Scelgo questa opzione",
   "chat.sendUnavailable": "Al momento non puoi inviare messaggi. Riprova tra poco.",
-  "chat.waitingCommand": "In attesa in background",
-  "chat.stopCommand": "Interrompi comando",
+  "chat.commandRunning": "1 comando in esecuzione in background",
+  "chat.commandsRunning": "{p0} comandi in esecuzione in background",
   "chat.rewind": "Torna qui",
   "chat.rewindBusy": "Disponibile quando in questa conversazione nulla è in corso o in attesa della tua risposta",
   "chat.rewindReminder": "In questa conversazione c’è ancora un promemoria in attesa. Disponibile quando suona, entro un’ora.",
@@ -161,11 +201,15 @@ export const rewindIt: Words = {
 };
 
 export const rewindRu: Words = {
+  "chat.side": "Отдельный чат",
+  "chat.main": "Основной чат",
+  "chat.sideAsk": "Спросить у {p0}",
+  "slash.btw": "Задать вопрос, не прерывая работу",
   "chat.chooseItem": "Выбрать",
   "chat.takeItem": "Выбираю этот вариант",
   "chat.sendUnavailable": "Сейчас отправить сообщение нельзя. Попробуйте чуть позже.",
-  "chat.waitingCommand": "Ожидание в фоновом режиме",
-  "chat.stopCommand": "Остановить команду",
+  "chat.commandRunning": "1 команда выполняется в фоне",
+  "chat.commandsRunning": "Команды в фоновом режиме · {p0}",
   "chat.rewind": "Вернуться сюда",
   "chat.rewindBusy": "Доступно, когда в этом чате ничего не выполняется и не ждёт вашего ответа",
   "chat.rewindReminder": "В этом разговоре ещё есть напоминание. Будет доступно, когда оно сработает, в течение часа.",
@@ -177,11 +221,15 @@ export const rewindRu: Words = {
 };
 
 export const rewindVi: Words = {
+  "chat.side": "Trò chuyện riêng",
+  "chat.main": "Cuộc trò chuyện chính",
+  "chat.sideAsk": "Hỏi {p0}",
+  "slash.btw": "Hỏi riêng mà không làm gián đoạn công việc",
   "chat.chooseItem": "Chọn",
   "chat.takeItem": "Tôi chọn mục này",
   "chat.sendUnavailable": "Hiện chưa thể gửi tin nhắn. Vui lòng thử lại sau.",
-  "chat.waitingCommand": "Đang chờ trong nền",
-  "chat.stopCommand": "Dừng lệnh",
+  "chat.commandRunning": "1 lệnh đang chạy ngầm",
+  "chat.commandsRunning": "{p0} lệnh đang chạy ngầm",
   "chat.rewind": "Quay lại đây",
   "chat.rewindBusy": "Dùng được khi không có gì đang chạy hoặc đang chờ bạn trả lời trong cuộc trò chuyện này",
   "chat.rewindReminder": "Cuộc trò chuyện này vẫn còn một lời nhắc chưa đến giờ. Có thể dùng sau khi lời nhắc đến giờ, trong vòng một giờ.",
@@ -193,11 +241,15 @@ export const rewindVi: Words = {
 };
 
 export const rewindTh: Words = {
+  "chat.side": "แชตแยก",
+  "chat.main": "แชตหลัก",
+  "chat.sideAsk": "ถาม{p0}",
+  "slash.btw": "ถามแยกโดยไม่ขัดจังหวะงาน",
   "chat.chooseItem": "เลือก",
   "chat.takeItem": "เลือกอันนี้",
   "chat.sendUnavailable": "ยังส่งข้อความไม่ได้ โปรดลองอีกครั้งในอีกสักครู่",
-  "chat.waitingCommand": "กำลังรอในเบื้องหลัง",
-  "chat.stopCommand": "หยุดคำสั่ง",
+  "chat.commandRunning": "กำลังเรียกใช้ 1 คำสั่งในเบื้องหลัง",
+  "chat.commandsRunning": "กำลังเรียกใช้ {p0} คำสั่งในเบื้องหลัง",
   "chat.rewind": "ย้อนกลับมาที่นี่",
   "chat.rewindBusy": "ใช้ได้เมื่อไม่มีสิ่งใดกำลังทำงานหรือรอคำตอบจากคุณในบทสนทนานี้",
   "chat.rewindReminder": "ยังมีการเตือนที่ยังไม่ดังในบทสนทนานี้ ใช้ได้หลังจากการเตือนดังแล้ว ภายในหนึ่งชั่วโมง",
@@ -209,11 +261,15 @@ export const rewindTh: Words = {
 };
 
 export const rewindId: Words = {
+  "chat.side": "Obrolan sampingan",
+  "chat.main": "Obrolan utama",
+  "chat.sideAsk": "Tanya {p0}",
+  "slash.btw": "Tanya terpisah tanpa mengganggu pekerjaan",
   "chat.chooseItem": "Pilih",
   "chat.takeItem": "Saya pilih yang ini",
   "chat.sendUnavailable": "Pesan belum bisa dikirim. Coba lagi sebentar.",
-  "chat.waitingCommand": "Menunggu di latar belakang",
-  "chat.stopCommand": "Hentikan perintah",
+  "chat.commandRunning": "1 perintah berjalan di latar belakang",
+  "chat.commandsRunning": "{p0} perintah berjalan di latar belakang",
   "chat.rewind": "Kembali ke sini",
   "chat.rewindBusy": "Tersedia saat tidak ada yang berjalan atau menunggu jawaban Anda dalam percakapan ini",
   "chat.rewindReminder": "Masih ada pengingat yang belum berbunyi di percakapan ini. Tersedia setelah pengingat berbunyi, dalam satu jam.",
@@ -225,11 +281,15 @@ export const rewindId: Words = {
 };
 
 export const rewindTr: Words = {
+  "chat.side": "Yan sohbet",
+  "chat.main": "Ana sohbet",
+  "chat.sideAsk": "{p0} adlı üyeye sor",
+  "slash.btw": "Çalışmayı bölmeden ayrı bir sohbette soru sor",
   "chat.chooseItem": "Seç",
   "chat.takeItem": "Bunu seçiyorum",
   "chat.sendUnavailable": "Şu anda mesaj gönderemezsiniz. Biraz sonra tekrar deneyin.",
-  "chat.waitingCommand": "Arka planda bekleniyor",
-  "chat.stopCommand": "Komutu durdur",
+  "chat.commandRunning": "Arka planda 1 komut çalışıyor",
+  "chat.commandsRunning": "Arka planda {p0} komut çalışıyor",
   "chat.rewind": "Buraya geri dön",
   "chat.rewindBusy": "Bu konuşmada çalışan ya da yanıtınızı bekleyen bir şey olmadığında kullanılabilir",
   "chat.rewindReminder": "Bu konuşmada henüz çalmamış bir hatırlatıcı var. Hatırlatıcı çaldıktan sonra, bir saat içinde kullanılabilir.",

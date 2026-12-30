@@ -21,7 +21,7 @@ def test_answers_are_sentences_and_a_table_page_or_block_is_for_what_needs_one()
         "a block for a forecast, tasks or numbers over time.",
     )
     assert len(DOCTRINE) <= 1570 + 80
-    for prompt in (system_prompt("answer"), cli_system_prompt()):
+    for prompt in (system_prompt(), cli_system_prompt()):
         for line in lines:
             assert line in prompt
     for gone in ("Prefer blocks", "use them when clearer", "a table for simple comparisons"):
@@ -34,8 +34,8 @@ def test_rich_reply_doctrine_is_shared_and_retains_command_permissions(language)
     assert "tool permission flow" in DOCTRINE
     assert "external messaging remain plain text" in DOCTRINE
     for prompt in (
-        system_prompt("answer"),
-        member_system_prompt("answer", name="Peer", role="Research", instructions=""),
+        system_prompt(),
+        member_system_prompt(name="Peer", role="Research", instructions=""),
         cli_system_prompt(),
     ):
         assert DOCTRINE in prompt

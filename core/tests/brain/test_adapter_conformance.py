@@ -5,6 +5,7 @@ import sys
 import httpx
 import pytest
 
+from raphael_core.agent.chat_messages import REMINDER
 from raphael_core.agent.cli.drivers import Driver
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.narration import NarratedLoop
@@ -146,6 +147,7 @@ class Told:
 
     async def execute(self, call_id, name, arguments):
         self.executed.append((call_id, name, arguments))
+        self.story.append(("said", self.loop.live[-1]["content"]))
         self.story.append(("call",))
         return ToolOutcome(True, content=RESULT)
 
@@ -159,9 +161,12 @@ async def told_by_api(conn, kind):
     told = Told(conn, kind)
     await told.run()
     assert told.executed == [("call_1", "calendar_read", ARGUMENTS)]
-    assert len(told.sent) == 2 and "calendar_read" in told.sent[0]
+    assert len(told.sent) == 3 and "calendar_read" in told.sent[0]
+    assert REMINDER in told.sent[2] and REMINDER not in told.sent[1]
     assert "call_1" in told.sent[1] and RESULT in told.sent[1]
-    return told.story, sum((usage for usage in told.ledger.used if usage), Usage())
+    first, second, reminder = told.ledger.used
+    assert reminder == Usage(input=10, cache_read=150, output=8)
+    return told.story, first + second
 
 
 SCRIPTS = {
@@ -488,14 +493,18 @@ async def test_reasoning_goes_back_with_its_call_to_the_route_it_came_from_and_n
         first = loop(thinking_client(http, kind), "vendor/thinker")
         with caplog.at_level("DEBUG"):
             outcome = await first.run()
+        boundary = len(requests)
+        assert boundary == 3 and REMINDER in str(requests[-1])
         for client, model in ((first.client, "vendor/other"), (thinking_client(http, "openrouter" if kind != "openrouter" else "deepseek"),
                                                                "vendor/thinker")):
             later = loop(client, model)
             later.messages = [*first.live, {"role": "user", "content": "And tomorrow?"}]
             await later.run()
-    [asked] = [message for message in requests[1]["messages"] if message.get("tool_calls")]
-    assert {key: value for key, value in asked.items() if key not in ("role", "content", "tool_calls")} == carried
-    for request in requests[2:]:
+    for request in requests[1:boundary]:
+        [asked] = [message for message in request["messages"] if message.get("tool_calls")]
+        assert {key: value for key, value in asked.items() if key not in ("role", "content", "tool_calls")} == carried
+    assert len(requests[boundary:]) == 4
+    for request in requests[boundary:]:
         assert THOUGHT not in json.dumps(request) and "opaque-1" not in json.dumps(request) and "reasoning_output" not in json.dumps(request)
     for text in (outcome.final, json.dumps(shown), caplog.text):
         assert THOUGHT not in text and "opaque-1" not in text

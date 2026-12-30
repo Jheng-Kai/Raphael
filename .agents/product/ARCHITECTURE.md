@@ -111,7 +111,7 @@ conversation; turning it off hides the one and withdraws the other. The text goe
 chosen provider, and audio is reused by provider, model, voice and text from the
 `speech-cache` folder beside the attachments. Dictation (speech to text) is separate.
 
-There is no voice chat: no spoken Alt+Space answer, voice call, per-member voice or
+There is no voice chat: no answer read aloud, voice call, per-member voice or
 `generate_audio` tool, in the core, the shell or the window (R-BATCH-03). Migrations 22,
 64 and 67 keep their voice columns and voice_calls tables, and the old tts_* settings
 rows and the key stored for the old Fish Audio voice service stay where they are, unread
@@ -348,11 +348,14 @@ intents once, without replaying uncertain private work.
 
 The room status row shares pending-question styling outside ra-scroll and opens the
 shared popover. Reports share conversation-card and message-content's fileChipHTML.
-A task-artifact:<task>:<evidence> handle crosses the existing main-window-only
-open_team_file command. DesktopViewer resolves it through BackgroundService and
-TaskStore, never a caller-supplied filesystem path. The recorded workspace, containment,
-file size and current digest are checked before returning the native path. Readable
-extensions open; executables retain the existing show-in-folder policy.
+A task-artifact:<task>:<evidence> handle identifies a file for the same page as an
+attachment. DesktopViewer resolves it through BackgroundService and TaskStore, checking
+the recorded workspace, containment, file size and current digest. The core checks
+message and team paths against their grants and Library handles against the member’s
+deliveries. The window receives the view through computer.file_view. For raw bytes
+the main-window-only attachment_bytes command checks the source again with the core,
+without exposing the resolved path. The external action keeps the existing native
+open or show-in-folder policy.
 
 Speech and room-scope tool work are not sequential.
 
@@ -466,17 +469,15 @@ pagination completeness, native persistence or live model choices.
 
 ## Owner-PC command boundary
 
-The owner's screen is in reach of a quick question alone (R-PC-01). The one switch is
-`take_snapshot(owner_screen=...)`, set from `AgentService._owner_screen(ask)` (`permissions.owner_screen`: a quick question
-asked at this computer, not nested): without it no snapshot lists or finds the harness `computer` tool or a fixed command,
-so API turns, the CLI MCP server, rooms, exchanges, phone messages, tasks and routines have none in any permission mode, and
-the fast router is asked for a quick question alone. What those turns show on a screen they show on the member's own
-computer. `local__local_exec` and `local__local_job` run hidden on the owner's PC and are listed for every turn and task,
-with the card where one can be shown (R-PC-02); `LocalTools.call` refuses, outside a quick question and in every mode, a
-command that would show something on the owner's screen (`computer/on_screen.py`, R-PC-06), as `_cli_permission` and the
-background CLI loop do for a CLI's own command. A quick question's prompt adds `persona._OWNER_PC_RULES`: the owner's PC is
-its default for everything, and the member's own computer, offered beside it, is used when the message names it; the
-model picks. What follows describes the adapter as built.
+Nothing operates the owner's desktop (R-PC-01): no tool, bridge or shell call moves the pointer, presses keys, reads
+windows, changes the volume or locks the screen. What a turn shows on a screen it shows on the member's own computer.
+`local__local_exec` and `local__local_job` run hidden on the owner's PC and are listed for every turn and task,
+with the card where one can be shown (R-PC-02). A command that opens something on the owner's screen
+(`computer/on_screen.py`, R-PC-06) follows the permission mode in a turn started at this computer
+(`permissions.asked_here`, and `Alarms._asked_here` for the wake of a command such a turn started); everywhere else
+`LocalTools.call`, `_cli_permission` and the background CLI loop refuse it in every mode. One sentence of the shared
+contract (`persona._SHARED_CONTRACT`) says where a page, an app, a file or a folder opens; no list decides it.
+Raphael's shortcut sends an ordinary voice turn of Raphael's main conversation (R-RAPHAEL-02).
 
 `computer/local_tools.py` wraps the existing `VmTools` hub with two pinned tools:
 `local__local_exec` and `local__local_job`. Production API snapshots, authenticated
@@ -486,8 +487,8 @@ The existing shared permission card renders local consent and commands in chat a
 background questions. Persisted cards retain existing app/step kinds; the view
 exposes local_access/local_command. A chat expiry of zero means no timer throughout
 the core and shell; background local questions use 1800 seconds, including the CLI
-bridge's own waiting future. The main window holds no-timer consent; it is not an
-overlay prompt. External chat answers cannot approve.
+bridge's own waiting future. The main window holds consent; nothing is asked on the
+overlay. External chat answers cannot approve.
 
 `local_host.py` is the Windows adapter. It uses the existing Child Job Object/tree
 cleanup, worker_environment filtering and no-window spawn. PowerShell has no profile,
@@ -572,7 +573,6 @@ mechanical boundaries below.
 | A-06 | Main-window core RPC crosses api.ts only; window-hotkeys.ts may forward the shell-only window_hotkey command. | vitest | app/src/architecture.test.ts::core IPC has one frontend boundary |
 | A-07 | Main-window source contains no native selects; rendered checks also reject native time inputs. | vitest | app/src/architecture.test.ts::main templates never introduce native selects |
 | A-08 | Settings keys extend the single DEFAULTS registry without duplicate literal keys. | pytest | core/tests/architecture/test_boundaries.py::test_settings_have_one_unique_registry |
-| A-09 | Open is a generic target_kind/target action rather than a per-site enum. | pytest | core/tests/architecture/test_boundaries.py::test_open_has_no_site_allowlist |
 | A-10 | Literal frontend RPC calls are shell-allowlisted, and every named shell RPC method has a registered production core handler. | pytest, vitest | core/tests/architecture/test_boundaries.py::test_shell_named_rpc_methods_have_registered_core_handlers; app/src/architecture.test.ts::literal frontend RPC calls are allowed by the shell |
 | A-11 | State belongs to the existing stores and migrations; no duplicate settings UI or persistent state registry. | human | Architecture and diff review |
 | A-12 | Core execution remains independently gated for members, rooms, background work and connectors. | human | Native journeys and service/gate tests |
@@ -619,10 +619,8 @@ the controller's recording ownership enables the cancel hook. Release clears tha
 ownership before processing; typed tasks do not acquire it. Configured hotkeys
 and a confirmed Stop command retain their existing native routing.
 
-The overlay's caller-checked `overlay_cancel` is an explicit shell-only command
-like its existing answer command, not a core RPC client. A question temporarily
-resizes the existing overlay upward and inherits the main window's resolved theme;
-it does not create another store or window. Deletion invalidation travels through
+The overlay is a passive view: it has no command that answers or stops anything and
+asks no question. A card waits in the main window. Deletion invalidation travels through
 existing UI events before reloading selected objects. See the conversation,
 dictation, team/rooms and automations feature entries for executable journeys.
 
@@ -1011,7 +1009,7 @@ protocols and synthetic file tests are not live or installed-CLI acceptance.
 agent/capabilities.py owns the shared capability statement and the reasoned exception
 registry. Persona builders consume it for API, CLI and workers; the real production
 offer tests compare complete tool definitions after excluding only named coordination
-tools. The same speaker profile reaches the quick answer and worker/routine prompts.
+tools. The same speaker profile reaches worker/routine prompts.
 TeamContextSnapshot retains the stored role and adds coordination_duty separately.
 
 A foreground private self-handoff uses BackgroundService.handoff and TaskStore.accept_handoff,
@@ -1024,7 +1022,7 @@ RPC, provider, permission bypass or migration is introduced (A-01/03/04/06/08).
 Raphael's draft preference is raphael_draft_first in the single SettingsStore registry,
 default true; members.update accepts only that preference for identity 0. The details
 panel uses the same switch and words for all members. Worker reports share the member
-text contract; the existing fit_text projection derives the quick overlay caption.
+text contract; none of a report's words reach the overlay.
 
 
 ## Sub-workers of a member (`delegate_task`)
@@ -1034,9 +1032,12 @@ BackgroundService.delegate runs it. A call writes its pieces as `worker_tasks` r
 `TaskStore.accept_delegates`: `text` the goal, `done_when` the member's context, `source_turn_id` the turn that asked,
 `parent_task_id` the task that asked when one did, no turn of their own) and queues them on the one pump. The pump counts them
 apart from ordinary work (R-DELEGATE-03): `delegate_parallel` places, one for an API model and two for a CLI,
-independent of the member's own background work and task conversations. `_execute_scoped` runs them as any task, with the differences a sub-worker
-has: no memory, conversation, persona, team or roster, `take_snapshot(child=True)` for its tools, its own model before the
-member's, the member's own `owner_context` for its folder, and the member's gate, cards and permission mode unchanged. Its end
+independent of the member's own background work and task conversations. `_execute_scoped` runs them as the member's own background work, with its
+memory, persona, team, roster, tools, `owner_context`, gate, cards and permission mode. A sub-worker differs in four things: it
+has no conversation, its own model comes before the member's, `STAYS_WITH_THE_CONVERSATION` and `take_snapshot(child=True)` leave
+out what belongs to the conversation, and `Task.conversation_turn_id` files what its tools do under the turn that asked. From
+the owner's chat the call returns at once and the result waits in an alarm row: `Alarms.ended_work` hands it to a running turn
+with that turn's next tool call, else the alarm wakes the member. Everywhere else the call waits: its end
 (`_conclude`) wakes the one call that waits (`_delegate_ended`), which reads the row, the tokens and the files its run counted
 (`TaskRun.files_changed`) and answers the member's tool call with `ToolResult.untrusted`. The call is a held tool call, as
 `ask_member` is: it touches its task's run while it waits (a task's stall time must not end it), it ends at 25 minutes (the worker

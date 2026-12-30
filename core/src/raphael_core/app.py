@@ -19,7 +19,7 @@ from typing import Any
 import keyring
 
 from . import __version__, keychain, paths
-from .agent.device import DeviceActions, NullActions, system_actions
+from .computer.clipboard import copy_to_owner
 from .agent.gate import ToolGate
 from .agent.safety import SafetyGuard, SafetyJudge, SafetyRules
 from .agent.service import AgentService
@@ -28,11 +28,9 @@ from .background.service import BackgroundService
 from .background.tasks import FINAL_STATES
 from .members.service import MembersService
 from .members.rooms import RoomsService
-from .computer.bridge import ShellBridge
 from .agent.drafts import EmailDrafts
 from .agent.permissions import PermissionCards
 from .computer.handback import HandbackCards
-from .computer.run import ComputerRuns
 from .brain import textnorm
 from .brain.db import connect
 from .memory.service import MemoryService
@@ -40,12 +38,10 @@ from .brain.openrouter import (
     ChatToolCall,
     ChatTurn,
     Completion,
-    Decision,
     KeyInfo,
     OpenRouterClient,
     OpenRouterError,
     TextCompletion,
-    ToolPlan,
 )
 from .brain.secrets import CredentialKeyStore, KeyStore, MemoryKeyStore
 from .brain.providers.registry import ProviderRegistry, ProviderRouter
@@ -106,14 +102,7 @@ _TRANSCRIPT_OPEN, _TRANSCRIPT_CLOSE = "<transcript>\n", "\n</transcript>"
 _QUESTION = re.compile(r"<question>\n(.*?)\n</question>", re.DOTALL)
 
 
-_DELEGATE_MARK = "[delegate]"
 _SCRIPT_TOPICS = ("alpha", "beta")
-
-
-def _scripted_delegate(text: str) -> bool:
-    return text.lstrip().startswith(_DELEGATE_MARK)
-
-
 _READ_FILES = "Use read_attachment by index"
 
 
@@ -149,21 +138,7 @@ class EchoClient:
         from .native_journeys import record_model_request
         record_model_request(model, reasoning_effort)
         data: dict
-        if schema_name == "raphael_route":
-            data = {
-                "route": "chat",
-                "command": "none",
-                "needs_weather": False,
-                "needs_search": False,
-                "needs_time": False,
-                "app": "",
-            }
-        elif schema_name == "raphael_reply":
-            question = _QUESTION.search(user)
-            data = {"prefix": "", "text": question.group(1) if question else "", "detail": ""}
-        elif schema_name == "raphael_app":
-            data = {"app": ""}
-        elif schema_name == "raphael_summary":
+        if schema_name == "raphael_summary":
             data = {"summary": "(the fake LLM keeps no summary)"}
         elif schema_name == "raphael_skill_review":
             from .native_journeys import native_skill_review
@@ -187,25 +162,6 @@ class EchoClient:
             latency_ms=0,
         )
 
-    async def decide(self, **kwargs: Any) -> Decision:
-        state = kwargs.get("state")
-        spoken = state.get("utterance", "") if isinstance(state, dict) else ""
-        route = "delegate" if _scripted_delegate(spoken) else "chat"
-        answers = {
-            "route": {"type": "choice", "choice": route, "confidence": 0.99},
-            "command": {"type": "choice", "choice": "none", "confidence": 0.99},
-            "needs_weather": {"type": "noul", "noul": 0.0},
-            "needs_search": {"type": "noul", "noul": 0.0},
-            "needs_time": {"type": "noul", "noul": 0.0},
-        }
-        return Decision(answers=answers, cost_usd=0.0, latency_ms=0)
-
-    async def plan_tools(self, **kwargs: Any) -> ToolPlan:
-        return ToolPlan(
-            calls=[], model="fake/echo", cost_usd=0.0, prompt_tokens=0, completion_tokens=0,
-            latency_ms=0,
-        )  # fmt: skip
-
     async def chat_tools(self, *, messages: list[dict], tools: list[dict], **kwargs: Any) -> ChatTurn:
         from .native_journeys import record_model_request
         from .native_journeys import native_think, wait_for_native_cancel
@@ -217,6 +173,9 @@ class EchoClient:
         task = " ".join(
             str(message.get("content")) for message in messages if message.get("role") == "user"
         )
+        background = "<task>\n" in task
+        if background:
+            task = task.rpartition("<task>\n")[2].partition("\n</task>")[0]
 
         def calling(name: str, arguments: dict) -> ChatTurn:
             raw = json.dumps(arguments)
@@ -252,12 +211,13 @@ class EchoClient:
 
         answers = [str(message.get("content")) for message in messages if message.get("role") == "tool"]
         searches = [answer for answer in answers if 'tool="find_tools"' in answer]
-        results = len(answers) - len(searches)
+        sent = any(call["function"]["name"] == "send_message" for message in messages for call in message.get("tool_calls") or [])
+        results = len(answers) - len(searches) - sent
         reachable = sorted(offered | _found(searches))
         look = next((name for name in reachable if name.endswith("__look")), None)
         slow = next((name for name in reachable if name.endswith("__slow")), None)
         if (look is None and slow is None and not searches and "find_tools" in offered
-                and _DELEGATE_MARK in task and ("look" in task or "slow" in task)):
+                and background and ("look" in task or "slow" in task)):
             return calling("find_tools", {"query": "look slow"})
 
         def using(name: str, arguments: dict) -> ChatTurn:
@@ -267,9 +227,20 @@ class EchoClient:
             return using(slow, {})
         if look is not None and results < len(_SCRIPT_TOPICS):
             return using(look, {"topic": _SCRIPT_TOPICS[results]})
-        if look is None and "local_time" in offered and results == 0:
+        question = _QUESTION.search(task) if not background else None
+        if not question and look is None and "local_time" in offered and results == 0:
             return calling("local_time", {})
-        report = {"prefix": "告", "text": f"The scripted task saw {results} results.", "detail": ""}
+        if sent:
+            return ChatTurn("", [], "fake/echo", 0.0, 0, 0, 0)
+        words = question.group(1) if question else f"The scripted task saw {results} results."
+        if "send_message" in offered:
+            from .worker.guards import schema_of
+            schema = schema_of(tools, "send_message")
+            arguments = {"message": words, "end_turn": True}
+            if isinstance(schema, dict) and "show_options" in schema.get("required", ()):
+                arguments.update(question="Continue?", options=["Continue"], show_options=False)
+            return calling("send_message", arguments)
+        report = {"prefix": "告", "text": words, "detail": ""}
         return ChatTurn(json.dumps(report), [], "fake/echo", 0.0, 0, 0, 0)
 
     async def chat_text(self, **kwargs: Any) -> TextCompletion:
@@ -628,6 +599,9 @@ async def _messaging_answer(app: "App", reply: dict, language: str) -> str:
     from .services.artifacts import turn_files
     from .answer_forms import forms_plain_text
     shown = [m for m in (reply.get("messages") or []) if isinstance(m, str) and m.strip()]
+    if reply.get("turn_id") and (history := getattr(app.agent, "_history", None)):
+        rows = history.messages([reply["turn_id"]]).get(reply["turn_id"], ())
+        shown = [m["text"] for m in rows if m["kind"] == "reply"] or shown
     parts = [forms_plain_text(m) for m in plain_replies(shown or [reply.get("text", "")])]
     if reply.get("status") == "done" and type(reply.get("turn_id")) is int:
         from .messaging.words import question_text
@@ -650,7 +624,6 @@ class App(Router):
         fake_llm: bool = False,
         manager: ModelManager | None = None,
         load_kit: Callable[[], Any] | None = None,
-        agent_actions: DeviceActions | None = None,
         memory_dir: Path | None = None,
         model_client: Any | None = None,
         agent_tool_observer: Callable[..., None] | None = None,
@@ -753,8 +726,6 @@ class App(Router):
             speech_output=self.speech_output,
         )
         self.services.register(self)
-        if agent_actions is None:
-            agent_actions = NullActions() if fake_llm else system_actions()
         self.integrations = IntegrationsService(self._conn, data_dir, self.vault, notify=self.notify)
         self.integrations.register(self)
         from .native_journeys import GmailJourneyVault, gmail_enabled, catalog_enabled
@@ -785,7 +756,7 @@ class App(Router):
                           enabled=native_computers)
         from .computer.viewer import DesktopViewer
         self.desktop_viewer = DesktopViewer(self.vm, member_exists=lambda member: member == 0 or self._conn.execute("SELECT 1 FROM members WHERE id=?", (member,)).fetchone() is not None,
-                                            copy_to_owner=getattr(agent_actions, "copy_to_clipboard", None),
+                                            copy_to_owner=None if fake_llm else copy_to_owner,
                                             stored_path=lambda key: self.attachment_store.owned_path(key, owner_approved=True))
         self.desktop_viewer.register(self)
         self.tool_hub = VmTools(self.integrations, self.vm, attachments=self.attachment_store, conn=self._conn)
@@ -808,8 +779,9 @@ class App(Router):
         from .services.attachments import MAX_FILE_BYTES
         from .agent.cli.images import CodexImages
         from .agent.cli.discovery import CliBrains
+        cli_brains = CliBrains(commands={} if fake_llm else None, notify=self._agent_notice, settings=self.providers.settings)
         self.generation = Generation(self.providers, self.attachment_store,
-            subscription_images=CodexImages(brains=CliBrains(commands={}) if fake_llm else None, settings=self.providers.settings),
+            subscription_images=CodexImages(brains=cli_brains),
             fetcher=PageFetcher(media=True, media_types=("image/png", "image/jpeg", "image/webp", "video/mp4"), max_bytes=MAX_FILE_BYTES, max_seconds=120,
                                 transport=offline_transport() if fake_llm else None))
         self.tool_hub = GenerationTools(self.tool_hub, self.generation, self._conn,
@@ -835,14 +807,10 @@ class App(Router):
             zone=self.zone,
         )
         self.background.register(self)
-        self.computer_bridge = ShellBridge(self.notify)
-        self.computer_bridge.register(self)
-        self.computer = ComputerRuns(self.computer_bridge)
-        self.permissions = PermissionCards(self._conn, self.computer, notify=self._agent_notice)
-        self.permissions.register(self)
+        self.permissions = PermissionCards(self._conn, notify=self._agent_notice)
         self.drafts = EmailDrafts(self._conn, self.integrations, self.gate, notify=self._agent_notice)
         self.drafts.register(self)
-        self.handbacks = HandbackCards(self._conn, self.computer, notify=self._agent_notice, permissions=self.permissions)
+        self.handbacks = HandbackCards(self._conn, notify=self._agent_notice)
         self.handbacks.register(self)
         memory_root = paths.memory_dir(data_dir) if memory_dir is None else memory_dir
         paths.owner_only_directory(memory_root)
@@ -881,7 +849,7 @@ class App(Router):
         self.desktop_viewer.teaching = Teaching(self.desktop_viewer, self.members, self.memory)
         self.desktop_viewer.teaching.register(self)
         self.rooms = RoomsService(self._conn, members=self.members, background=self.background,
-                                  notify=self.notify, transcribe=self._transcribe_room,
+                                  notify=self.notify,
                                   attachment_store=self.attachment_store)
         self.rooms.register(self)
         self.rooms.summaries.summarize = self.memory.summarize_room
@@ -890,13 +858,11 @@ class App(Router):
             self._conn,
             self.client,
             self.keys,
-            actions=agent_actions,
+            cli_brains=cli_brains,
             plugins=self.tool_hub,
-            models=self.brain.known_models,
             gate=self.gate,
             background=self.background,
             notify=self._agent_notice,
-            computer=self.computer,
             memory=self.memory,
             event_index=self._event_index,
             services=self.services,
@@ -913,6 +879,7 @@ class App(Router):
         )
         for tools in (self.agent._tools, self.background._tools):
             tools.withholding = self.login_vault.withholding
+        self.agent.spoken.background, self.agent.spoken.open_here = self.background, self.members.open_here
         self.agent.register(self)
         self.desktop_viewer.problem_note = self.agent.computer_view_problem
         self.register("integrations.card_close", self.agent.close_waiting_card)
@@ -944,7 +911,7 @@ class App(Router):
         self.members.timezone_seen = self.zone.note
         self.agent.member_folders = self.background.member_folders = self.members.member_folders = self.vm.local_folders
         self.background.use_team(self.members, self.agent.team_tool)
-        self.background.use_owner_tools(self.agent.background_owner_tool)
+        self.background.use_owner_tools(self.agent.background_owner_tool, self.agent.side_chats.offer_task)
         self.background.use_attachment_store(self.attachment_store)
         self.background.owner_questions.on_cancel = self.agent.cancel_owner_card
         self.agent.sync_owner_cards()
@@ -964,6 +931,7 @@ class App(Router):
         self.members.add_waiting_source(self.proactive.waiting_cards)
         self.handbacks.needs_owner = self.members.needs_input
         self.background.use_member_names(self.members.name_of)
+        self.desktop_viewer.library_path = self.members.library_path
         self.desktop_viewer.task_artifact = self.background.artifact_path
         def panel_workspaces(member):
             own, team = self.vm.local_folders(member)
@@ -1362,10 +1330,7 @@ class App(Router):
         reply = self.agent.stored_reply(turn_id)
         return None if reply is None else await _messaging_answer(self, reply, language)
 
-    async def _transcribe_room(self, audio: bytes, language: str) -> str:
-        return await self._transcribe_from_messaging(audio, language, cleanup=True)
-
-    async def _transcribe_from_messaging(self, audio: bytes, language: str, *, cleanup: bool = False) -> str:
+    async def _transcribe_from_messaging(self, audio: bytes, language: str) -> str:
         from .device.dictation import dictionary_hints
         from .messaging import voice
 
@@ -1383,24 +1348,6 @@ class App(Router):
         heard = await asyncio.to_thread(hear)
         if not heard.strip():
             return ""
-        if cleanup:
-            import io
-            import wave
-
-            try:
-                with wave.open(io.BytesIO(audio)) as clip:
-                    seconds = clip.getnframes() / clip.getframerate()
-            except (wave.Error, EOFError):
-                seconds = 0
-            try:
-                result = await self.call("brain.finalize_dictation", {
-                    "raw_text": heard, "audio_seconds": seconds, "stt_ms": 0,
-                    "purpose": "agent", "target_app": None,
-                })
-                if isinstance(result.get("text"), str):
-                    return result["text"]
-            except Exception as exc:
-                logger.warning("Could not finalize room speech: %s", type(exc).__name__)
         try:
             text = (await self.call("brain.normalize_transcript", {"raw_text": heard}))["text"]
             return text if isinstance(text, str) else heard
@@ -1414,18 +1361,25 @@ class App(Router):
 
     def notify(self, method: str, params: dict) -> None:
         if method == "agent.turn" and (row := self._conn.execute(
-                "SELECT member_id FROM agent_turns WHERE id=?", (params.get("turn_id"),)).fetchone()) is not None:
-            params = {**params, "member_id": row[0] or 0}
+                "SELECT member_id,conversation_id,session_id,source FROM agent_turns WHERE id=?", (params.get("turn_id"),)).fetchone()) is not None:
+            params = {**params, "member_id": row["member_id"] or 0}
+            if row["source"] == "panel":
+                from .agent.side_place import panel_id
+                params.update(chat_id=panel_id(row["session_id"]), conversation_id=row["conversation_id"])
         super().notify(method, params)
 
     def _agent_notice(self, method: str, params: dict) -> None:
         if method == "agent.turn" and type(params.get("turn_id")) is int and not params.get("activity_only"):
             if hasattr(self, "agent"):
                 asyncio.get_running_loop().call_soon(self.agent.sync_owner_cards)
-            self.members.turn_arrived(params["turn_id"])
+                asyncio.get_running_loop().call_soon(self.agent.spoken.look)
+            self.members.turn_arrived(params["turn_id"], notice=not self._spoken_here(params["turn_id"]))
             self.rooms.turn_arrived(params["turn_id"])
             self._tell_proactive("look_soon", True)
         self.notify(method, params)
+
+    def _spoken_here(self, turn_id: int | None) -> bool:
+        return hasattr(self, "agent") and self.agent.spoken.follows(turn_id)
 
     async def call(self, method: str, params: dict | None = None) -> Any:
         result = await super().call(method, params)
@@ -1444,24 +1398,29 @@ class App(Router):
 
     def _worker_notice(self, method: str, params: dict) -> None:
         self.notify(method, params)
+        if hasattr(self, "agent"):
+            asyncio.get_running_loop().call_soon(self.agent.spoken.look)
+        task = self.background.task(params["task_id"]) if type(params.get("task_id")) is int else None
+        if task and task.conversation_turn_id and method in ("background.question", "worker.changed"):
+            if self.agent.side_chats.changed(task.conversation_turn_id):
+                return
         if method == "background.question" and params.get("state") == "waiting":
-            if type(params.get("member_id")) is int and not self.background.of_task(self.background.task(params.get("task_id"))):
+            if type(params.get("member_id")) is int and not self.background.of_task(task) and not self._spoken_here(task and task.turn_id):
                 self.members.needs_input(params["member_id"])
             self._tell_chat_to_answer_here(params.get("task_id"))
             return
         if method == "worker.changed":
             self._tell_proactive("worker_changed", params.get("task_id"), params.get("state"))
         if method == "worker.changed" and params.get("state") in FINAL_STATES:
-            ended = self.background.task(params["task_id"]) if type(params.get("task_id")) is int else None
+            ended = task
             if ended is not None and ended.turn_id:
-                self.members.turn_arrived(ended.turn_id)
+                self.members.turn_arrived(ended.turn_id, notice=not self._spoken_here(ended.turn_id))
                 self.rooms.turn_arrived(ended.turn_id)
             if (ended is not None and ended.quiet and ended.member_id and ended.scope == "private"
                     and ended.routine_id is None and ended.report_room_id is None and ended.parent_task_id is None):
                 method = "worker.report"
         if method != "worker.report" or type(params.get("task_id")) is not int:
             return
-        task = self.background.task(params["task_id"])
         if task is None or not self.messaging.handles(task.session_id):
             return
         if task.report_text is None:
@@ -1525,7 +1484,7 @@ class App(Router):
         if self._closed or self._deferred_started:
             return
         self._deferred_started = True
-        starts = [self.vm.start_monitor, self.agent.prewarm, self.memory.start, self.members.start, self.rooms.start,
+        starts = [self.vm.start_monitor, self.memory.start, self.members.start, self.rooms.start,
                   self.connectors.start_watch, self.proactive.start_routines]
         if self.cli_records is not None:
             starts.append(self.cli_records.start)

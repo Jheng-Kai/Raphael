@@ -44,8 +44,8 @@ def test_every_speaker_gets_the_same_tools_and_capabilities(path, primary):
         if path == "cli":
             prompt = persona.cli_system_prompt(**{**fields, "name": None if speaker.is_raphael else speaker.name})
         elif path == "api":
-            prompt = (persona.system_prompt("answer") if speaker.is_raphael else
-                      persona.member_system_prompt("answer", **fields))
+            prompt = (persona.system_prompt() if speaker.is_raphael else
+                      persona.member_system_prompt(**fields))
         else:
             prompt, _ = _prompts("Work", {}, [], RunLimits(), speaker=speaker)
         prompts.append(prompt)

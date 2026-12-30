@@ -67,7 +67,9 @@ async def test_a_member_with_an_old_empty_tool_list_can_search_and_create_a_rout
     assert team.members.store.routines(0) == []
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     messages = [m for m in turn["messages"] if not is_action(m["text"])]
-    assert [m["kind"] for m in messages] == ["thinking", "reply", "progress", "event", "reply"]
+    assert [m["kind"] for m in messages] == ["event", "reply"]
+    assert all(note not in str(messages) for note in ("確認新聞來源", "找今天的新聞", "我來安排"))
+    assert messages[-1]["text"] == result["text"]
     receipt = json.loads(messages[-2]["text"])
     assert receipt["text"] == "已建立例行任務 · 每天 08:00 日文練習"
     assert receipt["type"] == "routine" and receipt["id"] == routine.id and receipt["name"] == routine.title
@@ -81,7 +83,6 @@ async def test_a_member_cannot_open_an_app_on_the_owners_pc_from_any_conversatio
     for source in ("app", "telegram"):
         client.chats = [chat("Opening it.", ("open", {"target_kind": "url", "target": "https://example.com"})), live_said("I cannot open it here.")]
         await typed(rig, "Open example.com", teacher.id, source=source)
-        assert rig.actions.calls == []
 
 
 def test_the_tool_offers_every_schedule_the_engine_runs():

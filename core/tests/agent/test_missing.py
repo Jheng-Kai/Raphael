@@ -26,10 +26,10 @@ def test_unknown_is_not_a_missing_key():
     assert missing_for("disabled", "computer").state == "off"
 
 
-async def test_an_unavailable_provider_never_asks_for_an_openrouter_key(conn, actions):
+async def test_an_unavailable_provider_never_asks_for_an_openrouter_key(conn):
     registry = ProviderRegistry(conn, object(), MemoryKeyStore(), credential=lambda _: MemoryKeyStore())
     registry.settings.set("agent_model", "@removed:chosen")
-    rig = Rig(conn, ProviderRouter(registry, object()), actions)
+    rig = Rig(conn, ProviderRouter(registry, object()))
     try:
         result = await rig.call("agent.ask", {"session_id": "missing", "text": "Hello", "ui_language": "zh-TW", "source": "app"})
         assert "OpenRouter" not in result["text"]
@@ -49,14 +49,13 @@ async def test_an_unavailable_provider_never_asks_for_an_openrouter_key(conn, ac
 ])
 def test_stored_steps_show_provider_repair_metadata_and_omit_helper_notices(reason, detail, requirement, repair, conn):
     from raphael_core.agent.history import AgentHistory
-    from raphael_core.agent.steps import Step
-    from raphael_core.agent.service import _step_view
+    from raphael_core.agent.steps import Step, step_view
     history = AgentHistory(conn)
     tool = 'provider' if reason == 'provider_broken' else 'read_attachment'
     turn = history.add(session_id='prerequisite', question='Read', route='answer', source='app', scope='private', prefix='', text='', status='error')
     history.add_steps(turn, [Step('model' if tool == 'provider' else 'tool', tool, None, 'error' if reason else 'ok', 1, reason, detail=detail)])
     (step,) = history.steps([turn])[turn]
-    view = _step_view(step)
+    view = step_view(step)
     if requirement is None:
         assert 'missing' not in view
     else:

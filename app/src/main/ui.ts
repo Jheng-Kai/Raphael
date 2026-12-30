@@ -182,6 +182,17 @@ export function sel(options: Choice[], current: string, label: string, attrs = "
   );
 }
 
+export function tabTarget(event: KeyboardEvent, root: HTMLElement): HTMLElement | undefined {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+  const items = [...root.querySelectorAll<HTMLElement>('[role="tab"]')], at = items.indexOf(event.target as HTMLElement);
+  if (at < 0) return;
+  const next = { ArrowRight: (at + 1) % items.length, ArrowLeft: (at + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  event.stopPropagation();
+  return items[next];
+}
+
 export interface TabItem {
   id: string;
   label: string;
@@ -277,7 +288,7 @@ export const pageBar = (back: string, title: string, actions = "", attrs = ""): 
   `<header class="page-bar"${attrs}>${back}<div class="page-bar-t">${title}</div>` +
   `${actions ? `<div class="page-bar-act">${actions}</div>` : ""}</header>`;
 
-export const sendGlyph = (): string => `<svg class="cmp-plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 20.85 12.92a1 1 0 0 0 0-1.84L3.4 3.6a1 1 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91Z"/></svg>`;
+export const sendGlyph = (): string => `<svg class="cmp-plane" viewBox="-2 0 24 24" aria-hidden="true"><path d="M3.4 20.4 20.85 12.92a1 1 0 0 0 0-1.84L3.4 3.6a1 1 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91Z"/></svg>`;
 
 export const iconBtn = (name: IconName, label: string, attrs = "", cls = "", options: { danger?: boolean } = {}): string => iconButton(name, label, attrs, `row${cls ? " " + cls : ""}`, options);
 
@@ -1246,7 +1257,7 @@ class Toaster implements Notifier {
 
   private add(toast: HTMLElement, duration: number, refresh: () => void, origin?: HTMLElement): void {
     const layer = toastLayer(), host = this.container(layer);
-    const composer = layer ? undefined : origin ?? toastComposer(), place = toastPlace();
+    const composer = layer ? undefined : origin?.parentElement?.closest<HTMLElement>(".composer") ?? origin ?? toastComposer(), place = toastPlace();
     const text = toast.querySelector("span")?.textContent;
     if (toast !== this.undoToast && text) {
       for (const [other, notice] of this.notices) {

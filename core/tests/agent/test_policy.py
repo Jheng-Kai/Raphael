@@ -5,7 +5,6 @@ import pytest
 from raphael_core.agent.policy import (
     CONFIRM_TIMEOUT_MS,
     CONFIRM_TIMEOUT_S,
-    UNATTENDED_WAIT_MS,
     UNATTENDED_WAIT_S,
     Action,
     Approval,
@@ -315,7 +314,7 @@ def test_a_core_that_started_again_has_no_questions_so_an_old_yes_finds_nothing(
 
 
 def test_a_question_nobody_sits_at_waits_thirty_minutes_not_ten(confirmations, clock):
-    assert UNATTENDED_WAIT_S == 1800.0 and UNATTENDED_WAIT_MS == 1_800_000
+    assert UNATTENDED_WAIT_S == 1800.0
     attended = open_one(confirmations, turn=1)
     unattended = confirmations.open("s1", 2, Action("write", {"text": "x"}), Tier.T2, "en", wait_s=UNATTENDED_WAIT_S)
     clock.now += CONFIRM_TIMEOUT_S + 1

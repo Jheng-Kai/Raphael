@@ -226,3 +226,14 @@ async def test_cancel_wait_is_inert_outside_native_and_cancellable_inside(monkey
     pending.cancel()
     with pytest.raises(asyncio.CancelledError):
         await pending
+
+
+async def test_the_native_member_home_fixture_signs_in_through_the_server(tmp_path, monkeypatch):
+    from raphael_core.native_journeys import bot_homes_brain
+
+    monkeypatch.setenv("RAPHAEL_TEST_NATIVE", "1")
+    monkeypatch.setenv("RAPHAEL_TEST_NATIVE_HOMES", "1")
+    brains = bot_homes_brain(True, tmp_path)
+    assert (await brains._one("codex"))["available"]
+    assert brains.signins.current("codex").account == "native-home"
+    assert not list(tmp_path.rglob("auth.json"))

@@ -10,13 +10,14 @@ from .guards import canonical
 from .tool_results import CHECK_EXISTING_EFFECT
 from .web_names import OFFER_SEARCHES, WEB_ACTIONS
 
-CARD_GUIDE = ("<harness_note>Things to choose from go in a card, not in a list or a picture. For flights, hotels and products try "
-              "search_flights, search_hotels and search_products first. Restaurants, shops, sights and deliveries: show_items. "
-              "Cars and events: show_trip. find_tools returns their inputs.</harness_note>")
-CARD_SOURCES = {*OFFER_SEARCHES, "weather", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip"}
+CARD_GUIDE = ("<harness_note>Use find_tools for clickable cards. Try a named site first and say if unreadable. "
+              "Search for products in requested or local stores, then read_offers on the pages. "
+              "Flights and hotels: search_flights (Kiwi.com), search_hotels (trivago), other sites, cars and events: show_trip. "
+              "Places and deliveries: show_items. Pictures cannot be clicked.</harness_note>")
+CARD_SOURCES = {*OFFER_SEARCHES, "read_offers", "weather", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip"}
 COMMANDS = frozenset({"vm_exec", "local_exec"})
 NEVER_RAN = frozenset({"exit 126", "exit 127"})
-FAILURE_TOLERANT = COMMANDS | {"web_read"}
+FAILURE_TOLERANT = COMMANDS | {"web_read", "read_offers"}
 READ_ONLY = frozenset({
     *WEB_ACTIONS, "read_attachment", "weather", "map", "stock_quote", "finance_card", "sports_scores", "show_items", "show_trip", "local_time", "memory_read", "history_search",
     "session_search", "session_read", "skill_read", "self_check", "raphael_help", "find_tools",

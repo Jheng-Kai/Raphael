@@ -80,7 +80,7 @@ def test_a_question_card_written_for_a_chat_is_not_english_in_another_language(l
 
 
 NOT_OWNER_COPY = {
-    "agent/persona.py": 4,
+    "agent/persona.py": 3,
     "brain/raphael_split.py": 1,
     "brain/cleanup.py": 1, "brain/cloud_stt.py": 1, "device/stt.py": 1,
     "computer/vm_tools.py": 3,

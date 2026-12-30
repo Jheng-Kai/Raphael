@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+import { composerWave, voiceLevel, waveColumns } from "./composer-wave";
+import { recording } from "./test-support/voice";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { draftFileHTML } from "./attachments";
-const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),ownerQuestionAnswer:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
+const api=vi.hoisted(()=>({composerVoice:vi.fn(),ownerQuestionAnswer:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
 vi.mock("./api",()=>api);
-import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
+import { createChatComposer, permissionWordFits } from "./chat-composer";
 import { richFieldOf } from "./composer-rich-field";
 import { watchChipRows } from "./chip-scroll";
 import { setLocale, t } from "./i18n";
@@ -12,7 +14,7 @@ import { readFileSync } from "node:fs";
 
 const isMic = (button: Element): boolean => { const icon = document.createElement("template"); icon.innerHTML = ico("mic"); return button.childElementCount === 1 && button.firstElementChild!.isEqualNode(icon.content.firstElementChild); };
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
-beforeEach(()=>{document.body.innerHTML="";vi.clearAllMocks();setLocale("en");api.core.mockImplementation(async method => method === "settings.get" ? { settings: { action_mode: "ask" } } : {});});
+beforeEach(()=>{document.body.innerHTML="";vi.clearAllMocks();api.composerVoice.mockReset();setLocale("en");api.core.mockImplementation(async method => method === "settings.get" ? { settings: { action_mode: "ask" } } : {});});
 const composers: ReturnType<typeof createChatComposer>[] = [];
 const compose: typeof createChatComposer = options => { const view = createChatComposer(options); composers.push(view); return view; };
 afterEach(() => { for (const view of composers.splice(0)) view.dispose(); });
@@ -333,14 +335,113 @@ test("全部允許 is entered only through the red delete dialog, and Cancel kee
  expect(view.el.querySelector(".cmp-mode span")!.textContent).toBe("Allow all");
  expect(view.el.querySelector<HTMLElement>(".cmp-mode")!.dataset.mode).toBe("bypass");
 });
-test("voice shows Send while recording and its next press delivers the combined draft once",async()=>{
- const stopTrack=vi.fn(),stop=vi.fn();let recorder:any;Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop:stopTrack}]})}});
- vi.stubGlobal("MediaRecorder",class {state="inactive";onstop?:()=>void;ondataavailable?:(e:any)=>void;constructor(){recorder=this;}start(){this.state="recording";}stop(){stop();this.state="inactive";this.onstop?.();}});
- vi.stubGlobal("AudioContext",class {decodeAudioData=async()=>({numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0,0.5])});close=async()=>{};});
- api.roomTranscribe.mockResolvedValue({text:"Please use Sample Tool Ex"});const {view,send}=mount();view.setDraft("Typed first");view.el.querySelector<HTMLButtonElement>(".cmp-voice")!.click();await flush();expect(view.el.dataset.taskState).toBe("recording");expect(view.el.querySelector(".cmp-voice .cmp-plane")).not.toBeNull();expect(recorder.state).toBe("recording");expect(stop).not.toHaveBeenCalled();
- expect(view.el.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(true);view.el.querySelector<HTMLButtonElement>(".cmp-voice")!.click();await flush();expect(stop).toHaveBeenCalledOnce();expect(stopTrack).toHaveBeenCalledOnce();expect(send).toHaveBeenCalledExactlyOnceWith("Typed first Please use Sample Tool Ex", []);expect(view.input.value).toBe("");expect(api.roomTranscribe).toHaveBeenCalledOnce();
- vi.unstubAllGlobals();
+function voiceRun() {
+  const run = recording();
+  api.composerVoice.mockImplementationOnce(run.open);
+  return run;
+}
+
+test("voice shows Send while recording and its next press delivers the combined draft once", async () => {
+  const run = voiceRun(), { view, send } = mount();
+  view.setDraft("Typed first");
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  mic.click();
+  expect(mic.disabled).toBe(true);
+  expect(view.el.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(true);
+  run.send({ phase: "listening" });
+  expect(view.el.dataset.taskState).toBe("recording");
+  expect(mic.querySelector(".cmp-plane")).not.toBeNull();
+  expect(mic.getAttribute("aria-pressed")).toBe("true");
+  expect(run.edge.mock.calls.flat()).toEqual(["start", "up"]);
+  mic.click();
+  expect(run.edge.mock.calls.flat()).toEqual(["start", "up", "down", "up"]);
+  run.send({ phase: "processing" });
+  expect(mic.getAttribute("aria-label")).toBe("Send");
+  expect(mic.disabled).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  run.send("Please use Sample Tool Ex");
+  run.send("Duplicate");
+  await flush();
+  expect(send).toHaveBeenCalledExactlyOnceWith("Typed first Please use Sample Tool Ex", []);
+  expect(view.input.value).toBe("");
+  expect(isMic(mic)).toBe(true);
+  expect(api.composerVoice).toHaveBeenCalledOnce();
 });
+
+test("the microphone shares the plus surface and a recording shares the Send fill", () => {
+  const styles = readFileSync("src/main/styles.css", "utf8");
+  const composer = readFileSync("src/main/agent.css", "utf8");
+  expect(composer).toMatch(/\.composer\[data-recording\] \.cmp-bar :is\(\.cmp-mode, \.cmp-work, \.cmp-model\) \{ display: none; \}/);
+  expect(composer).toMatch(/\.composer\[data-recording\] \.cmp-wave \{ display: block; flex: 1;/);
+  expect(composer).toMatch(/\.cmp-wave \{[^}]*min-width: 0;[^}]*color: var\(--text\)/);
+  expect(composer).toMatch(/\.btn\.cmp-keep \{ flex: none; width: var\(--pa-cmp-btn\); height: var\(--pa-cmp-btn\);[^}]*border-radius: var\(--r-pill\); background: var\(--fill\)/);
+  const { view } = mount();
+  const mic = view.el.querySelector(".cmp-voice")!;
+  const neutral = ".page-agent .cmp-bar .btn:is(.cmp-attach, .cmp-voice)";
+  expect(styles).toContain(neutral + " { width: var(--pa-cmp-btn);");
+  expect(styles).toContain(neutral + ':is(:hover, [aria-expanded="true"]):not(:disabled) { background: var(--float-ctl-hover);');
+  expect(styles).toContain(neutral + ":active:not(:disabled) { background: var(--pressed);");
+  expect(mic.matches(".composer .cmp-bar .cmp-pair .btn:not(.task-action, .icon)")).toBe(true);
+  const run = voiceRun();
+  view.el.querySelector<HTMLButtonElement>(".cmp-voice")!.click();
+  run.send({ phase: "listening" });
+  expect(mic.matches(".btn.task-action")).toBe(true);
+  expect(styles).not.toMatch(/\.cmp-voice[^{}]*aria-pressed[^{}]*\{[^}]*background:\s*transparent/);
+  expect(composer).toMatch(/\.composer \.cmp-bar \.cmp-pair \.btn\.task-action \{[^}]*background: var\(--round-fill, var\(--accent\)\)[^}]*color: var\(--round-ink, var\(--on-accent\)\)/);
+  expect(composer).toContain(":is(.mb-chat, .side-chat)[data-member-bubble] .composer .cmp-pair { --round-fill: var(--member-bubble); --round-ink: var(--mic-ink);");
+});
+
+test.each(["pointer", "Enter", " "] as const)("holding the microphone with %s releases once and returns speech to its box", async key => {
+  const run = voiceRun(), send = vi.fn().mockResolvedValue(undefined);
+  const view = compose({ placeholder: () => "Message", send, holdToTalk: () => true });
+  document.body.append(view.el);
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  if (key === "pointer") {
+    mic.setPointerCapture = vi.fn();
+    mic.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 2, button: 0 }));
+    expect(mic.setPointerCapture).toHaveBeenCalledWith(2);
+  } else {
+    mic.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    mic.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, repeat: true }));
+  }
+  run.send({ phase: "listening" });
+  expect(run.edge.mock.calls.flat()).toEqual(["start"]);
+  expect(view.el.querySelector<HTMLButtonElement>(".cmp-keep")!.hidden).toBe(true);
+  expect(view.el.querySelector(".cmp-voice")).toBe(mic);
+  if (key === "pointer") {
+    mic.dispatchEvent(new PointerEvent("pointerup", { pointerId: 2 }));
+    mic.dispatchEvent(new PointerEvent("lostpointercapture", { pointerId: 2 }));
+    mic.dispatchEvent(new MouseEvent("click", { detail: 1 }));
+  } else document.dispatchEvent(new KeyboardEvent("keyup", { key }));
+  expect(run.edge.mock.calls.flat()).toEqual(["start", "up"]);
+  run.send({ phase: "processing" });
+  run.send("The answer");
+  await flush();
+  expect(send).toHaveBeenCalledExactlyOnceWith("The answer", []);
+});
+
+test("a toggle keypress in another box cannot take the recording or its words", async () => {
+  const run = voiceRun(), first = mount(), other = mount();
+  const firstKey = first.view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  const secondKey = other.view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  const press = (key: HTMLButtonElement) => {
+    key.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
+  };
+  press(firstKey);
+  run.send({ phase: "listening" });
+  press(secondKey);
+  expect(isMic(secondKey)).toBe(true);
+  expect(api.composerVoice).toHaveBeenCalledOnce();
+  expect(run.edge.mock.calls.flat()).toEqual(["start", "up"]);
+  press(firstKey);
+  expect(run.edge.mock.calls.flat()).toEqual(["start", "up", "down", "up"]);
+  run.send("Here");
+  await flush();
+  expect(first.send).toHaveBeenCalledExactlyOnceWith("Here", []);
+  expect(other.send).not.toHaveBeenCalled();
+});
+
 test("the permission's word shows exactly while the row holds it beside the model's first letters, and does not flicker at the edge (R-UI-160)", () => {
   const row = { fixed: 64, gaps: 12, modeWide: 90, modelNeed: 118 };
   expect(permissionWordFits({ ...row, room: 284, shown: true })).toBe(true);
@@ -350,152 +451,246 @@ test("the permission's word shows exactly while the row holds it beside the mode
   expect(permissionWordFits({ ...row, room: 285, shown: false })).toBe(true);
 });
 
-test("WAV encoding produces mono PCM with correct sample rate and clipping",()=>{
- const bytes=wavBytes([new Float32Array([-2,0,2])],16000),view=new DataView(bytes.buffer);expect(new TextDecoder().decode(bytes.slice(0,4))).toBe("RIFF");expect(view.getUint32(24,true)).toBe(16000);expect(view.getUint16(22,true)).toBe(1);expect(view.getInt16(44,true)).toBe(-32768);expect(view.getInt16(48,true)).toBe(32767);
-});
-
 test("speech completion cannot automatically submit text placed by a page", async () => {
- Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop(){}}]})}});
- vi.stubGlobal("MediaRecorder",class {state="inactive";onstop?:()=>void;start(){this.state="recording";}stop(){this.state="inactive";this.onstop?.();}});
- vi.stubGlobal("AudioContext",class {decodeAudioData=async()=>({numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])});close=async()=>{};});
- api.roomTranscribe.mockResolvedValue({text:"Owner dictation"});
- try {
-  const {view,send}=mount();view.placePageText("p1","Page words");
-  const voice=view.el.querySelector<HTMLButtonElement>('.cmp-voice')!;
-  voice.click();await flush();voice.click();await flush();
+  const run = voiceRun(), { view, send } = mount();
+  view.placePageText("p1", "Page words");
+  const voice = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  voice.click();
+  run.send({ phase: "listening" });
+  voice.click();
+  run.send("Owner dictation");
+  await flush();
   expect(send).not.toHaveBeenCalled();
   expect(view.input.value).toBe("Page words Owner dictation");
-  view.el.requestSubmit();await flush();
-  expect(send).toHaveBeenCalledExactlyOnceWith("Page words Owner dictation",[]);
- } finally {vi.unstubAllGlobals();}
+  view.el.requestSubmit();
+  await flush();
+  expect(send).toHaveBeenCalledExactlyOnceWith("Page words Owner dictation", []);
 });
 
-test("denied microphone permission says why and preserves the typed draft", async () => {
- Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn().mockRejectedValue(new DOMException("denied","NotAllowedError"))}});
- const {view,send}=mount();view.setDraft("Keep my words");view.el.querySelector<HTMLButtonElement>('.cmp-voice')!.click();await flush();
- expect(document.querySelector('.toasts')?.textContent).toContain('Microphone access was denied');
- expect(view.input.value).toBe('Keep my words');expect(send).not.toHaveBeenCalled();
+test("a microphone refusal from the shell preserves the typed draft and resets the button", () => {
+  const run = voiceRun(), { view, send } = mount();
+  view.setDraft("Keep my words");
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  const placeholder = view.input.placeholder;
+  mic.click();
+  expect(view.el.dataset.recording).toBeUndefined();
+  expect(view.el.querySelector(".cmp-voice-state")!.textContent).toBe("");
+  expect(view.input.placeholder).toBe(placeholder);
+  expect(isMic(mic)).toBe(true);
+  expect(mic.disabled).toBe(true);
+  run.send({ notice: "Microphone unavailable" });
+  run.send({ phase: "failed" });
+  expect(document.querySelector(".toasts")!.textContent).toContain("Microphone unavailable");
+  expect(view.input.value).toBe("Keep my words");
+  expect(mic.disabled).toBe(false);
+  expect(isMic(mic)).toBe(true);
+  expect(send).not.toHaveBeenCalled();
 });
 
 test("a cancelled permission request cannot release a later recording", async () => {
- let reject!:(error:Error)=>void;const stopTrack=vi.fn();
- Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn().mockImplementationOnce(()=>new Promise((_resolve,no)=>{reject=no;})).mockResolvedValue({getTracks:()=>[{stop:stopTrack}]})}});
- vi.stubGlobal("MediaRecorder",class {state="inactive";onstop?:()=>void;start(){this.state="recording";}stop(){this.state="inactive";this.onstop?.();}});
- try {
-  const {view,send}=mount(),voice=view.el.querySelector<HTMLButtonElement>('.cmp-voice')!;
-  voice.click();await flush();view.input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await flush();
-  voice.click();await flush();reject(new Error('Late old permission failure'));await flush();
-  expect(view.el.dataset.taskState).toBe('recording');expect(stopTrack).not.toHaveBeenCalled();expect(send).not.toHaveBeenCalled();
-  view.input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await flush();
- } finally {vi.unstubAllGlobals();}
+  const first = voiceRun(), next = voiceRun(), { view, send } = mount();
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  mic.click();
+  view.input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(first.edge).toHaveBeenLastCalledWith("cancel");
+  mic.click();
+  next.send({ phase: "listening" });
+  first.send({ phase: "failed" });
+  await flush();
+  expect(view.el.dataset.taskState).toBe("recording");
+  expect(next.edge.mock.calls.flat()).toEqual(["start", "up"]);
+  expect(send).not.toHaveBeenCalled();
 });
 
-test.each([false,true])("unrecognized or failed speech retains the draft and names the voice failure (%s)",async failed=>{
- Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop(){}}]})}});
- vi.stubGlobal("MediaRecorder",class {state="inactive";onstop?:()=>void;start(){this.state="recording";}stop(){this.state="inactive";this.onstop?.();}});
- vi.stubGlobal("AudioContext",class {decodeAudioData=async()=>({numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])});close=async()=>{};});
- if(failed)api.roomTranscribe.mockRejectedValue(new Error('Synthetic transcription failure'));else api.roomTranscribe.mockResolvedValue({text:''});
- try{
-  const {view,send}=mount();view.setDraft('Keep my words');const voice=view.el.querySelector<HTMLButtonElement>('.cmp-voice')!;
-  voice.click();await flush();voice.click();await flush();
-  expect(document.querySelector('.toasts')?.textContent).toContain(failed?'Voice input could not be processed':'No speech was recognized');
-  expect(view.input.value).toBe('Keep my words');expect(send).not.toHaveBeenCalled();expect(view.el.dataset.taskState).toBe('idle');
- }finally{vi.unstubAllGlobals();}
+test.each([false, true])("silence keeps the draft without a word and a failed recognition is named (%s)", async failed => {
+  const run = voiceRun(), { view, send } = mount();
+  view.setDraft("Keep my words");
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  mic.click();
+  run.send({ phase: "listening" });
+  if (failed) run.edge.mockRejectedValueOnce(new Error("Synthetic transcription failure"));
+  mic.click();
+  if (!failed) run.send("");
+  await flush();
+  if (failed) expect(run.edge).toHaveBeenLastCalledWith("cancel");
+  const said = document.querySelector(".toasts .toast")?.textContent ?? "";
+  if (failed) expect(said).toContain("Voice input could not be processed");
+  else expect(said).toBe("");
+  expect(view.input.value).toBe("Keep my words");
+  expect(send).not.toHaveBeenCalled();
+  expect(view.el.dataset.taskState).toBe("idle");
 });
 
 test("a voice delivery failure keeps the combined draft and learns corrections only on a successful retry", async () => {
- Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop(){}}]})}});
- vi.stubGlobal("MediaRecorder",class {state="inactive";onstop?:()=>void;start(){this.state="recording";}stop(){this.state="inactive";this.onstop?.();}});
- vi.stubGlobal("AudioContext",class {decodeAudioData=async()=>({numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])});close=async()=>{};});
- api.roomTranscribe.mockResolvedValue({text:'Sample Tool Ex'});
- try {
-  const {view,send}=mount(vi.fn().mockRejectedValueOnce(new Error('Synthetic delivery failure')).mockResolvedValue(undefined));view.setDraft('Use');
-  const voice=view.el.querySelector<HTMLButtonElement>('.cmp-voice')!;voice.click();await flush();voice.click();await flush();
-  expect(send).toHaveBeenCalledExactlyOnceWith('Use Sample Tool Ex',[]);expect(view.input.value).toBe('Use Sample Tool Ex');
-  expect(document.querySelector('.conversation-card')?.textContent).toContain('Could not send');
-  view.input.value='Use SampleToolX';view.input.dispatchEvent(new Event('input'));view.el.requestSubmit();await flush();
-  expect(api.core).toHaveBeenCalledWith('dictionary.correct',{edits:[{before:'Sample Tool Ex',after:'SampleToolX'}]});
- } finally {vi.unstubAllGlobals();}
+  const run = voiceRun(), { view, send } = mount(vi.fn().mockRejectedValueOnce(new Error("Synthetic delivery failure")).mockResolvedValue(undefined));
+  view.setDraft("Use");
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  mic.click();
+  run.send({ phase: "listening" });
+  mic.click();
+  run.send("Sample Tool Ex");
+  await flush();
+  expect(send).toHaveBeenCalledExactlyOnceWith("Use Sample Tool Ex", []);
+  expect(view.input.value).toBe("Use Sample Tool Ex");
+  expect(document.querySelector(".conversation-card")?.textContent).toContain("Could not send");
+  view.input.value = "Use SampleToolX";
+  view.input.dispatchEvent(new Event("input"));
+  view.el.requestSubmit();
+  await flush();
+  expect(api.core).toHaveBeenCalledWith("dictionary.correct", { edits: [{ before: "Sample Tool Ex", after: "SampleToolX" }] });
 });
 
-test("one Escape discards a room recording without sending audio for transcription",async()=>{
- const stopTrack=vi.fn(),stop=vi.fn();
- Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop:stopTrack}]})}});
- vi.stubGlobal("MediaRecorder",class {state="inactive";onstop?:()=>void;start(){this.state="recording";}stop(){stop();this.state="inactive";this.onstop?.();}});
- try {
-  const {view,send}=mount();view.el.querySelector<HTMLButtonElement>(".cmp-voice")!.click();await flush();
-  view.input.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+test("one Escape discards a room recording without sending audio for transcription", async () => {
+  const run = voiceRun(), { view, send } = mount();
+  view.setDraft("Keep this");
+  view.el.querySelector<HTMLButtonElement>(".cmp-voice")!.click();
+  run.send({ phase: "listening" });
+  view.input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await flush();
   expect(view.el.querySelector("[data-cancel-armed]")).toBeNull();
-  expect(stop).toHaveBeenCalledOnce();expect(stopTrack).toHaveBeenCalledOnce();expect(api.roomTranscribe).not.toHaveBeenCalled();expect(send).not.toHaveBeenCalled();expect(view.input.value).toBe("");
- } finally {vi.unstubAllGlobals();}
+  expect(run.edge.mock.calls.flat()).toEqual(["start", "up", "cancel"]);
+  expect(send).not.toHaveBeenCalled();
+  expect(view.input.value).toBe("Keep this");
 });
 
-test("task Stop owns the slot through ack, running and waiting, independently of send completion",async()=>{
- const stopTask=vi.fn().mockResolvedValue(undefined),send=vi.fn().mockResolvedValue(undefined);
- const view=compose({placeholder:()=>"Message",send,stopTask});document.body.append(view.el);
- view.setDraft("Start");view.el.requestSubmit();expect(view.el.dataset.taskState).toBe("ack");
- await flush();expect(view.el.dataset.taskState).toBe("ack");
- for(const state of ["running","waiting"] as const){view.setTaskState(state);expect(view.el.querySelector(".cmp-voice")!.getAttribute("aria-label")).toBe("Stop");}
- view.el.querySelector<HTMLButtonElement>(".cmp-voice")!.click();await flush();expect(stopTask).toHaveBeenCalledOnce();
- expect(send).toHaveBeenCalledOnce();view.setTaskState("idle");expect(view.el.dataset.taskState).toBe("idle");
- expect(view.el.querySelector<HTMLElement>(".cmp-voice")!.dataset.tooltip).not.toBe("Stop");
+test("the microphone stays beside Stop through acknowledgment, running and waiting", async () => {
+  const stopTask = vi.fn().mockResolvedValue(undefined), send = vi.fn().mockResolvedValue(undefined);
+  const view = compose({ placeholder: () => "Message", send, stopTask });
+  document.body.append(view.el);
+  const stop = view.el.querySelector<HTMLButtonElement>(".cmp-stop")!;
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  expect(stop.hidden).toBe(true);
+  view.setDraft("Start");
+  view.el.requestSubmit();
+  await flush();
+  expect(view.el.dataset.taskState).toBe("ack");
+  for (const state of ["ack", "running", "waiting"] as const) {
+    view.setTaskState(state);
+    expect(stop.hidden || stop.disabled || mic.hidden || mic.disabled).toBe(false);
+    expect(stop.getAttribute("aria-label")).toBe("Stop");
+    expect(isMic(mic)).toBe(true);
+  }
+  stop.click();
+  await flush();
+  expect(stopTask).toHaveBeenCalledOnce();
+  expect(api.composerVoice).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledOnce();
+  view.setTaskState("idle");
+  expect(stop.hidden).toBe(true);
+  expect(mic.dataset.tooltip).toBe(t("agent.voice"));
 });
 
-test("the slot's one button is the send glyph while recording and Stop only once something is sent, never a second control",()=>{
- const view=compose({placeholder:()=>"Message",send:vi.fn().mockResolvedValue(undefined)});document.body.append(view.el);
- const button=view.el.querySelector<HTMLButtonElement>(".cmp-voice")!,sendLabel=view.el.querySelector(".cmp-send")!.getAttribute("aria-label");
- expect(isMic(button)).toBe(true);
- drawTaskSlot(view.el,"recording");
- expect(view.el.dataset.taskState).toBe("recording");expect(view.el.querySelector(".cmp-voice")).toBe(button);
- expect(button.querySelector(".cmp-plane")).not.toBeNull();expect(button.querySelector("svg.i")).toBeNull();
- expect(button.getAttribute("aria-label")).toBe(sendLabel);expect(button.dataset.tooltip).toBe(sendLabel);expect(button.hasAttribute("title")).toBe(false);
- expect(button.type).toBe("button");expect(button.disabled).toBe(false);expect(button.classList.contains("task-action")).toBe(true);
- drawTaskSlot(view.el,"recording",true);expect(button.disabled).toBe(false);
- drawTaskSlot(view.el,"ack");
- expect(button.querySelector(".cmp-plane")).toBeNull();expect(button.querySelector("svg")).not.toBeNull();expect(button.getAttribute("aria-label")).toBe("Stop");
- drawTaskSlot(view.el,"idle");expect(view.el.querySelector(".cmp-voice")).toBe(button);
+test.each(["empty", "text", "picture"] as const)("the %s draft keeps its microphone and only a draft adds Send", draft => {
+  const { view } = mount();
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  const send = view.el.querySelector<HTMLButtonElement>(".cmp-send")!;
+  const stop = view.el.querySelector<HTMLButtonElement>(".cmp-stop")!;
+  if (draft !== "empty") view.setDraft(draft === "text" ? "Here" : "", draft === "picture" ? [picture] : []);
+  expect(send.previousElementSibling).toBe(mic);
+  expect([mic.hidden, mic.disabled, isMic(mic), stop.hidden]).toEqual([false, false, true, true]);
+  expect([send.hidden, send.disabled]).toEqual([draft === "empty", draft === "empty"]);
 });
 
-test("one Escape discards pending transcription and a late result cannot affect a new recording",async()=>{
- const stopTrack=vi.fn();let finish!:(value:{text:string})=>void;
- Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop:stopTrack}]})}});
- vi.stubGlobal("MediaRecorder",class {state="inactive";onstop?:()=>void;start(){this.state="recording";}stop(){this.state="inactive";this.onstop?.();}});
- vi.stubGlobal("AudioContext",class {decodeAudioData=async()=>({numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])});close=async()=>{};});
- api.roomTranscribe.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
- try{
-  const {view,send}=mount(),voice=view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
-  voice.click();await flush();voice.click();await flush();
-  expect(api.roomTranscribe).toHaveBeenCalledOnce();expect(voice.disabled).toBe(true);
-  view.input.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));await flush();
+const picture = { name: "leaf.png", mime: "image/png", data: "dGVzdA==" };
+
+test("a dictated side follow-up is sent while the answer runs, as in the main composer", async () => {
+  const run = voiceRun(), send = vi.fn().mockResolvedValue(undefined);
+  const view = compose({ sideChat: true, placeholder: () => "Question", send, stopTask: vi.fn() });
+  document.body.append(view.el);
+  view.setDraft("", [picture]);
+  view.setTaskState("running");
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  mic.click();
+  run.send({ phase: "listening" });
+  mic.click();
+  run.send("Look here");
+  await flush();
+  expect(send).toHaveBeenCalledExactlyOnceWith("Look here", [picture]);
+  expect(view.input.value).toBe("");
+});
+
+test("Send and Stop take turns beside the microphone during work and Escape arms only Stop", async () => {
+  const run = voiceRun(), stopTask = vi.fn().mockResolvedValue(undefined), send = vi.fn().mockResolvedValue(undefined);
+  const view = compose({ placeholder: () => "Message", send, stopTask });
+  const hidden = readFileSync("src/main/agent.css", "utf8").split("\n")
+    .filter(line => line.includes(".cmp-pair") && line.includes("display: none")).map(line => line.split("{")[0].trim()).join(", ");
+  document.body.append(view.el);
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  const buttons = () => {
+    const excluded = new Set(document.querySelectorAll(hidden));
+    return [...view.el.querySelectorAll<HTMLButtonElement>(".cmp-pair button")]
+      .filter(button => !button.hidden && !excluded.has(button)).map(button => button.getAttribute("aria-label"));
+  };
+  view.setTaskState("running");
+  expect(buttons()).toEqual([t("agent.voice"), "Stop"]);
+  view.input.value = "About";
+  view.input.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(buttons()).toEqual([t("agent.voice"), "Send"]);
+  view.input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(buttons()).toEqual([t("agent.voice"), "Stop"]);
+  mic.click();
+  run.send({ phase: "listening" });
+  expect(buttons()).toEqual(["Send"]);
+  expect(mic.querySelector(".cmp-plane")).not.toBeNull();
+  expect(mic.dataset.tooltip).toBe("Send");
+  expect(mic.hasAttribute("title")).toBe(false);
+  mic.click();
+  run.send("tomorrow");
+  await flush();
+  expect(send).toHaveBeenCalledExactlyOnceWith("About tomorrow", []);
+  expect(stopTask).not.toHaveBeenCalled();
+  expect(buttons()).toEqual([t("agent.voice"), "Stop"]);
+  expect(view.el.querySelector(".cmp-voice")).toBe(mic);
+});
+
+test("one Escape discards pending transcription and a late result cannot affect a new recording", async () => {
+  const first = voiceRun(), next = voiceRun(), { view, send } = mount();
+  const voice = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  voice.click();
+  first.send({ phase: "listening" });
+  voice.click();
+  first.send({ phase: "processing" });
+  expect(voice.getAttribute("aria-label")).toBe("Send");
+  expect(voice.disabled).toBe(true);
+  view.input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(first.edge).toHaveBeenLastCalledWith("cancel");
   expect(view.el.querySelector("[data-cancel-armed]")).toBeNull();
   expect(view.el.dataset.taskState).toBe("idle");
-  voice.click();await flush();expect(voice.getAttribute("aria-pressed")).toBe("true");
-  finish({text:"Discard this old transcript"});await flush();
-  expect(view.input.value).toBe("");expect(send).not.toHaveBeenCalled();
-  expect(voice.getAttribute("aria-pressed")).toBe("true");expect(view.el.dataset.taskState).toBe("recording");
-  view.input.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));await flush();
- }finally{vi.unstubAllGlobals();}
+  voice.click();
+  next.send({ phase: "listening" });
+  first.send("Discard this old transcript");
+  await flush();
+  expect(view.input.value).toBe("");
+  expect(send).not.toHaveBeenCalled();
+  expect(voice.getAttribute("aria-pressed")).toBe("true");
+  expect(view.el.dataset.taskState).toBe("recording");
 });
 
-test.each(["starting","transcribing"] as const)("a room that starts working while the owner's voice is %s leaves Send and the voice button working once it is idle again",async phase=>{
- let grant!:(stream:unknown)=>void;let finish!:(value:{text:string})=>void;
- Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:vi.fn(()=>phase==="starting"?new Promise(resolve=>{grant=resolve;}):Promise.resolve({getTracks:()=>[{stop(){}}]}))}});
- vi.stubGlobal("MediaRecorder",class {state="inactive";onstop?:()=>void;start(){this.state="recording";}stop(){this.state="inactive";this.onstop?.();}});
- vi.stubGlobal("AudioContext",class {decodeAudioData=async()=>({numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])});close=async()=>{};});
- api.roomTranscribe.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
- try{
-  const {view}=mount(),voice=view.el.querySelector<HTMLButtonElement>(".cmp-voice")!,send=view.el.querySelector<HTMLButtonElement>(".cmp-send")!;
-  voice.click();await flush();
-  if(phase==="transcribing"){voice.click();await flush();expect(api.roomTranscribe).toHaveBeenCalledOnce();}
-  expect(voice.disabled).toBe(true);
-  view.setTaskState("running");
-  if(phase==="starting")grant({getTracks:()=>[{stop(){}}]});else finish({text:"Late words"});
+test.each(["starting", "listening", "transcribing"] as const)("a room starting work during %s keeps the recording and sends its draft once", async phase => {
+  const run = voiceRun(), { view, send } = mount();
+  view.setDraft("Typed", [picture]);
+  const mic = view.el.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  mic.click();
+  if (phase === "starting") view.setTaskState("running");
+  run.send({ phase: "listening" });
+  if (phase === "listening") view.setTaskState("running");
+  expect(mic.getAttribute("aria-label")).toBe("Send");
+  mic.click();
+  run.send({ phase: "processing" });
+  if (phase === "transcribing") view.setTaskState("running");
+  expect(mic.disabled).toBe(true);
+  expect(view.el.dataset.taskState).toBe("recording");
+  expect(run.edge.mock.calls.flat()).toEqual(["start", "up", "down", "up"]);
+  run.send("and spoken");
   await flush();
+  expect(send).toHaveBeenCalledExactlyOnceWith("Typed and spoken", [picture]);
+  expect(isMic(mic)).toBe(true);
+  expect(view.el.dataset.taskState).toBe("running");
   view.setTaskState("idle");
-  view.input.value="Typed after";view.input.dispatchEvent(new Event("input"));
-  expect(voice.disabled).toBe(false);expect(send.disabled).toBe(false);
- }finally{vi.unstubAllGlobals();}
+  view.input.value = "Typed after";
+  view.input.dispatchEvent(new Event("input"));
+  expect(mic.disabled).toBe(false);
+  expect(view.el.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(false);
 });
 
 const png=(name="shot.png",size=4)=>new File([new Uint8Array(size)],name,{type:"image/png"});
@@ -708,4 +903,317 @@ test.each(["cancelled", "answered"])("a question already %s leaves the words for
   expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledExactlyOnceWith("Monday", []);
   expect(view.el.querySelector(".composer-failure")).toBeNull();
+});
+
+test.each([false, true])("the listening row keeps its right button and draft through Stop and recognition with a side box %s", async sideChat => {
+  const run = voiceRun(), send = vi.fn().mockResolvedValue(undefined);
+  const view = compose({ sideChat, placeholder: () => "Ask here", send });
+  document.body.append(view.el);
+  const bar = view.el.querySelector(".cmp-bar")!;
+  const mic = bar.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  const stop = bar.querySelector<HTMLButtonElement>(".cmp-keep")!;
+  const status = view.el.querySelector('.cmp-voice-state[role="status"]')!;
+  expect(bar.contains(status)).toBe(false);
+  const model = bar.querySelector(".cmp-model")!, mode = bar.querySelector(".cmp-mode")!;
+  const canvas = bar.querySelector("canvas")!;
+  model.textContent = "Chosen model";
+  expect(bar.lastElementChild?.firstElementChild).toBe(mic);
+  expect(stop.hidden).toBe(true);
+  expect(canvas.getAttribute("aria-hidden")).toBe("true");
+  mic.click();
+  run.send({ phase: "listening" });
+  expect(stop.getAttribute("aria-label")).toBe("Stop and turn into text");
+  expect(bar.querySelector<HTMLButtonElement>(".cmp-attach")!.hidden).toBe(false);
+  expect(bar.querySelector(".cmp-attach")!.nextElementSibling).toBe(canvas);
+  expect(canvas.nextElementSibling).toBe(stop);
+  expect(view.input.placeholder).toBe("Listening…");
+  expect(status.textContent).toBe(view.input.placeholder);
+  expect(stop.hidden || stop.disabled).toBe(false);
+  const icon = document.createElement("template"); icon.innerHTML = ico("stop");
+  expect(stop.firstElementChild!.isEqualNode(icon.content.firstElementChild)).toBe(true);
+  expect(bar.lastElementChild?.firstElementChild).toBe(mic);
+  expect(view.el.dataset.recording).toBe("listening");
+  view.input.value = "Keep these";
+  view.input.dispatchEvent(new Event("input", { bubbles: true }));
+  const announced = status.firstChild;
+  run.send({ level: 0.7 });
+  view.draw();
+  expect(status.firstChild).toBe(announced);
+  stop.click();
+  stop.click();
+  view.el.requestSubmit();
+  expect(run.edge.mock.calls.flat()).toEqual(["start", "up", "keep"]);
+  run.send({ phase: "processing" });
+  expect(view.el.dataset.recording).toBe("processing");
+  expect([stop.disabled, mic.disabled]).toEqual([true, true]);
+  expect(view.input.placeholder).toBe(t("agent.hearing"));
+  expect(status.textContent).toBe(view.input.placeholder);
+  expect(view.input.value).toBe("Keep these");
+  expect(bar.lastElementChild?.firstElementChild).toBe(mic);
+  run.send("words");
+  await flush();
+  expect(send).not.toHaveBeenCalled();
+  expect(view.input.value).toBe("Keep these words");
+  expect([view.input.selectionStart,view.input.selectionEnd]).toEqual([16,16]);
+  expect(document.activeElement).toBe(view.input);
+  expect(view.input.placeholder).toBe("Ask here");
+  expect(view.el.dataset.recording).toBeUndefined();
+  expect(stop.hidden).toBe(true);
+  expect(status.textContent).toBe("");
+  expect(bar.querySelector(".cmp-mode")).toBe(mode);
+  expect(bar.querySelector(".cmp-model")).toBe(model);
+  expect(model.textContent).toBe("Chosen model");
+  view.el.requestSubmit();
+  expect(send).toHaveBeenCalledExactlyOnceWith("Keep these words", []);
+});
+
+test("only changes to the recording box's visibility move the level between the box and the overlay", () => {
+  const run = voiceRun(), { view } = mount();
+  let intersect!: (visible: boolean) => void;
+  const disconnected = vi.fn();
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(handler: (args: { isIntersecting: boolean }[]) => void) {
+      intersect = visible => handler([{ isIntersecting: visible }]);
+    }
+    observe() {}
+    disconnect = disconnected;
+  });
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  try {
+    view.el.querySelector<HTMLButtonElement>(".cmp-voice")!.click();
+    run.send({ phase: "listening" });
+    window.dispatchEvent(new Event("blur"));
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    expect(run.edge.mock.calls.flat()).toEqual(["start", "up", "hidden"]);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    intersect(false);
+    view.draw();
+    intersect(true);
+    run.send({ notice: "Microphone is quiet" });
+    expect(document.querySelector(".toasts")?.textContent).toContain("Microphone is quiet");
+    expect(view.el.dataset.recording).toBe("listening");
+    view.el.querySelector<HTMLButtonElement>(".cmp-keep")!.click();
+    window.dispatchEvent(new Event("blur"));
+    run.send("Words");
+    expect(disconnected).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event("focus"));
+    expect(run.edge.mock.calls.flat()).toEqual(["start", "up", "hidden", "visible", "hidden", "visible", "keep", "hidden"]);
+  } finally {
+    hidden.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+const spacing = 5000 / 58;
+const steady = (level: number) => new Map(Array.from({ length: 100 }, (_, i) => [i, level]));
+
+test("the wave keeps room noise flat and lifts a quiet voice as the last loud peak recedes", () => {
+  for (const value of [0, 0.03, 0.1, 0.14]) {
+    const { level } = voiceLevel(value, 0, 33);
+    expect(waveColumns(180, steady(level), 4500).every(column => column.height === 2.25)).toBe(true);
+  }
+  const loud = voiceLevel(1, 0, 33);
+  const soft = voiceLevel(0.3, 0, 33);
+  const after = voiceLevel(0.3, loud.peak, 33);
+  const later = voiceLevel(0.3, loud.peak, 2000);
+  expect(loud.level).toBe(1);
+  expect(soft.level).toBeGreaterThan(0.5);
+  expect(after.level).toBeLessThan(later.level);
+  expect(later.level).toBeLessThan(soft.level);
+  expect(voiceLevel(0.3, loud.peak, 5000).level).toBeCloseTo(soft.level);
+});
+
+test("rounded columns glide at 58 pixels per second and rise gently between the faded ends", () => {
+  const full = steady(1), at = 48 * spacing;
+  const first = waveColumns(160, full, at), after = waveColumns(160, full, at + 50);
+  expect(first[0]).toEqual({ x: 160 - 2.25 / 2, height: 2.25, opacity: 0 });
+  expect(first[0].x - first[1].x).toBeCloseTo(5);
+  expect(first[0].x - after[0].x).toBeCloseTo(58 * 0.05);
+  expect(after[0].height).toBeGreaterThan(2.25);
+  expect(after[0].height).toBeLessThan(5);
+  expect(waveColumns(160, full, at + 450)[5].height).toBeCloseTo(16);
+  expect(first[12]).toMatchObject({ height: 16, opacity: 0.7 });
+  const silent = waveColumns(160, new Map(), at + 60);
+  expect(silent[0].opacity).toBeCloseTo(0.13);
+  expect(silent[1].opacity).toBeCloseTo(0.26);
+  expect(silent[30].opacity).toBeCloseTo(0.26 * silent[30].x / 24);
+  const before = waveColumns(160, full, at - 0.001);
+  for (const [i, column] of first.slice(1).entries()) {
+    expect(column.height).toBeCloseTo(before[i].height, 3);
+    expect(column.x).toBeCloseTo(before[i].x, 3);
+  }
+});
+
+test("a bell over nearby speech smooths both sides of a syllable and keeps steps under a fifth of full height", () => {
+  const pulse = waveColumns(250, new Map([[30, 1]]), 42.5 * spacing);
+  expect(pulse[11].height).toBeGreaterThan(pulse[10].height);
+  expect(pulse[9].height).toBeCloseTo(pulse[13].height);
+  expect((pulse[9].height - 2.25) / (pulse[11].height - 2.25)).toBeCloseTo(Math.exp(-0.5 * (2 * spacing / 170) ** 2));
+  const speech = new Map([0, 0.3, 1, 0.8, 0.2, 0.6, 0.8, 0, 0, 0.3, 0.85, 0.5, 0.9, 0.6, 0.7, 1, 0, 0, 0].entries());
+  const ahead = waveColumns(250, speech, 7.5 * spacing);
+  expect(ahead[2].height).toBeGreaterThan(waveColumns(250, new Map([...speech].slice(0, 5)), 7.5 * spacing)[2].height);
+  for (const levels of [speech, steady(1)]) {
+    let largest = 0;
+    for (let ms = 0; ms < 3600; ms += 8) {
+      const columns = waveColumns(250, levels, ms);
+      for (let i = 1; i < columns.length; i++) largest = Math.max(largest, Math.abs(columns[i].height - columns[i - 1].height));
+    }
+    expect(largest).toBeLessThan(16 * 0.2);
+  }
+});
+
+test("recognition fades into a single low passing swell and reduced motion advances only whole columns", () => {
+  const levels = steady(1);
+  const at = 4000;
+  const row = (ms: number) => waveColumns(280, levels, at + ms, false, ms);
+  const highest = (columns: ReturnType<typeof row>) => columns.reduce((a, b) => a.height > b.height ? a : b);
+  expect(row(0)).toEqual(waveColumns(280, levels, at));
+  expect(highest(row(100)).height).toBeLessThan(16);
+  expect(highest(row(100)).height).toBeGreaterThan(16 * 0.42);
+  for (const ms of [300, 600, 900]) {
+    const columns = row(ms);
+    const crest = highest(columns);
+    expect(crest.height).toBeGreaterThan(6.6);
+    expect(crest.height).toBeLessThanOrEqual(16 * 0.42);
+    const peaks = columns.filter((c, i) => c.height > (columns[i - 1]?.height ?? 2.25) && c.height >= (columns[i + 1]?.height ?? 2.25));
+    expect(peaks).toHaveLength(1);
+    expect(columns[0].opacity).toBeLessThan(0.1);
+    expect(columns[columns.length - 1].opacity).toBeLessThan(0.1);
+  }
+  expect(highest(row(300)).x).toBeGreaterThan(highest(row(600)).x);
+  expect(Math.abs(highest(row(600)).x - highest(row(600 + 1000 / 0.55)).x)).toBeLessThan(5);
+  const still = waveColumns(280, levels, at, true, 0);
+  expect(still.every(c => c.height === 2.25)).toBe(true);
+  expect(waveColumns(280, levels, at + 550, true, 550)).toEqual(still);
+  const sample = new Map([[10, 1]]);
+  const steps = (tick: number) => waveColumns(280, sample, tick * spacing, true);
+  expect(steps(18.2)).toEqual(steps(18.9));
+  expect(highest(steps(18.9)).x - highest(steps(19.1)).x).toBe(5);
+});
+
+function waveCanvas() {
+  const canvas = document.createElement("canvas");
+  const painted = {
+    globalAlpha: 0, setTransform: vi.fn(), clearRect: vi.fn(() => painted.roundRect.mockClear()),
+    beginPath: vi.fn(), roundRect: vi.fn((x: number, y: number, w: number, h: number, r: number): number[] => [x, y, w, h, r, painted.globalAlpha]), fill: vi.fn(),
+  };
+  vi.spyOn(canvas, "getContext").mockReturnValue(painted as unknown as CanvasRenderingContext2D);
+  Object.defineProperties(canvas, { clientWidth: { value: 140 }, clientHeight: { value: 20 } });
+  const scale = vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
+  const clock = vi.spyOn(window.performance, "now").mockReturnValue(0);
+  const frames = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(17);
+  const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const wave = composerWave(canvas);
+  return {
+    canvas, painted, wave, hidden, frames, cancel,
+    at(ms: number) { clock.mockReturnValue(ms); },
+    paint() {
+      frames.mock.calls[frames.mock.calls.length - 1][0](clock());
+      return painted.roundRect.mock.results.map(result => result.value);
+    },
+    dispose() {
+      wave.show(false, false);
+      for (const spy of [scale, clock, frames, cancel, hidden]) spy.mockRestore();
+    },
+  };
+}
+
+test("the same microphone samples give identical listening and recognition frames at 60 and 120 Hz", () => {
+  function pictures(hz: number) {
+    const recorder = waveCanvas();
+    const result = [];
+    try {
+      recorder.wave.show(true, false);
+      for (let i = 1; i <= 2 * hz; i++) {
+        const ms = i * 1000 / hz;
+        recorder.at(ms);
+        if (i % (hz / 30) === 0) recorder.wave.level(0.5 + 0.4 * Math.sin(ms / 70));
+        if (ms === 1200) recorder.wave.show(true, true);
+        const picture = recorder.paint();
+        if (i % (hz / 60) === 0) result.push(picture);
+      }
+    } finally {
+      recorder.dispose();
+    }
+    return result;
+  }
+  const frames = pictures(60);
+  expect(frames).toHaveLength(120);
+  expect(frames[50]).not.toEqual(frames[51]);
+  expect(pictures(120)).toEqual(frames);
+});
+
+test("the one wave canvas draws in device pixels and stops painting when hidden or idle", () => {
+  const { wave, canvas, painted, frames, cancel, hidden, at, paint, dispose } = waveCanvas();
+  try {
+    wave.level(1);
+    expect(frames).not.toHaveBeenCalled();
+    wave.show(true, false);
+    expect([canvas.width, canvas.height]).toEqual([280, 40]);
+    expect(painted.setTransform).toHaveBeenCalledWith(2, 0, 0, 2, 0, 0);
+    expect(painted.roundRect.mock.calls.every(([, y, w, h, r]) => y === 8.875 && w === 2.25 && h === 2.25 && r === 1.125)).toBe(true);
+    for (let ms = 0; ms < 1400; ms += 33) {
+      at(ms);
+      wave.level(1);
+      wave.level(0.1);
+    }
+    at(1400);
+    paint();
+    expect(painted.roundRect.mock.calls.some(([, y, w, h]) => w === 2.25 && h > 15 && y + h / 2 === 10)).toBe(true);
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cancel).toHaveBeenCalledWith(17);
+    frames.mockClear();
+    wave.level(1);
+    expect(frames).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(frames).toHaveBeenCalledOnce();
+    wave.show(true, true);
+    at(2000);
+    paint();
+    expect(painted.roundRect.mock.calls.some(([, , , h]) => h > 2.25 && h <= 6.72)).toBe(true);
+    wave.show(false, false);
+    const count = painted.clearRect.mock.calls.length;
+    frames.mockClear();
+    window.dispatchEvent(new Event("resize"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(frames).not.toHaveBeenCalled();
+    expect(painted.clearRect).toHaveBeenCalledTimes(count);
+  } finally {
+    dispose();
+  }
+});
+
+test("reduced motion stops the wave clock during recognition and changing it never restarts a hidden box", () => {
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const query = vi.spyOn(window, "matchMedia").mockReturnValue(motion);
+  const reduced = vi.spyOn(motion, "matches", "get").mockReturnValue(true);
+  const schedule = vi.spyOn(window, "setTimeout");
+  const unschedule = vi.spyOn(window, "clearTimeout");
+  const { wave, frames, painted, dispose } = waveCanvas();
+  try {
+    wave.show(true, false);
+    expect(schedule).toHaveBeenCalledWith(expect.any(Function), Math.ceil(spacing));
+    const timer = schedule.mock.results[schedule.mock.results.length - 1].value;
+    schedule.mockClear();
+    wave.show(true, true);
+    expect(unschedule).toHaveBeenCalledWith(timer);
+    expect(schedule).not.toHaveBeenCalled();
+    expect(frames).not.toHaveBeenCalled();
+    expect(painted.roundRect.mock.calls.every(([, , , height]) => height === 2.25)).toBe(true);
+    reduced.mockReturnValue(false);
+    motion.dispatchEvent(new Event("change"));
+    expect(frames).toHaveBeenCalledOnce();
+    wave.show(false, false);
+    motion.dispatchEvent(new Event("change"));
+    expect(frames).toHaveBeenCalledOnce();
+  } finally {
+    dispose();
+    for (const spy of [query, reduced, schedule, unschedule]) spy.mockRestore();
+  }
 });

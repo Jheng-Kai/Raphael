@@ -1,12 +1,12 @@
 import pytest
 
-from .conftest import decision, tool_plan
+from .conftest import use
 from .test_draft_tool import MAIL, office  # noqa: F401
 from .test_drafts import FAILING, Desk, connected_desk, desk, sent, sent_calls  # noqa: F401
 from .test_message_edits import team_rig  # noqa: F401
 from .test_narration import chat, typed
 from .test_pages import _tool_reply
-from .test_plugins import calls, plugins, tools_offered  # noqa: F401
+from .test_plugins import calls, plugins  # noqa: F401
 from .test_service import make_rig, spoken  # noqa: F401
 
 
@@ -55,25 +55,20 @@ def mail_chat(office, team_rig, make_rig):
     return rig
 
 
-async def quick_mail(rig, client, sent):
-    rig.settings.set("action_mode", "ask")
-    client.decisions.append(decision("answer"))
-    client.plans.append(tool_plan(("Mail__send_email", MAIL)))
-    client.replies.append(spoken("Answer", "The message has not been sent."))
-    result = await rig.ask("Email the lunch reply to a@b.co", language="en")
-    assert "Mail__send_email" in tools_offered(client)
-    assert not sent and not (await rig.turns())[0].get("drafts")
-    assert result["status"] == "confirm", [line for call in client.json_calls for line in call["user"].splitlines()
-                                            if "email_draft" in line]
-
-
-async def test_a_quick_request_that_can_show_no_draft_asks_before_it_sends(mail_chat, client, sent):
-    await quick_mail(mail_chat, client, sent)
-
-
-async def test_a_quick_request_asks_as_much_with_the_draft_preference_off(mail_chat, client, sent):
-    mail_chat.settings.set("raphael_draft_first", False)
-    await quick_mail(mail_chat, client, sent)
+@pytest.mark.parametrize("draft_first", [True, False])
+async def test_a_spoken_mail_request_uses_the_same_draft_preference_as_the_conversation(mail_chat, client, sent, draft_first):
+    mail_chat.settings.set("action_mode", "ask")
+    mail_chat.settings.set("raphael_draft_first", draft_first)
+    client.chats.append(chat("", use("Mail__send_email", MAIL)))
+    if draft_first:
+        client.chats.append(chat("", ("email_draft", MAIL)))
+    client.chats.append(spoken("Answer", "The message has not been sent."))
+    result = await mail_chat.ask("Email the lunch reply to a@b.co", language="en")
+    assert not sent
+    if draft_first:
+        assert (await mail_chat.turns())[0]["drafts"]
+    else:
+        assert result["status"] == "confirm"
 
 
 def revise_work_mail(desk, disconnect):

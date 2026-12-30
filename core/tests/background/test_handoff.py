@@ -36,7 +36,6 @@ WRITTEN_REPORT = "\n".join(f"Section {n} matches the source and includes all req
 
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
 async def test_a_conversation_hands_work_to_one_colleague_without_a_card(make_rig, conn, tmp_path, client, mode):
-    from agent.conftest import FakeActions
     from agent.test_narration import chat
     from agent.test_service import Rig
     from members.test_answering import Team, live_said, member, typed
@@ -47,7 +46,7 @@ async def test_a_conversation_hands_work_to_one_colleague_without_a_card(make_ri
     team = Team(conn, tmp_path)
     sender = member(team, name="Editor")
     target = member(team, name="Writer")
-    agent = Rig(conn, client, FakeActions(), team=team.members, background=rig.service, gate=rig.gate)
+    agent = Rig(conn, client, team=team.members, background=rig.service, gate=rig.gate)
     rig.service.use_team(team.members, agent.service.team_tool)
     request = args(target, request="Write the report")
     client.chats = [chat("Sending.", ("handoff", request)), live_said("Assigned.")]
@@ -138,7 +137,7 @@ async def test_handoff_files_follow_the_task_when_its_turn_moves(make_rig, tmp_p
 
 
 async def test_replacing_private_handoff_turn_revokes_its_files_and_keeps_owner_preview(make_rig, tmp_path, monkeypatch):
-    from agent.conftest import FakeActions, FakeOpenRouter
+    from agent.conftest import FakeOpenRouter
     from agent.test_narration import chat
     from agent.test_service import Rig as AgentRig
 
@@ -156,7 +155,7 @@ async def test_replacing_private_handoff_turn_revokes_its_files_and_keeps_owner_
     with attachment_access(turn_scope(old), old.id):
         media = store.save(Attachment("result.png", "image/png", b"result"))
     history.add_message(old.id, "media", json.dumps({"attachment": media.metadata()}))
-    owner = AgentRig(rig.conn, FakeOpenRouter(), FakeActions(), team=team_of(target))
+    owner = AgentRig(rig.conn, FakeOpenRouter(), team=team_of(target))
     owner.service._attachment_store = store
     owner.client.chats.append(chat('{"text":"Done","detail":""}'))
     try:
@@ -590,6 +589,52 @@ async def test_a_consultation_answers_from_what_the_asked_member_knows_and_the_a
     rig.service._deliver_handoffs()
     assert not rig.service._store.resume_from_inbox(parent)
     assert '行銷說新品代號是 PRIVATE-CHAT' in AgentHistory(rig.conn).get(source.id).text
+
+
+class Forgotten(dict):
+    def __setitem__(self, key, value):
+        pass
+
+
+@pytest.mark.parametrize('brain', ['api', 'cli', 'cli-after-restart'])
+async def test_a_member_back_from_waiting_for_colleagues_knows_what_it_did_and_said_before(make_rig, monkeypatch, brain):
+    rig = make_rig()
+    model = 'cli:codex:gpt-5.6-terra' if brain != 'api' else 'fake/model'
+    SettingsStore(rig.conn).set('agent_model', model)
+    target, source = setup(rig, model=model, room=False)
+    said = [{'message': f'Step {number} is done.'} for number in (1, 2)]
+    asks = [args(target, mode='consult', stage_id=f'ask-{number}') for number in (1, 2)]
+    seen = []
+    if brain == 'api':
+        def last(**kwargs):
+            seen.append(json.dumps(kwargs['messages']))
+            return report('All steps are done.')
+        rig.client.replies = [turn(calls=[call('send_message', said[0], 's1'), call('handoff', asks[0], 'h1')]), report('Noted.'),
+                              turn(calls=[call('send_message', said[1], 's2'), call('handoff', asks[1], 'h2')]), report('Noted.'), last]
+    else:
+        rig.service.use_cli(object())
+        if brain != 'cli':
+            monkeypatch.setattr(rig.service, '_handoff_runs', Forgotten())
+
+        async def work(loop):
+            if loop.member_id == target.id:
+                loop._queue.put_nowait(Outcome('done', final='Noted.'))
+                return
+            seen.append(loop.user)
+            step = len(seen)
+            if step == 3:
+                loop._queue.put_nowait(Outcome('done', final='All steps are done.'))
+                return
+            assert (await loop._tool(f's{step}', 'send_message', said[step - 1])).ok
+            assert (await loop._tool(f'h{step}', 'handoff', asks[step - 1])).ok
+            assert loop._handed_off()
+
+        monkeypatch.setattr(CliLoop, '_work', work)
+    parent = rig.service.submit(session_id='parent', text='Work through both steps', language='en', model=model)
+    rig.service.attach_turn(parent, source.id)
+    await until(lambda: rig.task(parent).state in ('done', 'failed'), timeout=10)
+    assert rig.task(parent).state == 'done', rig.task(parent)
+    assert [seen[-1].count(item['message']) for item in said] == [1, 1]
 
 
 @pytest.mark.parametrize('answer_first',[False,True])

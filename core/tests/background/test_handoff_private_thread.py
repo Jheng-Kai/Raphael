@@ -32,6 +32,7 @@ async def test_work_has_private_replies_steps_and_a_separate_ordered_exchange(ma
     captured = []
     if brain == "api":
         def first(**kwargs):
+            assert "send_message" not in [tool["function"]["name"] for tool in kwargs["tools"]]
             captured.append("\n".join(message["content"] for message in kwargs["messages"]))
             return turn(json.dumps({"messages": [opening]}), [use("Notes__look", {"topic": "source"})])
         rig.client.replies.extend([first, report(full)])
@@ -39,7 +40,7 @@ async def test_work_has_private_replies_steps_and_a_separate_ordered_exchange(ma
         rig.service.use_cli(object())
         async def work(loop):
             captured.append(loop.system + loop.user)
-            loop._publish(opening, final=True)
+            assert "send_message" not in [tool["function"]["name"] for tool in loop.tools]
             assert (await loop._tool("check", "Notes__look", {"topic": "source"})).ok
             loop._queue.put_nowait(Outcome("done", final=full))
         monkeypatch.setattr(CliLoop, "_work", work)
@@ -57,7 +58,7 @@ async def test_work_has_private_replies_steps_and_a_separate_ordered_exchange(ma
     assert audit.scope == "exchange" and audit.source == "member" and audit.peer_id == 0
     assert audit.question == args(target)["request"] and audit.source_turn_id == source.id
     replies = [m["text"] for m in history.messages([work.id])[work.id] if m["kind"] == "reply"]
-    assert opening in replies and any("PRIVATE-WORK-BODY" in text for text in replies)
+    assert opening not in replies and any("PRIVATE-WORK-BODY" in text for text in replies)
     assert "MEMBER-OWN-CONTEXT" in captured[0] and "CHIEF-THREAD-SECRET" not in captured[0]
     assert "OWNER-FACING-PERSONA" in captured[0]
     assert "answer in the language of the owner's latest message" in captured[0]
@@ -73,7 +74,7 @@ async def test_work_has_private_replies_steps_and_a_separate_ordered_exchange(ma
     assert {work.id, audit.id}.issubset({t.id for t in history.list(20, member_id=target.id, exchanges=True)})
     chief = history.recent(20, member_id=0)
     assert "PRIVATE-WORK-BODY" not in str(chief)
-    assert ("agent.turn", {"turn_id": work.id, "member_id": target.id}) in rig.notifications
+    assert ("agent.turn", {"turn_id": work.id, "member_id": target.id, "failure": None}) in rig.notifications
     assert ("agent.turn", {"turn_id": source.id, "member_id": 0}) in rig.notifications
     assert ("agent.turn", {"turn_id": audit.id, "member_id": target.id}) in rig.notifications
     before = history.messages([audit.id])[audit.id]

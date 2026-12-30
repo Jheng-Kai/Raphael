@@ -8,7 +8,7 @@ import httpx
 from mcp.server.mcpserver import MCPServer
 
 from raphael_core.agent.cli.loop import CliLoop
-from raphael_core.agent.delegate import DELEGATE_TASK, MAX_BATCH
+from raphael_core.agent.delegate import DELEGATE_TASK, MAX_BATCH, STAYS_WITH_THE_CONVERSATION, Piece
 from harness_kit import offline_gate
 from raphael_core.agent.harness_tools import ROUTINE_TOOLS
 from raphael_core.agent.history import AgentHistory
@@ -16,11 +16,11 @@ from raphael_core.agent.owner_questions import OWNER, OWNER_CARDS
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.agent.team import TEAM_TIER, TEAM_TOOLS, team_tool, team_tools_for, worker_definition
-from raphael_core.agent.team_admin import TEAM_READS
+from raphael_core.agent.team_admin import LEADERSHIP, TEAM_READS
+from raphael_core.agent.tools import ToolResult
 from raphael_core.background.snapshot import take_snapshot
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.settings import SettingsStore
-from raphael_core.management import MANAGEMENT_TOOLS
 from raphael_core.members import project_skills
 from raphael_core.memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from raphael_core.worker.loop import Outcome
@@ -33,14 +33,13 @@ from .conftest import ARGUMENT, Clock, call, report, turn, until, use
 from .test_handoff import setup, team_of
 from .test_questions import paused, questions
 
-BLOCKED_FOR_A_CHILD = {*TEAM_TOOLS, *OWNER_CARDS, "update_page", "find_app", *ROUTINE_TOOLS, *MEMORY_DEFINITIONS,
-                       "history_search", *MANAGEMENT_TOOLS, *TEAM_READS}
+KEPT_IN_THE_CONVERSATION = {*STAYS_WITH_THE_CONVERSATION, *OWNER_CARDS, "update_page", "find_app", "proposal_create"}
 
 
-def member_turn(rig, *, model="fake/model"):
+def member_turn(rig, *, model="fake/model", source="routine"):
     member, _ = setup(rig, model=model, room=False)
     history = AgentHistory(rig.conn, rig.wall)
-    source = history.get(history.add(session_id="own", question="Please split this big job up.", route="answer", source="app",
+    source = history.get(history.add(session_id="own", question="Please split this big job up.", route="answer", source=source,
                                      scope="private", member_id=member.id, prefix="", text="", status="running"))
     return member, source
 
@@ -107,11 +106,25 @@ async def test_a_batch_runs_every_child_and_returns_one_structured_result_each(m
     assert [row["state"] for row in rows] == ["done", "done"]
 
 
+async def test_a_piece_sends_only_to_its_own_view_and_returns_its_last_text(make_rig):
+    rig = make_rig()
+    member, source = member_turn(rig)
+    rig.client.replies = [turn("Private.", [call("send_message", {"message": "Comparing."})]), report("Both match.")]
+    result = await delegate(rig, member, source, goal="Compare the copies")
+    [child] = children(rig)
+    assert result.ok and "Both match." in str(result.data) and "Comparing." not in str(result.data)
+    view = await rig.rpc.call("agent.history.subagent", {"conversation_id": source.conversation_id,
+                                                        "turn_id": source.id, "task_id": child["id"]})
+    assert view["report"] == "Both match."
+    assert {"kind": "progress", "text": "Comparing."} in view["steps"]
+    assert "Comparing." not in str(AgentHistory(rig.conn).messages([source.id]))
+
+
 async def test_one_piece_of_work_is_given_as_goal_alone(make_rig):
     rig = make_rig()
     member, source = member_turn(rig)
     rig.client.replies.append(said_by_goal(gamma="Gamma is checked."))
-    result = await delegate(rig, member, source, goal="Check gamma", context="in the notes", timeout_seconds=600)
+    result = await delegate(rig, member, source, goal="Check gamma", context="in the notes")
     assert result.ok and [item["summary"] for item in result.data["results"]] == ["Gamma is checked."]
 
 
@@ -176,8 +189,8 @@ async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_ca
 
 @pytest.mark.parametrize("arguments", [
     {}, {"goal": ""}, {"goal": "x", "tasks": [{"goal": "y"}]}, {"tasks": []}, {"tasks": [{"goal": "y"}] * (MAX_BATCH + 1)},
-    {"tasks": [{"context": "no goal"}]}, {"tasks": [{"goal": "y", "who": "me"}]}, {"goal": "x", "timeout_seconds": 0},
-    {"goal": "x", "timeout_seconds": "9"}, {"goal": 5}, {"goal": "x", "extra": 1}, {"tasks": "all of it"},
+    {"tasks": [{"context": "no goal"}]}, {"tasks": [{"goal": "y", "who": "me"}]}, {"goal": "x", "timeout_seconds": 1},
+    {"goal": 5}, {"goal": "x", "extra": 1}, {"tasks": "all of it"},
 ])
 async def test_a_call_that_names_its_work_wrongly_is_refused_before_any_task_exists(make_rig, arguments):
     rig = make_rig()
@@ -187,7 +200,7 @@ async def test_a_call_that_names_its_work_wrongly_is_refused_before_any_task_exi
     assert children(rig) == []
 
 
-async def test_a_piece_gets_member_identity_and_read_only_memory_without_conversation(make_rig, monkeypatch):
+async def test_a_piece_gets_member_identity_tools_and_memory_without_conversation(make_rig, monkeypatch):
     rig = make_rig()
     member, source = member_turn(rig)
     from unittest.mock import AsyncMock
@@ -200,8 +213,8 @@ async def test_a_piece_gets_member_identity_and_read_only_memory_without_convers
     assert "Writer" in system and "<owner_context>" in system and "Saved preference" in user
     assert "split this big job up" not in system + user and "Source says" not in system + user
     offered = {item["function"]["name"] for item in rig.client.chat_calls[0]["tools"]}
-    assert {"find_tools", "use_tool", "web_search"} <= offered
-    assert not offered & (BLOCKED_FOR_A_CHILD - {"skill_read"})
+    assert {"find_tools", "use_tool", "web_search", "memory_update", "session_search", "history_search", "skill_read"} <= offered
+    assert not offered & KEPT_IN_THE_CONVERSATION
 
 
 @pytest.mark.parametrize("chief", [False, True])
@@ -212,7 +225,7 @@ async def test_a_delegated_piece_keeps_the_speakers_instructions_and_personality
     speaker = replace(RAPHAEL if chief else member, personality="Gentle storyteller", instructions="Use short paragraphs")
     rig.service._team = team_of(speaker)
     history = AgentHistory(rig.conn, rig.wall)
-    source = history.get(history.add(session_id="own", question="Private subject", route="answer", source="app",
+    source = history.get(history.add(session_id="own", question="Private subject", route="answer", source="routine",
                                      scope="private", member_id=speaker.id, prefix="", text="", status="running"))
     rig.client.replies.append(report("Summarised."))
     await delegate(rig, speaker, source, goal="Write a summary")
@@ -221,15 +234,64 @@ async def test_a_delegated_piece_keeps_the_speakers_instructions_and_personality
     assert ("Raphael" if chief else "Writer") in system and "Private subject" not in system + user
 
 
-def test_a_child_is_given_no_tool_to_talk_to_the_owner_write_memory_manage_members_or_start_more_work():
-    snapshot = take_snapshot(None, speaker=Speaker(id=1, name="Writer"), team=(), child=True, max_tier=Tier.T2)
-    reachable = set(snapshot.catalog())
-    assert {"find_tools", "use_tool", "web_search", "web_read", "local_time"} <= reachable
-    assert not reachable & BLOCKED_FOR_A_CHILD
-    for name in sorted(BLOCKED_FOR_A_CHILD):
-        assert snapshot.reveal(name) is None and snapshot.ref(name) is None
-    for query in ("delegate work to a sub-worker", "ask the owner a question", "remember this in memory", "create a member"):
-        assert not {item["function"]["name"] for item in snapshot.find(query)[0]} & BLOCKED_FOR_A_CHILD
+def test_a_piece_has_the_tools_of_the_members_own_background_work_except_those_of_the_conversation(make_rig):
+    writer = Speaker(id=1, name="Writer")
+    team = [name for name in team_tools_for(team_of(writer), writer) if name != "room_meeting"]
+    own = take_snapshot(None, speaker=writer, team=team, memory=True, background_management=True, max_tier=Tier.T2)
+    piece = take_snapshot(None, speaker=writer, team=[name for name in team if name not in STAYS_WITH_THE_CONVERSATION],
+                          memory=True, background_management=True, child=True, max_tier=Tier.T2)
+    assert set(own.catalog()) - set(piece.catalog()) == (KEPT_IN_THE_CONVERSATION - {"room_meeting"}) & set(own.catalog())
+    assert set(piece.catalog()) <= set(own.catalog())
+    assert {*MEMORY_DEFINITIONS, "history_search", *ROUTINE_TOOLS, *TEAM_READS, "ask_member", "skill_manage", "member_update"} <= set(piece.catalog())
+    for name in sorted(KEPT_IN_THE_CONVERSATION):
+        assert piece.reveal(name) is None and piece.ref(name) is None
+
+
+@pytest.mark.parametrize("origin", ["app", "routine"])
+async def test_a_piece_writes_memory_as_its_member_and_only_the_owners_words_confirm_it(make_rig, monkeypatch, origin):
+    rig = make_rig()
+    member, source = member_turn(rig, source=origin)
+    written = []
+
+    class Memory:
+        async def snapshot_async(self):
+            return "Saved preference"
+
+        def growth(self, name, arguments, **facts):
+            written.append((name, arguments, facts))
+            return ToolResult(name, True, {"changed": True})
+
+    monkeypatch.setattr(rig.service, "_memory_of", lambda identifier: Memory() if identifier == member.id else None)
+    entry = {"target": "memory", "operations": [{"action": "add", "content": "Reports are due on Friday"}]}
+    rig.client.replies.extend([turn("Noting.", [use("memory_update", entry, "m1")]), report("Written down.")])
+    await delegate(rig, member, source, goal="Find out when reports are due")
+    await until(lambda: children(rig)[0]["state"] == "done")
+    assert written == [("memory_update", entry, {"untrusted": True, **({"owner_text": [source.question]} if origin == "app" else {})})]
+
+
+async def test_a_piece_asks_a_colleague_and_changes_a_routine_through_its_members_conversation(make_rig):
+    rig = make_rig()
+    member, source = member_turn(rig)
+    asked, changed = [], []
+
+    async def team_tool_of_the_assistant(speaker, name, arguments, *, source_turn_id=None, **_):
+        asked.append((speaker.id, name, source_turn_id))
+        return ToolResult(name, True, {"answer": "It is blue."})
+
+    async def owner_tools(task, name, arguments, **_):
+        changed.append((task.member_id, name, task.conversation_turn_id))
+        return ToolResult(name, True, {"routines": []})
+
+    rig.service.use_team(team_of(member), team_tool_of_the_assistant)
+    rig.service.use_owner_tools(owner_tools)
+    rig.client.replies.extend([
+        turn("Asking.", [use("ask_member", {"member": "Raphael", "request": "Which colour?"}, "a1")]),
+        turn("Looking.", [use("routine_list", {}, "r1")]),
+        report("Blue, and there is no routine yet."),
+    ])
+    result = await delegate(rig, member, source, goal="Find the colour")
+    assert result.data["results"][0]["status"] == "completed"
+    assert asked == [(member.id, "ask_member", source.id)] and changed == [(member.id, "routine_list", source.id)]
 
 
 async def test_a_child_cannot_delegate_again(make_rig):
@@ -630,14 +692,14 @@ async def test_a_child_that_works_past_its_time_is_stopped_and_reported_as_a_tim
     from raphael_core.background import service
 
     monkeypatch.setattr(service, "DELEGATE_HEARTBEAT_S", 0.01)
+    monkeypatch.setattr(service.delegation, "CALL_BUDGET_S", 5)
     clock = Clock(5000.0)
     rig = make_rig(clock=clock)
     member, source = member_turn(rig)
     gate = Gate()
     planned = gate.only("endless part", said_by_goal(quick="The quick part is done and written up."))
     rig.client.replies.extend([planned] * 2)
-    running = asyncio.ensure_future(delegate(rig, member, source, tasks=[{"goal": "endless part"}, {"goal": "quick part"}],
-                                             timeout_seconds=5))
+    running = asyncio.ensure_future(delegate(rig, member, source, tasks=[{"goal": "endless part"}, {"goal": "quick part"}]))
     await until(lambda: gate.active == 1 and any(row["state"] == "done" for row in children(rig)))
     clock.now += 6
     result = await asyncio.wait_for(running, 5)
@@ -652,6 +714,7 @@ async def test_a_child_that_finishes_as_the_budget_runs_out_is_reported_complete
     from raphael_core.background import service
 
     monkeypatch.setattr(service, "DELEGATE_HEARTBEAT_S", 0.01)
+    monkeypatch.setattr(service.delegation, "CALL_BUDGET_S", 5)
     clock = Clock(5000.0)
     rig = make_rig(clock=clock)
     member, source = member_turn(rig)
@@ -672,8 +735,7 @@ async def test_a_child_that_finishes_as_the_budget_runs_out_is_reported_complete
         return await real_cancel(params)
 
     monkeypatch.setattr(rig.service, "_cancel", cancel_once_the_first_has_finished)
-    running = asyncio.ensure_future(delegate(rig, member, source, tasks=[{"goal": "finishing part"}, {"goal": "stuck part"}],
-                                             timeout_seconds=5))
+    running = asyncio.ensure_future(delegate(rig, member, source, tasks=[{"goal": "finishing part"}, {"goal": "stuck part"}]))
     await until(lambda: finishing.active == 1 and stuck.active == 1)
     clock.now += 6
     result = await asyncio.wait_for(running, 5)
@@ -687,6 +749,7 @@ async def test_a_child_whose_answer_was_given_before_the_budget_stop_took_effect
     from raphael_core.background import service
 
     monkeypatch.setattr(service, "DELEGATE_HEARTBEAT_S", 0.01)
+    monkeypatch.setattr(service.delegation, "CALL_BUDGET_S", 5)
     clock = Clock(5000.0)
     rig = make_rig(clock=clock)
     member, source = member_turn(rig)
@@ -700,7 +763,7 @@ async def test_a_child_whose_answer_was_given_before_the_budget_stop_took_effect
         return answer
 
     monkeypatch.setattr(rig.service._host, "run", answered_then_stopped)
-    result = await asyncio.wait_for(delegate(rig, member, source, tasks=[{"goal": "finishing part"}], timeout_seconds=5), 10)
+    result = await asyncio.wait_for(delegate(rig, member, source, tasks=[{"goal": "finishing part"}]), 10)
     [only] = result.data["results"]
     assert only["status"] == "completed" and only["summary"] == "The finishing part is written up in full."
     assert [row["state"] for row in children(rig)] == ["done"]
@@ -769,13 +832,7 @@ async def test_children_left_over_by_a_restart_are_interrupted_and_never_started
     assert [(task.id, task.state) for task in tasks] == [(ids[0], "interrupted")]
 
 
-def test_the_find_tool_names_sub_workers_so_a_member_that_wants_to_split_a_job_looks_for_them():
-    from raphael_core.background.snapshot import _DEFINITIONS
-
-    assert "sub-workers" in _DEFINITIONS["find_tools"]["description"]
-
-
-def test_the_tool_is_a_team_tool_found_with_find_tools_and_never_listed_in_the_default_prompt():
+def test_every_member_sees_the_tool_from_the_start_and_is_told_to_work_itself_first():
     assert DELEGATE_TASK in TEAM_TOOLS
     assert team_tool(DELEGATE_TASK).schema == worker_definition(DELEGATE_TASK)["function"]["parameters"]
     writer = Speaker(id=1, name="Writer")
@@ -784,8 +841,11 @@ def test_the_tool_is_a_team_tool_found_with_find_tools_and_never_listed_in_the_d
     assert DELEGATE_TASK not in team_tools_for(team, writer.asked_by(RAPHAEL))
     snapshot = take_snapshot(None, speaker=writer, team=team_tools_for(team, writer), memory=True, interactive=True,
                              max_tier=Tier.T3)
-    assert DELEGATE_TASK in snapshot.work and DELEGATE_TASK not in snapshot.listed()
-    assert DELEGATE_TASK in [item["function"]["name"] for item in snapshot.find("split a job into parallel sub-workers")[0]]
+    assert DELEGATE_TASK in snapshot.listed() and DELEGATE_TASK not in snapshot.work
+    described = worker_definition(DELEGATE_TASK)["function"]["description"]
+    assert "smaller model" in described
+    assert DELEGATE_TASK in LEADERSHIP and "unasked" in LEADERSHIP and "go on with your own part" in LEADERSHIP
+    assert LEADERSHIP.startswith("\nDo the work yourself.") and "large separate parts" in LEADERSHIP
     assert snapshot.reveal(DELEGATE_TASK).tier == TEAM_TIER
 
 
@@ -850,3 +910,186 @@ async def test_an_interrupted_batch_must_finish_or_stop_with_its_turn(make_rig, 
         gate.release.set()
         assert (await asyncio.wait_for(final, 2)).count("Part done") == 2
         assert not waits.pending()
+
+
+def running_pieces(result):
+    assert result.ok and result.data["state"] == "running" and "Go on with your own part" in result.note, result
+    return [worker["task_id"] for worker in result.data["workers"]]
+
+
+def ended(rig, turn_id):
+    with rig.conn:
+        rig.conn.execute("UPDATE agent_turns SET status='done' WHERE id=?", (turn_id,))
+
+
+async def test_work_from_the_owners_chat_runs_on_after_the_turn_and_wakes_the_member_with_its_result(make_rig):
+    rig = make_rig()
+    member, source = member_turn(rig, source="app")
+    gate = Gate()
+    rig.client.replies.append(gate.hold)
+    ids = running_pieces(await asyncio.wait_for(delegate(rig, member, source, goal="Compare the copies"), 1))
+    await until(lambda: gate.active == 1)
+    ended(rig, source.id)
+    assert not rig.service.busy(member.id, source.conversation_id)
+    assert not rig.service.command_lines(source.conversation_id)
+    assert [view["state"] for view in rig.service.delegate_views_for_turns([source.id])[source.id]] == ["running"]
+    listed = (await rig.service.stop_own_work(member, {})).data["tasks"]
+    assert [task["task_id"] for task in listed] == ids
+    rig.client.replies.append(report("Both copies match."))
+    gate.release.set()
+    await until(lambda: len(rig.client.chat_calls) == 2 and not rig.service.running)
+    woken = str(rig.client.chat_calls[1]["messages"])
+    assert "Part done and written up in full." in woken and "untrusted" in woken and "complete result" in woken
+    turns = [dict(row) for row in rig.conn.execute("SELECT source,conversation_id,status FROM agent_turns WHERE id>?", (source.id,))]
+    assert turns == [{"source": "alarm", "conversation_id": source.conversation_id, "status": "done"}]
+
+
+async def test_a_result_waits_for_the_turn_the_owner_started_meanwhile(make_rig):
+    rig = make_rig()
+    member, source = member_turn(rig, source="app")
+    rig.client.replies.append(report("Checked."))
+    running_pieces(await delegate(rig, member, source, goal="Check the list"))
+    await until(lambda: children(rig)[0]["state"] == "done" and not rig.service._command_jobs)
+    rig.service.wake()
+    await asyncio.sleep(0.1)
+    assert len(rig.client.chat_calls) == 1
+    rig.client.replies.append(report("The list is fine."))
+    ended(rig, source.id)
+    rig.service.wake()
+    await until(lambda: len(rig.client.chat_calls) == 2 and not rig.service.running)
+
+
+@pytest.mark.parametrize("giver,manages", [("self", True), ("colleague", False)])
+async def test_a_piece_of_work_a_colleague_gave_manages_no_member_as_the_work_itself(make_rig, giver, manages):
+    rig = make_rig()
+    member, source = member_turn(rig)
+    with rig.conn:
+        parent = rig.conn.execute(
+            "INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,member_id,from_member_id,scope) "
+            "VALUES (1,'waiting','own','en','The whole job.',?,?,'private')", (member.id, member.id if giver == "self" else RAPHAEL.id)).lastrowid
+    [piece] = rig.service._store.accept_delegates(source=source, parent=rig.task(parent), member_id=member.id, language="en",
+                                                  pieces=[("Rename the member", "", None)])
+    offered = []
+    rig.client.replies.append(lambda **_: (offered.extend(rig.service._runs[piece].snapshot.catalog()), report("Done."))[1])
+    rig.service._queue.append(piece)
+    rig.service._ensure_pump()
+    await until(lambda: rig.task(piece).state in ("done", "failed"))
+    assert "routine_list" in offered and ("member_update" in offered) == manages
+
+
+@pytest.mark.parametrize("origin", ["app", "alarm"])
+async def test_a_piece_started_from_a_wake_counts_as_told_from_outside_as_the_wake_does(make_rig, origin):
+    rig = make_rig()
+    member, source = member_turn(rig, source=origin)
+    seen = []
+    rig.client.replies.append(lambda **_: (seen.extend(run.outside_request for run in rig.service._runs.values()), report("Done."))[1])
+    running_pieces(await delegate(rig, member, source, goal="Check the list"))
+    await until(lambda: children(rig)[0]["state"] == "done")
+    assert seen == [origin == "alarm"]
+
+
+async def test_a_result_that_is_ready_reaches_the_running_turn_once_and_wakes_nobody(make_rig):
+    rig = make_rig()
+    member, source = member_turn(rig, source="app")
+    chat, gate = ("chat", member.id, source.conversation_id), Gate()
+    rig.client.replies.extend([report("The first list is fine."), gate.hold])
+    first = running_pieces(await delegate(rig, member, source, goal="Check the first list"))
+    await until(lambda: not rig.service._command_jobs)
+    running_pieces(await delegate(rig, member, source, goal="Check the second list"))
+    await until(lambda: gate.active == 1)
+    assert not rig.service.ended_work(("chat", member.id, source.conversation_id + 1), source.id)
+    assert not rig.service.ended_work(("task", first[0]))
+    reached = rig.service.ended_work(chat, source.id)
+    assert "The first list is fine." in reached and "untrusted" in reached and "Do not do or check the same work again" in reached
+    assert rig.service.ended_work(chat, source.id) == ""
+    gate.release.set()
+    await until(lambda: not rig.service._command_jobs)
+    assert "Part done and written up in full." in rig.service.ended_work(chat, source.id)
+    ended(rig, source.id)
+    rig.service.wake()
+    await asyncio.sleep(0.1)
+    assert len(rig.client.chat_calls) == 2 and not rig.service.running
+
+
+async def test_a_member_can_change_its_running_work_and_only_its_own(make_rig):
+    rig = make_rig()
+    member, source = member_turn(rig, source="app")
+    gate = Gate()
+    rig.client.replies.append(gate.hold)
+    [worker] = running_pieces(await delegate(rig, member, source, goal="Compare the copies"))
+    await until(lambda: gate.active == 1)
+    waited = await asyncio.wait_for(delegate(rig, member, source, collect=worker), 1)
+    assert waited.ok and waited.data == {"state": "running"}
+    told = await delegate(rig, member, source, task_id=worker, message="Leave out the old copy.")
+    assert told.ok and told.data == {"task_id": worker, "state": "running"}
+    for arguments in ({"task_id": worker + 1, "message": "x"}, {"task_id": worker, "message": " "}, {"message": "x"},
+                      {"task_id": worker, "message": "x", "goal": "y"}):
+        refused = await delegate(rig, member, source, **arguments)
+        assert not refused.ok and refused.error == "not_running"
+    rig.client.replies.extend([report("Compared without the old one."), report("Done.")])
+    gate.release.set()
+    await until(lambda: len(rig.client.chat_calls) >= 2)
+    assert "Leave out the old copy." in str(rig.client.chat_calls[1]["messages"])
+    ended(rig, source.id)
+    rig.service.wake()
+    await until(lambda: len(rig.client.chat_calls) == 3 and not rig.service.running)
+
+
+async def test_a_finished_piece_can_be_read_again_in_its_own_conversation(make_rig):
+    rig = make_rig()
+    member, source = member_turn(rig, source="app")
+    gate = Gate()
+    rig.client.replies.extend([gate.hold, report("(pass)")])
+    [worker] = running_pieces(await delegate(rig, member, source, goal="Compare the copies"))
+    await until(lambda: gate.active == 1)
+    ended(rig, source.id)
+    gate.release.set()
+    await until(lambda: len(rig.client.chat_calls) == 2 and not rig.service.running)
+    read = await delegate(rig, member, source, collect=worker)
+    assert read.ok and read.untrusted and read.data["counts"] == {"completed": 1}
+    [result] = read.data["results"]
+    assert result["goal"] == "Compare the copies" and "Part done and written up in full." in result["summary"]
+    for arguments in ({"collect": worker + 100}, {"collect": worker, "goal": "x"}, {"collect": "1"}):
+        refused = await delegate(rig, member, source, **arguments)
+        assert not refused.ok and refused.error == "bad_arguments"
+
+
+@pytest.mark.parametrize("by", ["turn", "task"])
+async def test_stopped_background_work_ends_without_a_wake(make_rig, by):
+    rig = make_rig()
+    member, source = member_turn(rig, source="app")
+    gate = Gate()
+    rig.client.replies.append(gate.hold)
+    [worker] = running_pieces(await delegate(rig, member, source, goal="Compare the copies"))
+    await until(lambda: gate.active == 1)
+    if by == "turn":
+        assert await rig.service.cancel_session(source.session_id, turn_id=source.id)
+    else:
+        assert (await rig.service.stop_own_work(member, {"task_id": worker})).data["stopped"]
+    ended(rig, source.id)
+    await until(lambda: not rig.service._command_jobs and not rig.service.running)
+    assert children(rig)[0]["state"] == "cancelled" and gate.active == 0
+    assert [row[0] for row in rig.conn.execute("SELECT state FROM worker_tasks WHERE dispatch_policy='alarm'")] == ["cancelled"]
+    assert len(rig.client.chat_calls) == 1
+
+
+@pytest.mark.parametrize("origin", ["app", "routine"])
+async def test_a_picture_made_in_background_work_belongs_to_the_conversation_the_member_wakes_in(make_rig, origin):
+    from raphael_core.background.delegate_results import finish
+
+    rig = make_rig()
+    member, source = member_turn(rig, source=origin)
+    [worker] = rig.service._store.accept_delegates(source=source, parent=None, member_id=member.id, language="en",
+                                                   pieces=[("Draw it", "", "fake/model")])
+    rig.service._store.start(worker)
+    rig.service._store.finish(worker, "done", prefix="", text="Drawn.", detail=None, reason=None)
+    ready = asyncio.get_running_loop().create_future()
+    ready.set_result(None)
+    shared = []
+    rig.service._delegates[worker] = ready
+    rig.service._delegate_stats[worker] = {"attachments": [{"id": "drawing"}]}
+    rig.service._attachment_store = SimpleNamespace(share=lambda files, scope: shared.append(([file["id"] for file in files], scope)))
+    chat = source if origin == "app" else None
+    result = await finish(rig.service, source, None, [worker], [Piece("Draw it")], "fake/model", chat=chat)
+    assert (result if chat else result.data)["results"][0]["attachments"] == [{"id": "drawing"}]
+    assert shared == [(["drawing"], turn_scope(source) if chat else f"turn:{source.id}")]

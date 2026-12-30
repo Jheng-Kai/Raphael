@@ -1,6 +1,6 @@
 import json
 
-SETTINGS = {"answer": "agent_model", "quick": "quick_model", "cleanup": "cleanup_model", "stt": "stt_cloud_model"}
+SETTINGS = {"answer": "agent_model", "cleanup": "cleanup_model", "stt": "stt_cloud_model"}
 LEGACY = {"agent_model": "openai/gpt-6-luna", "cleanup_model": "openai/gpt-6-luna",
           "stt_cloud_model": "elevenlabs/scribe-v2"}
 
@@ -30,7 +30,7 @@ def recommendations(rows):
             return sum(prices) if None not in prices else float("inf")
 
         fast = min(fast_rows or text, key=price)
-        result.update(answer=answer["id"], quick=fast["id"], cleanup=fast["id"])
+        result.update(answer=answer["id"], cleanup=fast["id"])
     speech = next((r for r in rows if r.get("stt")), None)
     if speech:
         result["stt"] = speech["id"]

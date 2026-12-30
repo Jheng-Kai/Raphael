@@ -8,7 +8,6 @@ from .test_narration import use
 from .test_drafts import sent, SENT
 from .test_plugins import plugins, calls  # noqa: F401
 from .test_service import make_rig  # noqa: F401
-from .conftest import decision
 
 
 @pytest.fixture
@@ -32,7 +31,6 @@ async def slack(plugins):
 
 
 async def test_reactions_persist_as_context_and_never_resolve_a_draft(office, client):
-    client.decisions.append(decision('answer'))
     client.chats = [chat('Drafting.', use('slack_draft', {'to': 'C012345', 'body': 'Synthetic update.'})), finished()]
     await typed(office.rig, "Draft a Slack reply")
     turn = await office.turn()
@@ -68,7 +66,6 @@ async def test_reactions_persist_as_context_and_never_resolve_a_draft(office, cl
 
 async def test_slack_draft_edit_send_once_uses_existing_gate(office, client, slack):
     office.drafts.register(office.rig.rpc)
-    client.decisions.append(decision('answer'))
     client.chats = [chat('Drafting.', use('slack_draft', {'to':'C012345','body':'Synthetic update.'})), finished()]
     await typed(office.rig, "Draft a Slack reply")
     card = (await office.turn())['drafts'][0]
@@ -89,7 +86,6 @@ async def test_slack_direct_send_obeys_the_same_draft_first_preference(office, c
     from dataclasses import replace
     from raphael_core.agent.speaker import RAPHAEL
     monkeypatch.setattr(office.rig.service, '_speaker', lambda member_id: replace(RAPHAEL, draft_first=draft_first))
-    client.decisions.append(decision('answer'))
     client.chats = [chat('Sending.', use('Slack__send_message', {'channel':'C012345','text':'Synthetic message'})), finished()]
     office.rules.ensure_seeded("en")
     assert office.rules.delete(next(rule.id for rule in office.rules.rules() if rule.kind == "send"))
@@ -104,7 +100,6 @@ async def test_slack_without_draft_first_still_asks_and_a_no_sends_nothing(offic
     from raphael_core.agent.speaker import RAPHAEL
     monkeypatch.setattr(office.rig.service, '_speaker', lambda member_id: replace(RAPHAEL, draft_first=False))
     office.rules.ensure_seeded('en')
-    client.decisions.append(decision('answer'))
     client.chats = [chat('Sending.', use('Slack__send_message', {'channel':'C012345','text':'Synthetic message','ask_first':'Post it'}))]
     asked = await typed(office.rig)
     assert asked['status'] == 'confirm' and slack == []
@@ -123,7 +118,6 @@ async def test_slack_draft_is_refused_in_a_room_even_for_background(office):
 @pytest.mark.parametrize('asks', [True, False])
 async def test_allow_all_drafts_a_slack_message_a_rule_asks_about_and_sends_any_other(office, client, slack, asks):
     office.rig.settings.set('action_mode', 'bypass')
-    client.decisions.append(decision('answer'))
     message = {'channel':'C012345','text':'Synthetic message', **({'ask_first':'Post it'} if asks else {})}
     client.chats = [chat('Sending.', use('Slack__send_message', message)), finished()]
     assert (await typed(office.rig))['status'] == 'done'

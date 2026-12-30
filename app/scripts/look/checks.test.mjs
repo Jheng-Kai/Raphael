@@ -4,6 +4,35 @@ import { installReadingProbe } from "./resize-probe.mjs";
 import { checkRendered } from "./checks.mjs";
 import batch from "./scenes/batch.mjs";
 
+it("checks the microphone stays beside the work action for a picture without words", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="page-agent"><form class="composer" data-task-state="running"><input class="cmp-input"><button class="cmp-attach"></button>' +
+    '<span class="cmp-pair"><button class="cmp-voice"><svg class="i"></svg></button><button class="cmp-send" hidden disabled></button><button class="cmp-stop"></button></span></form></div>';
+  const mic = doc.querySelector(".cmp-voice"), stop = doc.querySelector(".cmp-stop"), send = doc.querySelector(".cmp-send");
+  for (const node of doc.querySelectorAll("*")) {
+    const left = node === mic ? 0 : 36;
+    node.getBoundingClientRect = () => ({ left, right: left + 28, top: 0, width: 28, height: 28 });
+    node.checkVisibility = () => !node.closest("[hidden]");
+  }
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", browser);
+  vi.stubGlobal("getComputedStyle", node => ({ backgroundColor: node === send ? "blue" : "white", borderTop: "1px solid gray" }));
+  try {
+    checkRendered("composer-slot-stop");
+    doc.querySelector("form").insertAdjacentHTML("afterbegin", '<span class="cmp-chip"></span>');
+    stop.hidden = true;
+    send.disabled = send.hidden = false;
+    expect(checkRendered("composer-pair").hasDraft).toBe(true);
+    checkRendered("composer-slot-send");
+    mic.hidden = true;
+    expect(() => checkRendered("composer-pair")).toThrow(/microphone/);
+    expect(() => checkRendered("composer-slot-send")).toThrow(/microphone/);
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
 it("checks that send now leaves the owner bubble below both earlier replies", () => {
   const browser = new Window();
   const { document } = browser;

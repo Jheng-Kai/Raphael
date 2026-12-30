@@ -47,7 +47,7 @@ class Offered(Told):
 
 def snapshots(hub):
     member = Speaker(id=1, name="Writer", role="Writer")
-    return [take_snapshot(hub, speaker=RAPHAEL, team=TEAM_TOOLS, memory=True, interactive=True, max_tier=Tier.T3, owner_screen=True),
+    return [take_snapshot(hub, speaker=RAPHAEL, team=TEAM_TOOLS, memory=True, interactive=True, max_tier=Tier.T3),
             take_snapshot(hub, speaker=member, team=TEAM_TOOLS, memory=True, interactive=True, max_tier=Tier.T3),
             take_snapshot(hub, speaker=member, team=TEAM_TOOLS, memory=True, routine=True, background_management=True, max_tier=Tier.T3),
             take_snapshot(hub, speaker=member, child=True, max_tier=Tier.T3)]
@@ -113,7 +113,7 @@ async def test_all_offered_schemas_validate_across_adapters(per_bot_desktop, con
     settings.set("raphael_computer_mode", "host")
     taken += snapshots(hub)
     offered = {name for snapshot in taken for name in snapshot.catalog()}
-    assert {"computer", "computer__run_steps", "computer_chrome__browser_tabs", "local__local_exec", "owner_files__write_file",
+    assert {"computer__run_steps", "computer_chrome__browser_tabs", "local__local_exec", "owner_files__write_file",
             "media__image_generate", "delegate_task", "member_create", "routine_create"} <= offered
     assert [problem for snapshot in taken for name, item in snapshot.catalog().items()
             for problem in problems(name, item["function"])] == []

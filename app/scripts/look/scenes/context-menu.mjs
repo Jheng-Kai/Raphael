@@ -8,7 +8,7 @@ const keyed = [{ action: "focus", selector: '.mb-col [data-member="2"]' }, { act
 const paired = { memberTelegram: { 1: { connected: true, enabled: true, running: true, error: null, bot: { username: "raph_bot" }, allowed: [{ user_id: "42", name: "Ann" }], pending: [] } } };
 const telegram = '.member-msg section[data-msg-kind="telegram"]';
 const disconnect = `${telegram} [data-msg="disconnect"]`;
-const pairedUser = [...details, wait(`${telegram} .msg-avatar`), check("messaging-paired-aligned")];
+const pairedUser = [...details, click(`${telegram} [data-msg="expand"][aria-expanded="false"]`), wait(`${telegram} .msg-avatar`), check("messaging-paired-aligned")];
 const telegramAsk = [click(disconnect), wait(".mb-dialog.mb-delete"), check("telegram-disconnect-ask")];
 
 export default [
@@ -20,7 +20,7 @@ export default [
   ])),
   scene("context-menu-message", "A right click on Raphael's answer opens the menu of its ⋯", rightClicked(".ra .chat-message[data-reply]")),
   scene("context-menu-key", "Shift+F10 on a focused member row opens the menu of its ⋯ under that button", [column, ...keyed, check("context-menu-key"), ...keyed]),
-  scene("messaging-paired-aligned", "Telegram shows aligned rows and one disconnect row; right-clicking either row opens no menu", [
+  scene("messaging-paired-aligned", "The paired person and Disconnect share a row and neither row has a context menu", [
     ...pairedUser, rightClick(`${telegram} .msg-bot`), check("telegram-no-context-menu"),
     rightClick(`${telegram} .msg-who`), check("telegram-no-context-menu"), rightClick(disconnect), check("telegram-no-context-menu"),
   ], paired),

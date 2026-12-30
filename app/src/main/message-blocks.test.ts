@@ -229,7 +229,7 @@ test("one speaker's run of messages stands close, with small corners between and
   const agent = sheet("agent.css");
   expect(agent).toContain(".thread > .tn.is-continued { margin-top: calc(var(--sp-1) - var(--pa-gap)); }");
   expect(agent).toContain(".thread > .tn:has(+ .tn.is-continued) :is(.ra > .ra-face, .me > .owner-face) { visibility: hidden; }");
-  expect(agent).toContain(".chat-message > :not(.message-quote, .message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }");
+  expect(agent).toContain(".chat-message > :not(.message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }");
   expect(agent).toContain(".ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + [data-seq] > .chat-message:first-child");
 });
 
@@ -247,10 +247,12 @@ test("a hit of Find along a long line of code stops clear of the faded right edg
   expect(pre).toContain(`scroll-padding-inline-end: ${fade};`);
 });
 
-test("a reply's headings have the words' size and are only bolder, except the first two levels", () => {
+test("a reply's first three heading levels each stand larger than the words, and the others are only bolder", () => {
   const rich = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
   const sizes = [...rich.matchAll(/\n([^\n{]*\.message-text[^\n{]*\bh[1-6]\b[^\n{]*) \{[^}]*font-size: ([^;]+);/g)].map(([, selector, size]) => [/h1, \.message-text h2/.test(selector!) ? "every level" : selector!.split(" ").pop(), size]);
-  expect(sizes).toEqual([["every level", "inherit"], ["h1", "var(--fs-h1)"], ["h2", "var(--fs-lg)"]]);
+  expect(sizes).toEqual([["every level", "inherit"], ["h1", "var(--fs-h1)"], ["h2", "var(--fs-xl)"], ["h3", "var(--fs-lg)"]]);
+  const px = (name: string): number => Number(new RegExp(`--${name}: (\\d+)px`).exec(readFileSync("src/main/styles.css", "utf8"))![1]);
+  expect(["fs-h1", "fs-xl", "fs-lg", "fs-md"].map(px)).toEqual([22, 20, 17, 15]);
 });
 
 test("the current hit of Find is the strongest mark in both themes and takes the system's highlight pair with forced colours", () => {
@@ -286,6 +288,7 @@ test("two bubbles join only where their edges face each other, in a member's con
   expect(marks(owner({ quote: { text: "Sample", author: "Sample" } }))).toEqual(last);
   expect(marks(owner({ question: "", attachments: [file] }))).toEqual([]);
   expect(marks(pendingTurnHTML("Sample", "app", look, [], { id: "p", time: 1 }, 0, false, false))).toEqual(both);
+  expect(marks(pendingTurnHTML("Sample", "app", look, [], { time: 1, quote: { text: "Earlier", author: "You" } }, 0, false, false))).toEqual(last);
   expect(marks(pendingTurnHTML("Sample", "app", look, [], { id: "p", time: 1 }, 0, false, true))).toEqual(first);
   const joinsBelow = top.slice(0, top.indexOf(" > .me"));
   const joined = (...rows: string[]): number => {
@@ -395,7 +398,9 @@ test("a reaction on a group's first message stands below the fade at the top of 
   };
   expect(hits(row(reacted))).toBe(1);
   expect(hits(member)).toBe(1);
-  expect(hits(row('<span class="message-quote"></span>' + reacted))).toBe(0);
+  const quoted = '<div class="bubble"><button class="message-quote">Earlier</button><div class="message-reactions"></div></div>';
+  expect(hits(row(quoted))).toBe(1);
+  expect(hits(row('<div class="bubble">Words</div>'), row(quoted))).toBe(0);
 });
 
 test("a checklist with levels has the circle, the colours and the space of a flat one (R-FORM-05)", () => {
@@ -534,10 +539,7 @@ test("a closed shopping list keeps the price as written and the list for copying
   ].join("\n");
   const source = "Here are the options.\n\n" + lines;
   const el = document.createElement("div");
-  el.innerHTML = replyContentHTML(source, "", undefined, undefined, "", "", [], true);
-  expect(el.querySelector("ul")).toBeTruthy();
-  expect(el.querySelector(".message-products")).toBeNull();
-  el.innerHTML = replyContentHTML(source + "\n\nI like the blue one.", "", undefined, undefined, "", "", [], true);
+  el.innerHTML = replyContentHTML(source);
   const card = el.querySelector<HTMLElement>(".message-products")!;
   expect(card.previousElementSibling?.textContent).toBe("Here are the options.");
   expect(card.dataset.source).toBe(lines);

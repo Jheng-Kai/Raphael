@@ -5,18 +5,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness_kit import CrashPoint, InjectedCrash
+from harness_kit import CrashPoint, InjectedCrash, message_args
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.service import _Ask
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.worker.loop import ToolOutcome
 
-from .conftest import decision
 from .test_service import make_rig, until  # noqa: F401
 from .test_narration import chat, typed, use
 from .test_plugins import plugins, calls  # noqa: F401
-from .test_quick_questions import answered
 from .test_send_now import ask_with_file
 
 
@@ -53,7 +51,9 @@ def working_cli(make_rig, monkeypatch, tmp_path, way="answered", rig=None):
         async def run(self, **kwargs):
             state.calls.append(kwargs)
             if len(state.calls) > 1:
-                yield Event("final", f"Answer {len(state.calls)}")
+                [loop] = rig.service._cli_loops
+                await loop._tool("answer", "send_message", message_args(f"Answer {len(state.calls)}"))
+                yield Event("final", "Private.")
                 return
             loop = next(iter(rig.service._owner_loops.values()))
             if way == "handed off":
@@ -69,7 +69,8 @@ def working_cli(make_rig, monkeypatch, tmp_path, way="answered", rig=None):
             elif way == "failed":
                 yield Event("error", "invalid_request", data={"reason": "The request was refused"})
             else:
-                yield Event("final", "Answer 1")
+                loop.delivery.send("answer", message_args("Answer 1"))
+                yield Event("final", "Private.")
 
     monkeypatch.setattr(cli, "Driver", Driver)
     use_fake_cli(rig, monkeypatch, tmp_path)
@@ -120,22 +121,20 @@ async def test_unread_words_become_their_own_turn_however_the_work_ends(make_rig
     assert (turn.status, turn.route, turn.text) == ("done", "answer", "Answer 2")
 
 
-async def test_a_quick_question_that_joins_running_work_is_ticketed_and_becomes_its_own_turn_when_unread(make_rig, client, monkeypatch, tmp_path):
+async def test_a_spoken_question_that_joins_running_work_is_ticketed_and_becomes_its_own_turn_when_unread(make_rig, monkeypatch, tmp_path):
     rig, state = working_cli(make_rig, monkeypatch, tmp_path)
     first = asyncio.create_task(typed(rig, "Request A"))
     await asyncio.wait_for(state.started.wait(), 2)
     said = await asyncio.wait_for(rig.call("agent.ask", {"session_id": "spoken", "source": "voice", "text": "Request B",
-                                                          "ui_language": "en", "destination": "quick"}), .5)
+                                                          "ui_language": "en"}), .5)
     assert said["steered"] is True
     assert rig.service._inbox.get(said["turn_id"])["state"] == "steering"
-    client.decisions.append(decision("unclear"))
-    client.chats = [answered("Answer to B")]
     state.release.set()
     await first
     await until(lambda: settled(rig, said["turn_id"]) and not rig.service._drains)
     assert rig.service._inbox.get(said["turn_id"])["outcome"] == "completed"
-    assert rig.service.turn(said["turn_id"]).text == "Answer to B"
-    assert "Request B" in str(client.chat_calls[-1]["messages"])
+    assert rig.service.turn(said["turn_id"]).text == "Answer 2"
+    assert [question(call) for call in state.calls] == ["Request A", "Request B"]
 
 
 async def test_unread_words_become_their_own_turn_when_the_owner_says_no_to_the_card_the_work_waits_on(make_rig, plugins, calls, client):
@@ -215,7 +214,8 @@ async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_
             asking = asyncio.create_task(loop._tool("n1", "use_tool", {"name": "Notes__note", "arguments": {"text": "example"}}))
             waiting.set()
             results.append(await asking)
-            yield Event("final", "Used the other notebook")
+            await loop._tool("answer", "send_message", message_args("Used the other notebook"))
+            yield Event("final", "Private.")
 
     monkeypatch.setattr(cli, "Driver", Driver)
     use_fake_cli(rig, monkeypatch, tmp_path)
@@ -261,7 +261,9 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
         async def run(self, **kwargs):
             state.calls.append(kwargs)
             if len(state.calls) > 1:
-                yield Event("final", f"Answer {len(state.calls)}")
+                [loop] = restarted.service._cli_loops
+                await loop._tool("answer", "send_message", message_args(f"Answer {len(state.calls)}"))
+                yield Event("final", "Private.")
                 return
             loop = next(iter(rig.service._owner_loops.values()))
 
@@ -272,9 +274,10 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
             await state.read.wait()
             await loop._tool("t1", "local_time", {})
             await loop.finish_steering()
+            await loop._tool("answer", "send_message", message_args("Answer 1"))
             state.was_read.set()
             await state.release.wait()
-            yield Event("final", "Answer 1")
+            yield Event("final", "Private.")
 
     monkeypatch.setattr(cli, "Driver", Driver)
     use_fake_cli(rig, monkeypatch, tmp_path)

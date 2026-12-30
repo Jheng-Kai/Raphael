@@ -33,7 +33,7 @@ ACTIVITY = {
         "id": ("Mencari hotel", "Sudah mencari hotel"),
         "tr": ("Otel arıyorum", "Otel aradım"),
     },
-    "search_products": {
+    "read_offers": {
         "zh-TW": ("正在查商品", "已查過商品"),
         "en": ("Looking for products", "Searched for products"),
         "zh-CN": ("正在查找商品", "已查找商品"),
@@ -104,22 +104,5 @@ DISCLOSURE = {
         "th": "ส่งเฉพาะสถานที่ วันที่ จำนวนผู้เข้าพัก ประเทศที่อาศัย และตัวกรองให้ trivago",
         "id": "trivago hanya menerima lokasi, tanggal, jumlah tamu, negara tempat tinggal, dan filter.",
         "tr": "trivago yalnızca konumu, tarihleri, konuk sayısını, yaşanılan ülkeyi ve filtreleri alır.",
-    },
-    "search_products": {
-        "zh-TW": "只會將商品關鍵字、送達國家、幣別和價格條件傳給 Shopify。",
-        "en": "Only the query, delivery country, currency and price filters go to Shopify.",
-        "zh-CN": "只向 Shopify 发送商品关键词、收货国家、币种和价格条件。",
-        "ja": "Shopify には検索語、配送先の国、通貨、価格条件だけを送ります。",
-        "ko": "Shopify에 검색어, 배송 국가, 통화 및 가격 조건만 보냅니다.",
-        "es": "Shopify solo recibe la búsqueda, país de entrega, moneda y filtros de precio.",
-        "fr": "Shopify reçoit seulement la recherche, le pays de livraison, la devise et les filtres de prix.",
-        "de": "Shopify erhält nur Suchbegriff, Lieferland, Währung und Preisfilter.",
-        "pt-BR": "A Shopify recebe só a busca, país de entrega, moeda e filtros de preço.",
-        "it": "Shopify riceve solo ricerca, paese di consegna, valuta e filtri di prezzo.",
-        "ru": "Shopify получает только запрос, страну доставки, валюту и ценовые фильтры.",
-        "vi": "Shopify chỉ nhận từ khóa, nước giao hàng, tiền tệ và bộ lọc giá.",
-        "th": "ส่งเฉพาะคำค้นหา ประเทศปลายทาง สกุลเงิน และตัวกรองราคาให้ Shopify",
-        "id": "Shopify hanya menerima kata pencarian, negara tujuan, mata uang, dan filter harga.",
-        "tr": "Shopify yalnızca aramayı, teslimat ülkesini, para birimini ve fiyat filtrelerini alır.",
     },
 }

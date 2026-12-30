@@ -1,13 +1,16 @@
 import { conversationHTML, openConversation, type ConversationPage, type ConversationView } from "./conversation-view";
-import { threadOrder } from "./conversation";
-import { dayLabel, listText } from "./format";
+import { startsAnew, threadOrder } from "./conversation";
+import { listText, momentLabel } from "./format";
+import { timeMark } from "./message-times";
 import { t } from "./i18n";
 import { messageHTML } from "./message-content";
+import { dayHTML } from "./timeline";
 import type { HandoffView } from "./types";
 import { esc, ico } from "./ui";
 
-export interface PeerPerson { name: string; face: string; moving?: string; accent: string }
+export interface PeerPerson { name: string; face: string; moving?: string; accent: string; member?: number }
 export type PeerPeople = (id: number, fallback: string) => PeerPerson;
+export interface PeopleLook { nameOf(id: number): string; faceOf(id: number, size: number): string; accentOf(id: number): string; personOf: PeerPeople }
 
 export interface PeerLine { key: string; from: number; at: number; text: string; files: string[]; state?: string }
 
@@ -18,7 +21,7 @@ const REASONS = { missing_artifact: "handoff.missingArtifact", artifact_changed:
 
 export const peerKey = (task: HandoffView): string => String(task.task_id ?? `x${task.work_turn_id}`);
 const peerOrder = (tasks: readonly HandoffView[]): HandoffView[] =>
-  threadOrder(tasks.map(task => ({ id: task.work_turn_id, task }))).map(({ task }) => task);
+  threadOrder(tasks.map(task => ({ id: Math.abs(task.work_turn_id), task }))).map(({ task }) => task);
 
 export const ownWork = (task: HandoffView): boolean => (task as HandoffView & { own_work?: boolean }).own_work === true;
 
@@ -63,14 +66,13 @@ function peerPage(host: number, tasks: readonly HandoffView[], people: PeerPeopl
   const who = (id: number): PeerPerson => people(id, named.get(id) ?? "");
   const others = [...named.keys()].filter(id => id !== host);
   const title = `${who(host).name} ⇄ ${listText(others.map(id => who(id).name))}`;
-  let day = "";
+  let before = 0;
   const rows = peerLines(tasks).map(line => {
-    const person = who(line.from), label = dayLabel(line.at, now);
-    const divider = label !== day ? `<li class="day"><span>${esc(label)}</span></li>` : "";
-    day = label;
+    const person = who(line.from), divider = startsAnew(line.at, before) ? dayHTML(momentLabel(line.at, now)) : "";
+    before = Math.max(before, line.at);
     const body = line.state
       ? `<p class="peer-state" role="status">${esc(line.state)}</p>`
-      : (line.text ? `<div class="chat-message" data-path-member="${line.from}"><div class="ans"><div class="message-text">${messageHTML(line.text, "", true)}</div></div></div>` : "") +
+      : (line.text ? `<div class="chat-message" data-path-member="${person.member ?? line.from}"${timeMark(line.at)}><div class="ans"><div class="message-text">${messageHTML(line.text, "", true)}</div></div></div>` : "") +
         (line.files.length ? `<ul class="handoff-files">${line.files.map(name => `<li>${ico("file")}<span>${esc(name)}</span></li>`).join("")}</ul>` : "");
     return divider + peerLineHTML(person, body, ` data-peer-key="${esc(line.key)}" data-peer-from="${line.from}"`);
   }).join("");

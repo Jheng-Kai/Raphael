@@ -81,28 +81,36 @@ describe("the setup", () => {
 });
 
 describe("when connected", () => {
-  test("Telegram shows the bot, the paired person and one row that disconnects", () => {
-    const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "1", name: "Ann" }] }) }));
-    const rows = html.split('<div class="row ').slice(1);
-    expect(rows).toHaveLength(3);
-    expect(html).toContain("@raph_bot");
-    expect(html).toContain('class="dot ok" role="img" aria-label="已連接"');
-    expect(rows[0]).toContain('role="switch" aria-checked="true"');
-    expect(rows[0]).not.toContain('data-msg="disconnect"');
-    expect(rows[1]).toContain('class="msg-avatar"');
-    expect(rows[1]).toContain('class="msg-who" title="1">Ann');
-    expect(rows[1]).not.toContain('data-msg="disconnect"');
-    expect(rows[2]).toContain("msg-disconnect");
-    expect(rows[2]).toContain(t("msg.tg.disconnectAbout"));
-    expect(rows[2]).toContain(`data-msg="disconnect" aria-label="${t("msg.tg.disconnectTitle")}"`);
-    expect(html).not.toContain('data-msg="expand"');
+  test("a paired bot starts closed and Disconnect sits beside its one person", () => {
+    for (const kind of ["telegram", "slack", "discord"] as const) {
+      const paired = view({ kind, status: status({ allowed: [{ user_id: "1", name: "Ann" }] }) });
+      const closed = messagingHTML(paired);
+      expect(closed.match(/<div class="row /g)).toHaveLength(1);
+      expect(closed).toContain("@raph_bot");
+      expect(closed).toContain('class="dot ok" role="img" aria-label="已連接"');
+      expect(closed).toContain('role="switch" aria-checked="true"');
+      expect(closed).toMatch(/<button [^>]*data-msg="expand"[^>]*aria-expanded="false"/);
+      expect(closed).not.toContain('data-msg="disconnect"');
+      const rows = messagingHTML({ ...paired, expanded: true }).split('<div class="row ').slice(1);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toContain('aria-expanded="true"');
+      expect(rows[1]).toContain('class="msg-avatar"');
+      expect(rows[1]).toContain('class="msg-who" title="1">Ann');
+      expect(rows[1]).toContain('data-msg="disconnect"');
+      expect(rows[1]).not.toContain('data-msg="user-remove"');
+    }
   });
 
-  test("before anyone has paired the disconnect row follows the bot and the pairing instruction follows", () => {
-    const html = messagingHTML(view({ status: status() }));
-    expect(html.match(/<div class="row /g)).toHaveLength(2);
-    expect(html).toContain("用 Telegram 傳訊息給 @raph_bot");
-    expect(html).toMatch(/class="row msg-head".*data-msg="enable".*data-msg="disconnect"/);
+  test("with nobody paired the pairing instruction and Disconnect share one row", () => {
+    for (const kind of ["telegram", "slack", "discord"] as const) {
+      const html = messagingHTML(view({ kind, status: status() }));
+      const rows = html.split('<div class="row ').slice(1);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toContain('aria-expanded="true"');
+      expect(rows[1]).toContain("@raph_bot");
+      expect(rows[1]).toContain('data-msg="disconnect"');
+      if (kind === "telegram") expect(rows[1]).toContain("用 Telegram 傳訊息給 @raph_bot");
+    }
   });
 
   test("a waiting code has a row of its own: who and when, the code with its copy, then refuse and allow", () => {
@@ -115,20 +123,23 @@ describe("when connected", () => {
   });
 
   test("multiple paired people are all shown above the one disconnect row", () => {
-    const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "42", name: "Ann <b>" }, { user_id: "43", name: "Bo" }] }) }));
+    const html = messagingHTML(view({ expanded: true, status: status({ allowed: [{ user_id: "42", name: "Ann <b>" }, { user_id: "43", name: "Bo" }] }) }));
     const rows = html.split('<div class="row msg-sub msg-person">').slice(1);
     expect(rows).toHaveLength(2);
     expect(html).toContain("Ann &lt;b&gt;");
     expect(rows[0]).not.toContain('data-msg="disconnect"');
     expect(rows[1]).toContain('title="43">Bo');
+    expect(html.match(/data-msg="user-remove"/g)).toHaveLength(2);
     expect(html.match(/data-msg="disconnect"/g)).toHaveLength(1);
+    expect(visible(html.split('<div class="row msg-sub">').pop()!)).toBe(t("msg.tg.disconnect"));
   });
 
   test("an off switch is a grey dot; a revoked token is a red dot and the reason in words", () => {
     const off = messagingHTML(view({ status: status({ enabled: false }) }));
     expect(off).toContain('aria-checked="false"');
     expect(off).toContain("dot idle");
-    const revoked = messagingHTML(view({ status: status({ error: "unauthorized" }) }));
+    const revoked = messagingHTML(view({ expanded: false, status: status({ error: "unauthorized" }) }));
+    expect(revoked).toContain('aria-expanded="false"');
     expect(revoked).toContain("dot err");
     expect(revoked).toContain('role="alert"');
   });
@@ -187,6 +198,26 @@ describe("the controller", () => {
     await vi.waitFor(() => expect(c.view().busy).toBe(false));
     expect(api.telegramApprove).toHaveBeenCalledWith("AB3DEF");
     expect((c.view().status as TelegramStatus).allowed).toHaveLength(1);
+    c.reset();
+  });
+
+  test("a new pairing code or losing the last pair reopens a manually closed row", async () => {
+    const paired = status({ allowed: [{ user_id: "1", name: "Ann" }] });
+    api.telegramStatus.mockResolvedValue(paired);
+    const c = make();
+    await c.load();
+    const closed = () => messagingHTML(c.view()).includes('aria-expanded="false"');
+    click(c, "expand"); click(c, "expand");
+    await c.load();
+    expect(closed()).toBe(true);
+    api.telegramStatus.mockResolvedValue({ ...paired, pending: [{ code: "NEW", name: "B", expires_in_s: 30 }] });
+    await c.load();
+    expect(closed()).toBe(false);
+    click(c, "expand"); await c.load();
+    expect(closed()).toBe(true);
+    api.telegramStatus.mockResolvedValue(status());
+    await c.load();
+    expect(closed()).toBe(false);
     c.reset();
   });
 

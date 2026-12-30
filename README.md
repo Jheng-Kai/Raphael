@@ -110,6 +110,8 @@ Sign in with ChatGPT, add an OpenRouter key, or run members on your Claude Code,
 
 Press a key and speak, and clean text appears at your cursor in any app. Filler words are dropped, and your names and terms keep their spelling.
 
+Private chats, side chats, groups and threads use the microphone you choose in Settings. While you speak, a wave appears in the message box. When the box leaves view, look for the indicator in the corner of the screen. In toggle mode, press Stop to keep a draft or Send to post it. In hold mode, release to send. Esc cancels.
+
 </td>
 <td width="50%" valign="top">
 
@@ -128,7 +130,7 @@ Members run tasks on a schedule or when something happens. Reach them from Teleg
 | **Manual** | Asks before every change. |
 | **Plan** | Shows a plan first and acts once you agree. |
 | **Auto** | Goes ahead with routine work and asks when something is risky. |
-| **Allow all** | Never stops to ask, except for the safety rules you set to “Ask me first”. |
+| **Allow all** | Members work without routine prompts. Your “Ask me first” rules still apply. Flight and hotel searches also ask unless you have already allowed the service for all members. |
 
 ## Install
 
@@ -149,7 +151,7 @@ The installer is not code-signed, so Windows SmartScreen may warn about an unkno
 Download `Raphael-<version>-macos-arm64.dmg` from the [latest release](https://github.com/Jheng-Kai/Raphael/releases/latest), open it and drag Raphael to Applications.
 
 - macOS 13 or later, Apple silicon.
-- On first use macOS asks for **Microphone** (dictation) and **Accessibility** (the dictation key, and pasting into other apps) access, and for **Input Monitoring** when a member operates your desktop. Raphael works without them, and a feature starts as soon as you allow its permission in System Settings › Privacy & Security. From macOS 27.3 the second one is called **System & App Protection Override** and macOS no longer asks for it: Raphael says so and shows where to add it, and Settings › Dictation & shortcuts has the same button.
+- On first use macOS asks for **Microphone** (dictation) and **Accessibility** (the dictation key, and pasting into other apps) access. Raphael works without them, and a feature starts as soon as you allow its permission in System Settings › Privacy & Security. From macOS 27.3 the second one is called **System & App Protection Override** and macOS no longer asks for it: Raphael says so and shows where to add it, and Settings › Dictation & shortcuts has the same button.
 - The dictation key is **Right Option** (Right Alt on Windows): hold or tap it, as you choose in Settings.
 - Releases built without an Apple Developer ID are not notarized. The first time, open Raphael from System Settings › Privacy & Security › Open Anyway.
 - While Raphael records, it pauses Music, Spotify, TV and VLC. macOS 15.4 and later do not let apps pause other players, so a video in a browser keeps playing.
@@ -163,7 +165,7 @@ Download `Raphael-<version>-macos-arm64.dmg` from the [latest release](https://g
 ## Privacy and security
 
 - **Local first.** Raphael has no account, no server and no telemetry. Its data lives in `%APPDATA%\Raphael` on Windows and `~/Library/Application Support/Raphael` on macOS, or in `RAPHAEL_DATA_DIR` when you set it.
-- **What leaves your computer** is what a member sends to the model provider you chose and to the apps and messaging bots you connect, text turned into speech (a reply read aloud, or an audio file a member makes), which goes to the speech output provider you chose (Edge TTS by default, also an online service), and dictation audio only when you pick a cloud speech engine instead of a local one. Updates come from this repository's releases and must carry Raphael's signature.
+- **What leaves your computer?** Members send prompts to your chosen model provider. A side question includes the relevant conversation and recorded work. Members can send data to connected apps and messaging bots. To compare products, Raphael reads public pages directly from stores. Flight and hotel searches send the search details to the service you approve. Text for read-aloud and audio files goes to your chosen speech output provider. The default, Edge TTS, also runs online. Dictation audio leaves your computer only if you choose a cloud engine. Updates come from this repository's releases and must carry Raphael's signature.
 - **Secrets** such as API keys and saved sign-ins stay in Windows Credential Manager or the macOS Keychain. Members refer to them by name and never see their values.
 - **Member computers** are Docker containers on your machine. Project folders you choose are mounted read-only, and a change to your files goes through Raphael's permission checks.
 

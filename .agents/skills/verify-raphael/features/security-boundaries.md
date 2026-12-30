@@ -38,9 +38,9 @@ Who decides whether a call asks first (R-AG-SAFETY-01, R-AG-SAFETY-02). Code dec
 first-run rules have a fixed kind while they keep the app's own words (`Rule.kind`), so code applies them to those facts in
 every mode. The member's own model decides the rest: in Auto, or while the owner has a rule not limited to a tool, the
 first-run ones included, `ToolGate.instructions` adds the rules and the `ask_first` field
-(`Snapshot.prepare`, `Planner`, `ComputerRun`), and `take_question` / `questions_in` take the reason off the call before it is
+(`Snapshot.prepare`, `Planner`), and `take_question` / `questions_in` take the reason off the call before it is
 checked, approved, run, stored or sent back. No separate model request is made for a call. In the member's own computer a T0
-command counts only mail and uploads. A desktop step gives the kind of its keys (`computer/safety.py` `step_kinds`); what a
+command counts only mail and uploads. What a
 button or a link does is the member's to judge. An app's own page calls its tools with no member in between, so
 `AgentService._screen_call` asks before one that changes something while an ask or never rule stands. A task that cannot wait refuses the call, goes on and says so in its report
 (`routine_report.py`, in a room `skipped_actions`); a call no yes could open is told to the member alone and adds no line there.
@@ -57,28 +57,20 @@ Core only: `core/tests/agent/test_draft_tool.py`, `core/tests/agent/test_drafts.
 
 Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_action_mode.py`, `core/tests/agent/test_permission_cards.py`,
 `core/tests/agent/test_outward_after_untrusted.py`, `core/tests/background/test_unattended_matrix.py`,
-`core/tests/computer/test_shell_writes.py`, `core/tests/computer/test_rules.py`, `core/tests/computer/test_control_rules.py`. Not
+`core/tests/computer/test_shell_writes.py`, `core/tests/computer/test_control_rules.py`. Not
 covered offline: how often a live model sets `ask_first`, and a real site's buttons.
 
-On the desktop a yes counts for one state of the window only (R-COMP-YES-01): after a question `ComputerRun._act` looks
-again, and `snapshot.as_it_was` with `snapshot.counterpart` decides whether the step may still be taken
-(`core/tests/computer/test_yes_for_the_window.py`). Not covered offline: how a real app names its rows and its focus.
-
-A second look before a step is handed over by its words (R-COMP-HANDOFF-02). On Raphael Chrome (`host_page`) and the owner's
-desktop (`ComputerRun._act`), a step whose only reason to be the owner's is a sign-in, code or payment word in a name
+A second look before a step is handed over by its words (R-COMP-HANDOFF-02). On Raphael Chrome (`host_page`), a step whose only reason to be the owner's is a sign-in, code or payment word in a name
 (`computer.safety.settle`: `judge` with and without the words) goes to `SafetyJudge.owner_step`, which asks
 Raphael's own brain and is paid from, and capped by, the ledger of the turn or task it serves. The turn and the background task hand it in through `vm_scope(look=)`;
-the desktop run asks its gate, checks its time again after the look and before it sends, and sends the name the look read as
-`cleared`; while that step runs the shell hands over every control whose live name is not that name, cannot be read or was
-cut short (`Step::hands_over`), so focus that moved meanwhile is still handed over. On a page, a key that sends a form is looked
+On a page, a key that sends a form is looked
 at once with its button, a select is shown as a select, every ref step is checked for a card, code or password field
 (`FIELD_REASON`) whatever its name, and a cleared ref again just before it acts; a cleared step is refused with
 `browser_page_changed` when the document or the address changed by the last check before it acts, or, for a point, the element
 under it (its name, link and document, `INPUT_TARGET`) or a private form changed. A drag is not looked at. A password field, a one-time-code, CAPTCHA
-or card field and anything but a plain false keep the hand-over; a CAPTCHA that asks nothing or has its answer is none (R-COMP-HOST-14, `captcha-step.test.ts`). Core and Rust only:
-`core/tests/computer/test_safety.py`, `core/tests/computer/test_run.py`, `core/tests/computer/test_host_computer.py`,
-`core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`,
-`app/src-tauri/src/computer/mod.rs`, `app/src-tauri/src/computer/policy.rs`.
+or card field and anything but a plain false keep the hand-over; a CAPTCHA that asks nothing or has its answer is none (R-COMP-HOST-14, `captcha-step.test.ts`). Core only:
+`core/tests/computer/test_safety.py`, `core/tests/computer/test_host_computer.py`,
+`core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`.
 
 ## Verification scope and limits
 

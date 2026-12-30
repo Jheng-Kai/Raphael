@@ -9,8 +9,25 @@ use crate::{
     rpc::{Notification, Notifications},
 };
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SidePlace {
+    member_id: u64,
+    conversation_id: u64,
+    chat_id: String,
+}
+
+fn side_action(action: &str, data: &serde_json::Value) -> Option<crate::commands::MainEvent> {
+    if action != "tap" {
+        return None;
+    }
+    serde_json::from_value(data.clone())
+        .ok()
+        .map(crate::commands::MainEvent::OpenSideChat)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct MemberNotice {
+    side: Option<SidePlace>,
     title: String,
     body: &'static str,
 }
@@ -34,6 +51,7 @@ fn notice_from(event: &Notification, language: &str) -> Option<MemberNotice> {
         _ => return None,
     };
     Some(MemberNotice {
+        side: serde_json::from_value(event.params.clone()).ok(),
         title: name.to_owned(),
         body,
     })
@@ -56,13 +74,16 @@ impl Notifier for DesktopNotifier {
     }
 
     fn show(&self, notice: MemberNotice) -> Result<(), ()> {
-        self.0
+        let mut builder = self
+            .0
             .notification()
             .builder()
             .title(notice.title)
-            .body(notice.body)
-            .show()
-            .map_err(|_| ())
+            .body(notice.body);
+        if let Some(side) = notice.side {
+            builder = builder.extra("side", side);
+        }
+        builder.show().map_err(|_| ())
     }
 }
 
@@ -95,6 +116,23 @@ pub fn spawn(app: &AppHandle) {
     let Some(core) = app.try_state::<Arc<CoreProcess>>() else {
         return;
     };
+    let opener = app.clone();
+    if app
+        .notification()
+        .on_action(move |action| {
+            if let Some(data) = action
+                .notification()
+                .and_then(|shown| shown.extra().get("side"))
+                && let Some(event) = side_action(action.action_id(), data)
+            {
+                crate::show_main_window(&opener);
+                crate::commands::tell_main_window(event);
+            }
+        })
+        .is_err()
+    {
+        log::warn!("could not listen for notification presses");
+    }
     let language = app
         .try_state::<LanguageCell>()
         .map(|cell| cell.inner().clone())
@@ -193,6 +231,32 @@ mod tests {
     }
 
     #[test]
+    fn a_side_notice_routes_a_tap_only_to_its_member_conversation_and_chat() {
+        let mut input = event("needs_input");
+        input.params["chat_id"] = json!("chat-one");
+        input.params["conversation_id"] = json!(43);
+        let notice = notice_from(&input, "en").unwrap();
+        let place = serde_json::to_value(notice.side).unwrap();
+        assert_eq!(
+            place,
+            json!({"chat_id":"chat-one","conversation_id":43,"member_id":3})
+        );
+        let open = side_action("tap", &place).unwrap();
+        assert_eq!(
+            serde_json::to_value(open).unwrap(),
+            json!({"type":"OpenSideChat","chat_id":"chat-one","conversation_id":43,"member_id":3})
+        );
+        assert!(side_action("dismiss", &place).is_none());
+        assert!(side_action("tap", &json!({"chat_id":"chat-one"})).is_none());
+        assert!(
+            notice_from(&event("needs_input"), "en")
+                .unwrap()
+                .side
+                .is_none()
+        );
+    }
+
+    #[test]
     fn notices_use_local_translations_and_never_include_task_contents() {
         for (language, finished, waiting) in [
             ("en", "Finished the task.", "Needs your reply."),
@@ -204,6 +268,7 @@ mod tests {
                 assert_eq!(
                     notice_from(&event(kind), language),
                     Some(MemberNotice {
+                        side: None,
                         title: "Ada".into(),
                         body: expected,
                     })
@@ -245,10 +310,12 @@ mod tests {
             *lock(&shown),
             vec![
                 MemberNotice {
+                    side: None,
                     title: "Ada".into(),
                     body: "作業が完了しました。"
                 },
                 MemberNotice {
+                    side: None,
                     title: "Ada".into(),
                     body: "返信を待っています。"
                 },

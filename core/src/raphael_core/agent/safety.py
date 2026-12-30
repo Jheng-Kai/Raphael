@@ -11,10 +11,10 @@ from ..connectors.router_tools import META_EXECUTE
 from ..services import WEB_ACTIONS
 from ..protocol import INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..system_words import for_this_system
+from ..worker.argument_shapes import has_parameter
 from ..worker.makeup import text_parts
 from .ledger import Ledger
 from .persona import normalize_language, phrase
-from .plugins import has_parameter
 
 if TYPE_CHECKING:
     from ..integrations.descriptor import DescriptorChange
@@ -217,12 +217,12 @@ class SafetyRules:
 
     def rules(self) -> list[Rule]:
         rows = self._conn.execute(
-            "SELECT id, action, verdict, position, scope FROM safety_rules ORDER BY position, id"
+            "SELECT id, action, verdict, position, scope FROM safety_rules WHERE scope IS NOT 'search_products:service' ORDER BY position, id"
         )
         return [Rule(**dict(row)) for row in rows]
 
     def scoped(self, scope: str) -> list[Rule]:
-        if not scope:
+        if not scope or scope == "search_products:service":
             return []
         rows = self._conn.execute(
             "SELECT id, action, verdict, position, scope FROM safety_rules WHERE scope = ? ORDER BY position, id",

@@ -502,7 +502,7 @@ async def test_the_built_in_reader_takes_a_check_for_a_human_as_a_refusal_not_a_
     ("""<meta property="og:title" content="Small"><meta property="product:price:amount" content="0">
     <meta property="product:price:currency" content="EUR"><meta property="product:availability" content="in stock">
     <meta property="og:image" content="http://127.0.0.1/a">""",
-     {"title": "Small", "price": 0, "currency": "EUR", "sold_out": False}),
+     {"title": "Small", "sold_out": False}),
     ("""<script type="application/ld+json">[{"@type":"Product","name":"Green","image":"https://[",
     "offers":{"price":"NaN","priceCurrency":23},"aggregateRating":{"ratingValue":6}}]</script>""", {"title": "Green"}),
     ('<script type="application/ld+json">{</script><meta property="og:title" content="Story">', None),

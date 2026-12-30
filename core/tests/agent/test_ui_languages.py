@@ -8,7 +8,7 @@ from raphael_core.agent.actions import _sentence
 from raphael_core.agent.public_events import event_record
 from raphael_core.agent.speaker import RAPHAEL_NAMES
 from raphael_core.agent.team_admin import confirmation
-from raphael_core.computer.words import answers, step_line, target
+from raphael_core.agent.permissions import answer_labels
 from raphael_core.agent.cli.loop import RESUMED_TOO_LONG
 from raphael_core.failures import Failure, classify, is_retry_notice, short_rate_wait
 from raphael_core.messaging.words import compose, plain_replies, words
@@ -18,7 +18,6 @@ from raphael_core.integrations.catalog import SERVICES
 from raphael_core.members.event_catalog import available_events
 from raphael_core.members.events import failure_message
 from raphael_core.sign_in_page import chatgpt_page, language_of
-from raphael_core.computer.run import system_prompt as computer_prompt
 
 
 @pytest.mark.parametrize(("value", "expected"), [
@@ -36,13 +35,12 @@ def test_locale_aliases(value, expected):
 def test_every_locale_has_fixed_copy_and_the_shared_prompts_are_locale_independent(language):
     member = dict(name="Test assistant", role="Assistant", instructions="Answer in the owner's language.")
     prompts = [
-        persona.system_prompt("answer"),
+        persona.system_prompt(),
         persona.worker_system_prompt(model_calls=2, tool_calls=3),
         persona.cli_system_prompt(),
         persona.cli_system_prompt(**member),
-        persona.member_system_prompt("answer", **member),
+        persona.member_system_prompt(**member),
         persona.member_worker_system_prompt(**member, model_calls=2, tool_calls=3),
-        computer_prompt(),
     ]
     for prompt in prompts:
         assert persona.REPLY_LANGUAGE in prompt
@@ -59,15 +57,13 @@ def test_every_locale_has_fixed_copy_and_the_shared_prompts_are_locale_independe
 def test_new_locales_have_translated_fixed_copy_and_natural_prefixes(language):
     assert fixed_language(language) == language
     assert persona.phrase(language, "offline") != persona.phrase("en", "offline")
-    assert answers(language) != answers("en")
-    assert target(language, "") != "this item"
-    assert step_line(language, "click", target="Test").startswith("《" + persona.PREFIXES[language].notice)
+    assert answer_labels(language) != answer_labels("en")
     assert confirmation("group_rename", {"name": "Test"}, language)
     assert words(language, "voice_empty") != words("en", "voice_empty")
     assert classify("offline", record=False).sentence("Test", language)
     assert _sentence("local_exec", {"command": "echo test"}, language)
-    message = compose(persona.PREFIXES[language].notice, persona.phrase(language, "copied"), None)
-    assert plain_replies([message]) == [persona.phrase(language, "copied")]
+    message = compose(persona.PREFIXES[language].notice, persona.phrase(language, "timeout"), None)
+    assert plain_replies([message]) == [persona.phrase(language, "timeout")]
     assert message.startswith("《" + persona.PREFIXES[language].notice + ("。" if language == "zh-CN" else ". "))
     assert event_record("routine_create", {"routine": {"id": 1, "title": "Test", "member_id": 0,
                         "schedule": {"kind": "daily", "time": "09:00"}}}, language)

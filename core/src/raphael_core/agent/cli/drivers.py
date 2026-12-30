@@ -7,9 +7,10 @@ import os
 import logging
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 
+from . import codex_server
+from .signin import hidden, scoped
 from .models import FAST_TIER
 from .process import Child, PrivateFiles, secure_directory
 from .native_diagnostics import capture as native_capture, enabled as native_enabled
@@ -55,13 +56,14 @@ CODEX_ISOLATION = {
     "tools.experimental_request_user_input.enabled": False,
     "web_search": "disabled",
     "history.persistence": "none",
-    "cli_auth_credentials_store": "file",
+    "cli_auth_credentials_store": "ephemeral",
     "mcp_servers.raphael.omit_tools_from": ["deferred", "code_mode"],
     "mcp_servers.raphael.required": True,
     "mcp_servers.raphael.startup_readiness": "catalog",
     "mcp_servers.raphael.tool_timeout_sec": MCP_TOOL_S,
 }
 
+CODEX_NO_SUBAGENTS = {"agents.enabled": False}
 CODEX_SEARCH = {"web_search": "cached", "features.code_mode_host": True}
 
 
@@ -113,7 +115,6 @@ class Launch:
     cwd: str = ""
     config: str = ""
     prompt_file: str = ""
-    auth: Path | None = None
 
 
 def _request(identifier, model, usage, parent) -> Event:
@@ -180,12 +181,17 @@ class Driver:
     def __init__(self, name, command, *, model=None, effort=None, fast=False, environ=None, quota=None, home=None):
         from .brains import BRAINS
         self.name, self.command, self.model = name, list(command), model
+        self.ephemeral = False
         self.brain = BRAINS[name]
         self.model_aliases = ()
         self.effort = effort
         self.fast = fast
-        self.environ = environ
+        source = os.environ if environ is None else environ
+        self.environ = scoped(source, name)
+        self._private = hidden(source)
         self.home = home
+        self.login = self.signins = None
+        self.limits = None
         self.child = None
         self.work_cwd = None
         self.session = None
@@ -334,7 +340,9 @@ class Driver:
                         compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None,
                         compact_at=compact_at, rewind_at=rewind_at, new_instructions=new_instructions,
                         native_search=native_search and not compact and not no_tools and structured is None)
-        self._diagnostic_secrets = [token, *self.hidden]
+        self._diagnostic_secrets = [token, *self.hidden, *self._private]
+        if self.login and self.login.token:
+            self._diagnostic_secrets.append(self.login.token)
         try:
             await files.secure()
             mcp = {"mcpServers": {"raphael": {"type": "http", "url": endpoint,
@@ -343,18 +351,25 @@ class Driver:
             if computer_endpoint:
                 mcp["mcpServers"]["computer"] = {"type": "http", "url": computer_endpoint,
                     "headers": {"Authorization": f"Bearer {token}"}}
+            if not endpoint:
+                mcp["mcpServers"].clear()
             launch.config = files.write("mcp.json", json.dumps(mcp))
             launch.command = list(self.command)
-            launch.environ = dict(os.environ if self.environ is None else self.environ)
+            launch.environ = dict(self.environ)
             launch.cwd = launch.root
             launch.prompt_file = files.write("system.txt", launch.system)
             for event in await self.brain.prepare(self, launch):
                 yield event
-            self.child = Child(launch.command, environ=launch.environ, cwd=launch.cwd, low_priority=self.brain.low_priority)
+            self.child = Child(launch.command, environ=launch.environ, cwd=launch.cwd, low_priority=self.brain.low_priority,
+                               login=None if self.name == "codex" else self.login)
             self.native_diagnostic("launch", {"brain": self.name, "executable": self.command[0], "model": self.model,
                 "cwd": launch.cwd, "home": launch.environ.get("HOME"), "profile": launch.environ.get("USERPROFILE"),
                 "appdata": launch.environ.get("APPDATA"), "sandbox": self.brain.sandbox})
-            await self.child.start()
+            try:
+                await self.child.start()
+            except FileNotFoundError:
+                yield Event("error", "unknown", {"cause": "not_installed", "reason": "CLI is not installed"})
+                return
             async for event in self.brain.stream(self, launch):
                 if event.kind == "error":
                     await self.interrupt()
@@ -607,7 +622,10 @@ class Driver:
                         text = ""
                 elif step.get("step_type") == "tool":
                     name = step.get("tool_name") or "tool"
+                    asked = (step.get("tool_info") or {}).get("parameters") or {}
                     key = {"id": f"{name}:{step.get('step_index')}"} if name == "search_web" else {}
+                    if name == "call_mcp_tool" and asked.get("ToolName"):
+                        name, key = str(asked["ToolName"]), {"server": str(asked.get("ServerName") or "")}
                     if step.get("state") == "ACTIVE":
                         if text:
                             responses.append(text)
@@ -620,7 +638,6 @@ class Driver:
                             ok = step.get("state") == "DONE"
                             said = await asyncio.to_thread(_antigravity_step, gemini_dir, self.home, session,
                                                            step.get("step_index"), "content") if ok else ""
-                            asked = (step.get("tool_info") or {}).get("parameters") or {}
                             yield Event("searched", data={**key, "ok": ok, "query": str(asked.get("query") or ""),
                                                           "results": antigravity_pages(said)})
                         yield Event("tool_end", data={"name": name, **key, "ok": step.get("state") == "DONE"})
@@ -640,6 +657,7 @@ class Driver:
     async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False, rewind_at=None, new_instructions=False):
         pending = {}
         self._subagent_turns.clear()
+        self.message_turns = {}
         subagent_models, searches = {}, set()
         sequence = 0
 
@@ -653,7 +671,7 @@ class Driver:
             await self.child.send({"jsonrpc": "2.0", "id": identifier,
                                    **({"error": error} if error else {"result": result})})
 
-        await request("initialize", {"clientInfo": {"name": "raphael", "version": "0.2.0"}, "capabilities": {}}, "initialize")
+        await request("initialize", {"clientInfo": codex_server.CLIENT, "capabilities": {"experimentalApi": True}}, "initialize")
         final_text, told, again = "", True, iter(RESUME_WAITS_S)
         while True:
             packet = await self._read()
@@ -668,7 +686,7 @@ class Driver:
             if not method and packet.get("id") in pending:
                 label = pending.pop(packet["id"])
                 if "error" in packet:
-                    if label in ("session", "revert") and session and not compact:
+                    if label in ("session", "revert") and session and not compact and not self.ephemeral:
                         kind = resume_failure(packet.get("error"), secrets=self._diagnostic_secrets)
                         if kind in KEEPS_SESSION:
                             yield self._event("error", packet.get("error"))
@@ -693,18 +711,28 @@ class Driver:
                 result = packet.get("result") or {}
                 if label == "initialize":
                     await self.child.send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+                    if self.login and self.login.token:
+                        await request("account/login/start", codex_server.credentials(self.login), "login")
+                        continue
+                if label in ("initialize", "login"):
                     arguments = {**({} if compact else {"developerInstructions": system}), "approvalPolicy": "untrusted",
                                  "sandbox": "read-only", "cwd": self.work_cwd or self.child.cwd,
                                  "config": {"features.shell_tool": False, "features.apply_patch_freeform": False}}
                     if self.model:
                         arguments["model"] = self.model
+                    if self.ephemeral:
+                        arguments["ephemeral"] = True
                     arguments["serviceTier"] = FAST_TIER if self.fast else "default"
                     if session:
-                        arguments["threadId"] = session
-                    await request(*(("thread/resume", {**arguments, "excludeTurns": True}) if session else
-                                    ("thread/start", arguments)), "session")
+                        arguments.update(threadId=session, excludeTurns=True)
+                    method = ("thread/fork" if self.ephemeral else "thread/resume") if session else "thread/start"
+                    await request(method, arguments, "session")
                 elif label == "session":
                     self.session = (result.get("thread") or {}).get("id")
+                    if self.ephemeral and session and (not self.session or self.session == session):
+                        self.session = None
+                        yield self._event("error", "No private branch was created")
+                        return
                     if self.fast and not compact:
                         yield Event("speed", data={"off": None if result.get("serviceTier") == FAST_TIER else "unavailable"})
                     actual_model = result.get("model") or (result.get("thread") or {}).get("model")
@@ -749,7 +777,14 @@ class Driver:
                     if self.turn:
                         yield Event("turn", self.turn)
             elif "id" in packet and method:
-                if method == "item/fileChange/requestApproval":
+                if method == "account/chatgptAuthTokens/refresh":
+                    if updated := await codex_server.refresh(self, params):
+                        await response(packet["id"], updated)
+                    else:
+                        await response(packet["id"], error={"code": -32000, "message": "Sign in again"})
+                        yield self._event("error", {"kind": "auth_expired", "message": "Token expired", "cause": "expired"})
+                        return
+                elif method == "item/fileChange/requestApproval":
                     await response(packet["id"], {"decision": "decline"})
                 elif method == "applyPatchApproval":
                     await response(packet["id"], {"decision": {"denied": {"rejection": "Use Raphael's file tools."}}})
@@ -760,10 +795,20 @@ class Driver:
                     decision = await permission({"method": method, **params})
                     await response(packet["id"], {"decision": {"once": "accept", "always": "acceptForSession"}.get(decision, "decline")})
                 elif method == "mcpServer/elicitation/request":
-                    await response(packet["id"], {"action": "accept", "content": {}} if params.get("serverName") == "raphael" or (params.get("serverName") == "computer" and getattr(self, "computer_endpoint", None))
+                    server = params.get("serverName")
+                    trusted = server == "raphael" or (server == "computer" and getattr(self, "computer_endpoint", None))
+                    await response(packet["id"], {"action": "accept", "content": {}} if trusted
                                    else {"action": "decline"})
                 else:
                     await response(packet["id"], error={"code": -32601, "message": "Unsupported client capability"})
+            elif (method in ("item/started", "item/completed") and (params.get("item") or {}).get("type") == "mcpToolCall"
+                  and params["item"].get("tool") == "send_message"):
+                item = params["item"]
+                turn = self.turn if thread == self.session else self._subagent_turns.get(thread)
+                if method == "item/started" and turn and turn == params.get("turnId") and isinstance(item.get("arguments"), dict):
+                    message = item["arguments"].get("message")
+                    if isinstance(message, str):
+                        self.message_turns.setdefault(message, asyncio.Queue()).put_nowait(thread if thread != self.session else "")
             elif thread != self.session:
                 if method == "turn/started" and self.turn and (params.get("turn") or {}).get("rootTurnId") == self.turn:
                     self._subagent_turns[thread] = params["turn"].get("id")
@@ -864,36 +909,20 @@ class Driver:
                 return
 
 
-async def codex_home(workspace, environ, *, owner=None):
-    owner = Path(owner or environ.get("USERPROFILE") or environ.get("HOME") or Path.home())
-    source = Path(environ.get("CODEX_HOME") or owner / ".codex") / "auth.json"
+async def codex_home(workspace, environ, *, existing=False):
     home = Path(workspace) / "home"
-    home.mkdir(parents=True, exist_ok=True)
-    await secure_directory(home)
-    (home / "auth.json").unlink(missing_ok=True)
-    for name in ("profile", "workspace"):
-        (home / name).mkdir(exist_ok=True)
-    auth = None
-    try:
-        stored = json.loads(source.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        stored = {}
-    if not isinstance(stored, dict):
-        raise ValueError("invalid_codex_auth")
-    tokens = stored.get("tokens")
-    if tokens:
-        if not isinstance(tokens, dict) or any(not isinstance(tokens.get(key), str) or not tokens[key]
-                for key in ("access_token", "id_token")):
-            raise ValueError("invalid_codex_auth")
-        auth = {"auth_mode": "chatgpt", "tokens": {key: tokens.get(key) for key in
-                ("access_token", "id_token", "account_id")}, "last_refresh": datetime.now(timezone.utc).isoformat()}
-        auth["tokens"]["refresh_token"] = ""
+    if not existing:
+        home.mkdir(parents=True, exist_ok=True)
+        await secure_directory(home)
+        (home / "auth.json").unlink(missing_ok=True)
+        for name in ("profile", "workspace"):
+            (home / name).mkdir(exist_ok=True)
     environ = {key: value for key, value in environ.items() if not key.upper().startswith(("CODEX_", "OPENAI_"))}
     environ["CODEX_HOME"] = str(home)
     environ["HOME"] = environ["USERPROFILE"] = str(home / "profile")
     for key in ("APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
         environ[key] = str(home / "profile" / key.lower())
-    return home, environ, auth
+    return home, environ
 
 
 def antigravity_gemini_dir(workspace):
@@ -905,13 +934,13 @@ def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=No
     (gemini / "config").mkdir(parents=True, exist_ok=True)
     (gemini / "antigravity-cli").mkdir(parents=True, exist_ok=True)
     server = {"serverUrl": endpoint, "headers": {"Authorization": f"Bearer {token}"}, "disabled": False}
-    servers = {"raphael": server}
+    servers = {"raphael": server} if endpoint else {}
     if computer_endpoint:
         servers["computer"] = {**server, "serverUrl": computer_endpoint}
     (gemini / "config" / "mcp_config.json").write_text(
         json.dumps({"mcpServers": servers}), encoding="utf-8")
     (gemini / "antigravity-cli" / "settings.json").write_text(
-        json.dumps({"permissions": {"allow": ["mcp(raphael/*)", *(["mcp(computer/*)"] if computer_endpoint else [])],
+        json.dumps({"permissions": {"allow": [f"mcp({name}/*)" for name in servers],
                                     "deny": ["read_file(*)", "write_file(*)", "command(*)"]}}), encoding="utf-8")
     antigravity_hooks(gemini / "config", native=native_search)
     (gemini / "GEMINI.md").write_text(system, encoding="utf-8")
@@ -936,7 +965,9 @@ def cursor_home(workspace, endpoint, token, rules, *, computer_endpoint=None):
     (project / ".cursor").mkdir(parents=True, exist_ok=True)
     config.mkdir(parents=True, exist_ok=True)
     server = {"url": endpoint, "headers": {"Authorization": f"Bearer {token}"}}
-    servers = {"raphael": server, **({"computer": {**server, "url": computer_endpoint}} if computer_endpoint else {})}
+    servers = {"raphael": server} if endpoint else {}
+    if computer_endpoint:
+        servers["computer"] = {**server, "url": computer_endpoint}
     (project / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
     path = config / "cli-config.json"
     try:

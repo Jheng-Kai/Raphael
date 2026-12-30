@@ -2,6 +2,8 @@
 
 ## Sub-features
 
+In a private conversation use `/btw` or the side chat shortcut. Select a passage and use Ask in side chat to quote it in the open side chat or a new one. Check the main draft is unchanged. In Details reopen the saved row. Leave an approval waiting and switch conversations. Check the sidebar, the card state in place of the time and the notification that reopens this same panel. Jump to the card with the panel’s own waiting button and check that its answer stays there. Add a file with the side composer’s plus menu, paste and drop, then go back and return. Check each draft and open the sent file. Have it ask the main conversation and open the exchange line on both sides. Ask the side chat from the main conversation and do the same (`exchange-line.ts`, `peer-chat.ts`). Exercise `side-chat.ts` with `app/src/main/pages/agent-written-words.test.ts` (R-SIDE-CHAT-04 and R-SIDE-CHAT-05).
+
 Raphael's Feed, Ideas and Tasks tabs have one Tab stop. Left and Right wrap, Home and End reach either end. Open a group from Tasks or Ideas. Its messages, waiting card and way down work as usual. Returning to Raphael keeps the tab and reading position.
 An ordinary menu cycles through names by their first letter. Fields keep typing and the model range keeps its own keys.
 
@@ -21,6 +23,13 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
   "Open Raphael", returns to the conversation page with the conversation that was open. The
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
   open conversation's own (away from the conversation page none is).
+- **Desktop shortcuts (R-TRAY-01, native).** Check the plain blue slime and its two white eyes in the macOS Dock and menu bar
+  and on the Windows taskbar and notification area on light and dark backgrounds. Click the menu bar icon or right-click the
+  notification icon. Check the current conversation, search (`chat.searchAll`), new teammate (`members.newMember`), settings
+  and quit in order. A running background task adds a stop action above settings. Change the interface language and check the menu again.
+  Start a draft and open search or the new teammate form from the tray. Its field has focus. Repeating the action keeps the
+  field's contents and the draft. Neither action bypasses the first-run guide. Dictation history and the dictionary stay in Dictation.
+  Microphone selection stays in settings.
 - **The foot (list).** One row at the bottom of the list: the owner's round face (32px; a real button named by the owner;
   it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--rise` with a faint rim, the field's edge in the light, no
   tooltip): its words (medium weight) and the connected apps' marks (up to three) are one group centred in it, the marks right after the
@@ -121,8 +130,8 @@ Mouse Back (XButton1), Mouse Forward (XButton2), left Alt+Left/Right and Command
 | Computer location / local or SSH host | Close the clean picker. Keep a changed SSH alias and let its normal save finish. | Reopen the location picker. |
 | Computer watch and teaching review | Return from a clean review or fold the enlarged watch view. Owner control and in-progress or dirty review keep their own actions. | Restore the review or enlarged watch view that was left. |
 | Group side thread | Close the clean thread to the room. Keep unsent content and pending questions. | Reopen the same side thread. |
-| Peer conversation, opened HTML/plugin page or report | Return to the surrounding conversation or room. | Reopen the same peer conversation, page or report if it is still available. |
-| Conversation Find and floating working card | Close Find or return the card to its original position. | Reopen Find or put the card back in its floating position. |
+| Peer conversation, opened HTML/plugin page, report or readable stored file | Return to the surrounding conversation or room. | Reopen the same peer conversation, page, report or stored file if it is still available. |
+| Conversation Find | Close Find. | Reopen Find. The waiting count jumps directly without adding a navigation layer. |
 | Conversation picture, picture draft and fullscreen video | Close the viewer. The place, draft chips and video playback position stay with their source. | Reopen the same viewer. |
 | Routine view, routine template review | Close the read-only view over its source. A preview of a routine or template field returns to the review. The top-level review closes over its place. | Reopen the view or review level. |
 | Member maker and avatar picker / slime tabs | Close the clean maker or the avatar picker. The maker keeps unsaved name and avatar changes. Tab choices stay within the picker. Photo crop keeps its edit controls. | Reopen on the selected tab. |
@@ -133,9 +142,9 @@ Mouse Back (XButton1), Mouse Forward (XButton2), left Alt+Left/Right and Command
 | Confirmation dialogs, menu confirmations, dictionary import review and inline permission / yes-no cards | Keep the question open for its answer controls. | Keep the question open. |
 | Dictionary add word | Close the empty add form. Keep entered words in the form. | Reopen the empty add form. |
 | First-run and replayed setup guide / welcome, tools, services, abilities | Return to the previous step within the guide. At the first step stay there. | Advance only to a guide step just left. |
-| Transient menus and popovers | Dismiss the top menu or popover only, as Escape does. Includes account and usage submenu, member/group/sidebar context, composer + and its submenus, slash/mention, reaction bar, link preview, message quote control, dropdowns, actions, language/time zone. | While open, consume Forward. Dismissed transient menus are not destinations. |
+| Transient menus and popovers | Dismiss the top menu or popover only, as Escape does. Includes account and usage submenu, member/group/sidebar context, composer + and its submenus, slash/mention, reaction bar, link preview, message selection bar, dropdowns, actions, language/time zone. | While open, consume Forward. Dismissed transient menus are not destinations. |
 | Other sibling controls / library filters, categories, usage periods, emoji categories, room meeting views | Use the containing surface's action. Changing the sibling adds no step. | Restore the containing surface where supported. |
-| Native file and OS dialogs, external browser, separate dictation / quick overlay windows | They own their own input. The main-window place history is not used. | They own their own input. |
+| Native file and OS dialogs, external browser, separate dictation overlay windows | They own their own input. The main-window place history is not used. | They own their own input. |
 
 ## Verification
 

@@ -307,3 +307,16 @@ test("the hotel seller labels the offer link and a ten point score stays out of 
     expect(parseAnswerForm("hotels", JSON.stringify({ items: [{ ...item, ...bad }] }))).toBeNull();
   }
 });
+
+test.each(["flights", "hotels"])("each %s offer links and quotes its own seller", kind => {
+  const item = kind === "flights" ? flight : hotel;
+  const items = ["Sky", "Bay"].map(seller => ({ ...item, seller, url: "https://" + seller.toLowerCase() + ".example/trip" }));
+  const root = mount(kind, items);
+  const rows = root.querySelectorAll<HTMLElement>("article[data-point]");
+  expect(rows).toHaveLength(2);
+  items.forEach(({ seller, url }, index) => {
+    expect(rows[index].querySelector("a")?.textContent).toBe(seller);
+    expect(rows[index].dataset.pointText).toContain(seller);
+    expect(rows[index].dataset.pointText).toContain(url);
+  });
+});

@@ -69,7 +69,7 @@ test("ordinary JSON requested by the owner remains copyable", () => {
 test("finding a receipt inside a closed group reveals the selected line", async () => {
   document.body.innerHTML = '<button id="find"></button><aside></aside><main></main>';
   const thread = document.querySelector('main')!;
-  thread.innerHTML = turnHTML(turn({messages: [1, 2].map(seq => ({seq, kind: "event", text: JSON.stringify({type: "routine", action: "created", id: seq, name: "Sample orchard"}), at_ms: time}))}), emptyTimelineState(), false, look);
+  thread.innerHTML = turnHTML(turn({messages: [1, 2, 3, 4].map(seq => ({seq, kind: "event", text: JSON.stringify({type: "skill_learned", name: `Sample orchard ${seq}`}), at_ms: time}))}), emptyTimelineState(), false, look);
   const group = thread.querySelector<HTMLDetailsElement>('[data-event-group]')!;
   const find = mountConversationFind({button: document.querySelector('#find')!, bar: document.querySelector('aside')!, thread, scroll: thread, load: async () => {}});
   find.open();
@@ -111,26 +111,25 @@ test("live and pending private work shows only a 28px avatar with the public pro
   expect(dom(pendingTurnHTML("Sample", "app", look, [], { time })).querySelector(".live-presence")).not.toBeNull();
 });
 
-test("time separators appear once per calendar day despite thirty-minute gaps", () => {
-  const items = threadItems([turn(), turn({id: 52, created_at_ms: time + 60_000}), turn({id: 53, created_at_ms: time + 31 * 60_000})], time);
-  expect(items.filter(item => item.kind === "day")).toHaveLength(1);
-  expect(items.filter(item => item.kind === "day").every(item => item.key.startsWith("time:"))).toBe(true);
+test("a line with the date and time stands first, after a pause of a quarter of an hour and on a new day", () => {
+  const items = threadItems([turn(), turn({id: 52, created_at_ms: time + 14 * 60_000}), turn({id: 53, created_at_ms: time + 29 * 60_000}), turn({id: 54, created_at_ms: time + 24 * 3_600_000})], time);
+  expect(items.map(item => item.key).filter(key => key.startsWith("time:"))).toEqual(["time:51", "time:53", "time:54"]);
 });
 
 test("routine events stay inside closed work detail with their targets and grouped receipts", () => {
   const messages = [1,2].map(seq => ({ seq, kind: "event" as const, text: JSON.stringify({type: "routine", action: "created", id: seq, name: `Sample ${seq}`}), at_ms: time }));
   const html = turnHTML(turn({messages}), emptyTimelineState(), false, look), root = dom(html);
-  expect(root.querySelector("[data-event-group]")).not.toBeNull();
+  expect(root.querySelector(".work-body .timeline-event")?.textContent).toBe("建立了例行任務 Sample 1、Sample 2");
   expect(root.querySelectorAll('[data-act="open-routine"]')).toHaveLength(2);
-  expect(root.querySelector('.work-body[hidden] [data-event-group]')).not.toBeNull();
+  expect(root.querySelector('.work-body[hidden] .timeline-event')).not.toBeNull();
   expect(root.querySelector(".work-body .turn-event")).toBeNull();
   const thread = document.createElement("ol"), drawn = new WeakMap<Element,string>();
   const patch = (value: string) => patchThread(thread, [{key: "sample", html: value}], drawn);
   patch(html);
-  const group = thread.querySelector<HTMLDetailsElement>("[data-event-group]")!; group.open = true;
+  const group = thread.querySelector(".work-body .timeline-event")!;
   patch(turnHTML(turn({messages: [...messages, {...messages[1], seq: 3}]}), emptyTimelineState(), false, look));
-  expect(thread.querySelector("[data-event-group]")).toBe(group);
-  expect(group.open).toBe(true);
+  expect(thread.querySelector(".work-body .timeline-event")).toBe(group);
+  expect(group.querySelectorAll("button")).toHaveLength(2);
   const observer = new MutationObserver(() => {}); observer.observe(thread, {subtree: true, childList: true, attributes: true});
   patch(turnHTML(turn({messages: [...messages, {...messages[1], seq: 3}]}), emptyTimelineState(), false, look));
   expect(observer.takeRecords()).toHaveLength(0); observer.disconnect();
@@ -174,18 +173,31 @@ test("a blocked task keeps its live presence until the owner acts", () => {
 });
 
 
-test("event groups count every receipt and name each target once, up to three", () => {
-  const messages = [1,1,2,3,4].map((id, index) => ({seq: index + 1, kind: "event" as const, text: JSON.stringify({type: "routine", action: "created", id, name: `Sample ${id}`}), at_ms: time}));
+test("a routine and calendar line names each target once and keeps only routine links", () => {
+  const messages = [1, 1, 2, 3, 4, 5].map((id, index) => ({seq: index + 1, kind: "event" as const, text: JSON.stringify({type: id < 4 ? "routine" : "calendar", action: "created", id, name: `Sample ${id}`}), at_ms: time}));
   const root = dom(turnHTML(turn({messages}), emptyTimelineState(), false, look));
-  const summary = root.querySelector("[data-event-group] > summary")!;
-  expect(summary.textContent).toContain("5");
-  expect(summary.textContent?.match(/Sample 1/g)).toHaveLength(1);
-  expect(summary.textContent).toContain("Sample 2");
-  expect(summary.textContent).toContain("Sample 3");
-  expect(summary.textContent).not.toContain("Sample 4");
-  expect(root.querySelectorAll("[data-timeline-event]")).toHaveLength(5);
+  const rows = root.querySelectorAll(".work-body .timeline-event");
+  expect(rows).toHaveLength(1);
+  expect(rows[0].textContent).toBe("建立了例行任務 Sample 1、Sample 2、Sample 3 · 新增了行程 Sample 4、Sample 5");
+  expect(rows[0].querySelectorAll("button")).toHaveLength(3);
+  expect(rows[0].querySelector("svg")).toBeNull();
 });
 
+test("reading the same turn from history keeps the skill names once and the group open", () => {
+  const thread = document.createElement("ol"), drawn = new WeakMap<Element,string>();
+  const render = (names: string[]) => {
+    const messages = names.map((name, index) => ({ seq: index + 1, kind: "event" as const, text: JSON.stringify({type: "skill_learned", name}), at_ms: time }));
+    patchThread(thread, [{key: "sample", html: turnHTML(turn({messages}), emptyTimelineState(), false, look)}], drawn);
+  };
+  render(["A", "B", "C", "D"]);
+  const group = thread.querySelector<HTMLDetailsElement>("[data-event-group]")!;
+  group.open = true;
+  render(["A", "B", "C", "D", "A", "E"]);
+  render(["A", "B", "C", "D", "A", "E"]);
+  expect(thread.querySelector("[data-event-group]")).toBe(group);
+  expect(group.open).toBe(true);
+  expect(group.querySelector(".handoff-detail")?.textContent).toBe("學會了 A、B、C、D、E");
+});
 
 test("a public progress hover takes precedence over the generic avatar action", () => {
   const root = dom(turnHTML(turn({status: "running", text: "", messages: [{seq: 1, kind: "progress", text: "Checking the sample sources", at_ms: time}]}), emptyTimelineState(), false, {...look, liveFace: () => '<span data-presence-member="1" data-tooltip="Working">Face</span>'}));

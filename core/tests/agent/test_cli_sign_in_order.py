@@ -3,6 +3,7 @@ import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from cli_signin_kit import command
 from harness_kit import Wait
 from raphael_core.agent.cli import discovery
 from raphael_core.agent.cli.brains import cursor
@@ -20,7 +21,7 @@ async def finish_login(make_rig, monkeypatch, tmp_path, disconnect):
     monkeypatch.setattr(discovery, "TerminalSignIn", lambda argv: process)
     (tmp_path / ".codex").mkdir()
     (tmp_path / ".codex" / "auth.json").write_text("{}")
-    brains = discovery.CliBrains(home=tmp_path, environ={}, commands={"codex": ["codex"]},
+    brains = discovery.CliBrains(home=tmp_path, environ={}, commands={"codex": command(tmp_path, "codex")},
                                  notify=lambda *_: settled.set() if process.poll() is not None else None)
     rig = make_rig(cli_brains=brains)
     monkeypatch.setattr(brains, "_read_version", AsyncMock(return_value={}))
@@ -61,7 +62,7 @@ async def stop_during_status(make_rig, monkeypatch, tmp_path, method):
     loop, probing, stopped = asyncio.get_running_loop(), asyncio.Event(), threading.Event()
     order = []
 
-    def status(command, environ):
+    async def status(command, environ):
         loop.call_soon_threadsafe(probing.set)
         stopped.wait(timeout=2)
         order.append("status")

@@ -16,11 +16,9 @@ DEADLINE = 25
 SERVICES = {
     "search_flights": ("https://mcp.kiwi.com", "search-flight", "Kiwi.com"),
     "search_hotels": ("https://mcp.trivago.com/mcp", "trivago-accommodation-radius-search", "trivago"),
-    "search_products": ("https://mcp.shop.com/", "search_catalog", "Shopify"),
 }
 CLIENT = {"name": "Raphael", "version": "1"}
 VERSION = "2025-06-18"
-CATALOG_VERSION = "2026-07-28"
 
 
 def reply_body(raw, request_id):
@@ -94,7 +92,6 @@ class OfferClient(PageFetcher):
         endpoint = checked_url(url)
         pinned = endpoint.copy_with(host=await self._address(endpoint))
         headers = {"Host": endpoint.host, "Accept": "application/json, text/event-stream"}
-        shop = name == "search_products"
         if name == "search_hotels" and "query" in params:
             tool = "trivago-accommodation-search"
         async with httpx.AsyncClient(transport=self._transport, timeout=DEADLINE, trust_env=False,
@@ -119,15 +116,9 @@ class OfferClient(PageFetcher):
                     return await read_reply(reply, request_id, self._max_bytes)
 
             request = {"name": tool, "arguments": params}
-            if shop:
-                headers.update({"mcp-protocol-version": CATALOG_VERSION, "mcp-method": "tools/call", "mcp-name": tool})
-                request["_meta"] = {"io.modelcontextprotocol/protocolVersion": CATALOG_VERSION,
-                                    "io.modelcontextprotocol/clientInfo": CLIENT,
-                                    "io.modelcontextprotocol/clientCapabilities": {}}
-            else:
-                opened = await post("initialize", 1, {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": CLIENT})
-                if opened.get("protocolVersion") != VERSION:
-                    raise ServiceError("bad_response")
-                headers["mcp-protocol-version"] = VERSION
-                await post("notifications/initialized", None)
-            return await post("tools/call", 1 if shop else 2, request)
+            opened = await post("initialize", 1, {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": CLIENT})
+            if opened.get("protocolVersion") != VERSION:
+                raise ServiceError("bad_response")
+            headers["mcp-protocol-version"] = VERSION
+            await post("notifications/initialized", None)
+            return await post("tools/call", 2, request)

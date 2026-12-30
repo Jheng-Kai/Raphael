@@ -593,7 +593,7 @@ export async function drive(name, context) {
     await wait(page, ".modal-scrim [data-pane]");
     await perform(page, { action: "settle-motion" });
     await click(page, '.modal-scrim [data-pane="models"]');
-    await wait(page, '.modal-scrim [data-row="quick-model"] .mp-trigger');
+    await wait(page, '.modal-scrim [data-row="model"] .mp-trigger');
     if (await page.$('.modal-scrim [data-row="agent-model"]')) throw new Error("Settings still choose what Raphael answers on");
     await capture("settings-has-no-answer-row");
     await page.keyboard.press("Escape");
@@ -939,21 +939,9 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
     const catalog = await context.rpc("models.catalog", {});
     const usable = catalog.llm.filter(model => model.provider_id === "openrouter" && model.roles.answer.usable);
     const answer = usable.find(model => model.id === "openai/gpt-6.1-terra") ?? usable.find(model => model.reasoning_efforts?.includes("high"));
-    const quick = usable.find(model => model.id !== answer?.id && model.reasoning_efforts?.includes("high"));
     const memberModel = usable.find(model => !model.capabilities.reasoning && !model.reasoning_efforts?.length);
-    if (!answer || !quick || !memberModel) throw new Error("The real catalog must contain two reasoning models and one non-reasoning model");
-    result.catalog = { source: catalog.source, count: catalog.llm.length, selected: [answer.id, quick.id, memberModel.id] };
-    const choose = async (trigger, model, effort, label) => {
-      await click(page, trigger); await wait(page, ".model-chooser");
-      await click(page, '.model-chooser [data-source="openrouter"]');
-      await type(page, '.model-chooser input[type="search"]', model.id);
-      await click(page, `.model-chooser [data-model="${model.id}"]`);
-      if (effort) await perform(page, { action: "slider-stop", selector: ".model-chooser .mc-range", level: effort });
-      else if (await page.$('.model-chooser [data-effort]')) throw new Error("A non-reasoning model offered effort controls");
-      await capture(`${label}-choice`);
-      await click(page, '.model-chooser [data-dlg="use"]');
-      await page.waitForSelector(".model-chooser", { hidden: true });
-    };
+    if (!answer || !memberModel) throw new Error("The real catalog must contain a reasoning model and a non-reasoning model");
+    result.catalog = { source: catalog.source, count: catalog.llm.length, selected: [answer.id, memberModel.id] };
     const saved = async (key, expected, label) => {
       for (let i = 0; i < 60; i++) {
         const settings = (await context.rpc("settings.get", {})).settings;
@@ -964,26 +952,7 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
       }
       throw new Error(`${key} did not persist ${expected}`);
     };
-    const shown = async (trigger, model, effort, label) => {
-      await page.waitForFunction((selector, name) => document.querySelector(selector)?.textContent.includes(name), {}, trigger, model.name);
-      await click(page, trigger); await wait(page, `.model-chooser [data-model="${model.id}"][aria-checked="true"]`);
-      if (effort) await wait(page, `.model-chooser [data-effort="${effort}"][data-on="true"]`);
-      else if (await page.$('.model-chooser [data-effort]')) throw new Error("A saved non-reasoning model offered effort");
-      await capture(`${label}-reopened`);
-      await click(page, '.model-chooser [data-dlg="close"]');
-    };
     await context.rpc("settings.set", { key: "agent_model", value: `${answer.id}?effort=high` });
-    await perform(page, { action: "account-menu", item: "settings" });
-    await wait(page, ".modal-scrim [data-pane]");
-    await click(page, '.modal-scrim [data-pane="models"]');
-    await choose('[data-k="quick-model"]', quick, "high", "quick");
-    const settings = await saved("quick_model", quick.id, "quick");
-    if (settings.quick_effort !== "high") await saved("quick_effort", "high", "quick");
-    await shown('[data-k="quick-model"]', quick, "high", "quick");
-    await capture("settings-saved");
-    const quickPrice = await page.$eval('[data-price="quick-model"]', element => element.textContent);
-    if (!quickPrice || quickPrice.includes("價格未知")) throw new Error("The selected reasoning model lost its catalog price");
-    await click(page, '.modal-scrim [data-act="close"]');
     const assertTurn = async (model, effort, label, conversation) => {
       let before = 0;
       try { before = (await context.modelRequests()).length; } catch { }

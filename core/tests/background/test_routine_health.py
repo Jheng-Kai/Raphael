@@ -111,6 +111,23 @@ async def test_a_run_whose_last_step_was_refused_is_failed_with_its_reason_whate
     assert said.startswith("A step this run needed was refused") and "Everything is fine." in said
 
 
+async def test_a_failed_routine_keeps_each_sent_message_once(make_rig, conn):
+    rig = make_rig()
+    history = AgentHistory(conn)
+    origin = history.add(session_id="routine:1", question="Health", route="routine", prefix="", text="",
+                         status="running", source="routine")
+    rig.client.replies = [turn("", [use("nothing_like_it", {}, "c1")]),
+                          turn("", [call("send_message", {"message": "I could not finish."}, "c2")]),
+                          turn("", [call("send_message", {"message": "I could not finish."}, "c3")]), turn("Private.")]
+    task_id = routine_run(rig)
+    rig.service.attach_turn(task_id, origin)
+    assert (await ended(rig, task_id)).state == "failed"
+    assert rig.client.chat_calls[2]["messages"][-2]["content"] == "Nothing was sent."
+    lines = [row["text"] for row in history.messages([origin])[origin] if row["kind"] == "reply"]
+    assert lines[0] == "I could not finish." and len(lines) == 2
+    assert "I could not finish." not in lines[1] and "Private." not in lines[1]
+
+
 async def test_a_run_that_went_on_after_a_refusal_with_a_tool_that_works_is_done(make_rig):
     rig = make_rig()
     rig.client.replies = [turn("", [use("nothing_like_it", {}, "c1")]), turn("", [call("local_time", {}, "c2")]), report("Checked.")]

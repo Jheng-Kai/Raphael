@@ -5,20 +5,16 @@ import { transpileModule } from "typescript-6";
 export function paintedSlime(svg) {
   const surface=svg.closest('.slime-surface');
   const fallback=()=>({body:svg.querySelector('.slime-body'),eyes:svg.querySelector('.slime-eyes'),marks:[...svg.querySelectorAll('.slime-mark')]});
-  const bodyStrip=surface.querySelector('.slime-loop-body .slime-cels');
-  const shown=bodyStrip && getComputedStyle(bodyStrip.parentElement).display!=='none' && getComputedStyle(bodyStrip.parentElement).visibility!=='hidden' && getComputedStyle(bodyStrip.parentElement).opacity!=='0';
+  const bodyStrip=surface.querySelector('.slime-loop-body .slime-cels'), loop=bodyStrip && getComputedStyle(bodyStrip.closest('.slime-loop'));
+  const shown=loop && loop.display!=='none' && loop.visibility!=='hidden' && loop.opacity!=='0';
   if(shown){
-    const frame=bodyStrip.parentElement.clientWidth, index=Math.round(-new DOMMatrix(getComputedStyle(bodyStrip).transform).e/frame);
-    const props=bodyStrip.querySelector('.slime-prop-cels');
-    const row=props?Math.round(-new DOMMatrix(getComputedStyle(props).transform).f/frame):0;
-    const cels=Number(getComputedStyle(bodyStrip.parentElement).getPropertyValue('--loop-cels'))||12;
-    const bodyCell=(props??bodyStrip).firstElementChild.children[row*cels+index];
-    const eye=surface.querySelector('.slime-eye-cels'), blink=surface.querySelector('.slime-blink-cels');
-    const eyeIndex=Math.round(-new DOMMatrix(getComputedStyle(eye.parentElement).transform).e/frame);
-    const count=bodyStrip.parentElement.classList.contains('has-blink')?4:1;
-    const gazeIndex=Math.round(-new DOMMatrix(getComputedStyle(eye).transform).f/(frame*count));
-    const blinkIndex=Math.round(-new DOMMatrix(getComputedStyle(blink).transform).f/frame);
-    const eyeCell=blink.firstElementChild.children[eyeIndex].children[gazeIndex*count+blinkIndex];
+    const frame=bodyStrip.parentElement.clientWidth, columns=6;
+    const moved=(node,axis)=>Math.round(-new DOMMatrix(getComputedStyle(node).transform)[axis]/frame);
+    const indexIn=strip=>{ const column=moved(strip.parentElement,'e'), row=moved(strip,'f'); return row*columns+(row%2?columns-1-column:column); };
+    const bodyCell=bodyStrip.querySelector('svg').children[indexIn(bodyStrip)];
+    const eyeStrip=surface.querySelector('.slime-loop-eyes .slime-cels');
+    const sheets=[...eyeStrip.querySelectorAll('.slime-sheet')], sheet=sheets.find(one=>getComputedStyle(one).opacity!=='0')??eyeStrip;
+    const eyeCell=sheet.querySelector('svg').children[indexIn(eyeStrip)].querySelector('.slime-cel-eye');
     return {body:bodyCell.querySelector('.slime-cel-body'),eyes:eyeCell,marks:[...bodyCell.querySelectorAll('.slime-mark')]};
   }
   return fallback();

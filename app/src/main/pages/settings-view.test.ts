@@ -59,7 +59,6 @@ const device: DeviceSettings = {
   ui_language: "zh-TW",
   autostart: false,
   onboarded: true,
-  computer_apps: [],
 };
 const brain: BrainSettings = {
   monthly_limit_usd: 10,
@@ -272,19 +271,6 @@ test.each(["zh-TW", "en", "ja"] as const)("About exposes localized help and feed
   expect(html).toContain(t("nav.help"));
 });
 
-test.each([catalog, "loading", "failed"] as const)("a CLI answer is priced as subscription regardless of API catalog availability", (source) => {
-  expect(priceTexts(view({ catalog: source, brain: { ...brain, agent_model: "cli:codex" } }))["quick-model"]).toBe("訂閱");
-});
-
-test.each([catalog, "loading", "failed"] as const)("a ChatGPT plan answer is priced as subscription regardless of API catalog availability", (source) => {
-  expect(priceTexts(view({ catalog: source, brain: { ...brain, agent_model: "@chatgpt:gpt-5" } }))["quick-model"]).toBe("訂閱");
-});
-
-test("an inherited quick price keeps the catalog identity when effort is selected", () => {
-  const plain = priceTexts(view());
-  const selected = priceTexts(view({ brain: { ...brain, agent_model: brain.agent_model + "?effort=high", quick_model: "" } }));
-  expect(selected["quick-model"]).toBe(plain["quick-model"]);
-});
 const IDS = PANES.map((p) => p.id);
 const LOCALES = ["zh-TW", "en", "ja"] as const;
 
@@ -385,7 +371,7 @@ describe("the rules for every tab, in every language", () => {
   test("a line under a row's name only where the setting would otherwise be set wrong", () => {
     expect(described(tab("general"))).toEqual(["時區", "在背景整理記憶", "保持喚醒"]);
     expect(described(tab("dictation"))).toEqual(["聽寫", "自動加入字典"]);
-    expect(described(tab("models"))).toEqual(["拉斐爾的快速提問", "整理文字", "語音轉文字", "畫圖", "做影片"]);
+    expect(described(tab("models"))).toEqual(["整理文字", "語音轉文字", "畫圖", "做影片"]);
     expect(described(tab("usage"))).toEqual([]);
   });
 });
@@ -588,9 +574,9 @@ describe("拉斐爾", () => {
 describe("Models", () => {
   test("the model the app ships is no choice while OpenRouter has no key, said only once the providers are read (R-DEFAULT-04)", () => {
     const ready = { ...emptyProvidersView(), state: "ready" as const };
-    for (const role of ["cleanup", "answer", "stt"] as const) {
+    for (const role of ["cleanup", "stt"] as const) {
       expect(modelPickerLook(view({ providers: emptyProvidersView() }), role).shipped, role).toBeUndefined();
-      expect(modelPickerLook(view({ providers: ready }), role).shipped, role).toBe({ cleanup: "openai/gpt-6-luna", answer: "openai/gpt-6-luna", stt: "elevenlabs/scribe-v2" }[role]);
+      expect(modelPickerLook(view({ providers: ready }), role).shipped, role).toBe({ cleanup: "openai/gpt-6-luna", stt: "elevenlabs/scribe-v2" }[role]);
     }
     expect(modelPickerLook(view({ providers: ready }), "image").shipped).toBeUndefined();
   });
@@ -598,7 +584,7 @@ describe("Models", () => {
   test("puts providers and model choices on Models with no views inside, and this month's spending and the allowances on Usage", () => {
     const html = tab("models");
     expect(groups(html)).toEqual(["使用的模型", "訂閱帳號", "供應商"]);
-    expect(names(html)).toEqual(["拉斐爾的快速提問", "整理文字", "語音轉文字", "畫圖", "做影片"]);
+    expect(names(html)).toEqual(["整理文字", "語音轉文字", "畫圖", "做影片"]);
     expect(html).not.toContain('data-row="agent-model"');
     expect(html.indexOf('data-pv="directory"')).toBeGreaterThanOrEqual(0);
     expect(html.indexOf('data-pv="directory"')).toBeGreaterThan(html.indexOf('data-row="stt-model"'));
@@ -687,7 +673,6 @@ describe("Models", () => {
     for (const [name, k, role, price, chosen, source] of [
       ["語音轉文字", "stt-model", "stt", "每分鐘 US$0.0067", "Scribe v2", "OpenRouter"],
       ["整理文字", "model", "cleanup", "輸入 US$0.10 / 輸出 US$0.40 約每百萬字", "GPT-6 Luna", "OpenRouter"],
-      ["拉斐爾的快速提問", "quick-model", "answer", "輸入 US$0.10 / 輸出 US$0.40 約每百萬字", "GPT-6 Luna", "OpenRouter ·\u00a0與回答模型相同"],
     ]) {
       const row = rowOf(html, name);
       expect(row).toContain(`data-row="${k}"`);
@@ -706,15 +691,12 @@ describe("Models", () => {
   });
 
   test("gives each picker the catalog, what is chosen and the row's name", () => {
-    const look = modelPickerLook(view(), "answer");
-    expect(look).toMatchObject({ role: "answer", key: "quick-model", label: "拉斐爾的快速提問", current: "openai/gpt-6-luna", catalog, loading: false, showPrice: false, disabled: false });
     expect(modelPickerLook(view({ brain: { ...brain, stt_cloud_model: "openai/gpt-transcribe" } }), "stt").current).toBe("openai/gpt-transcribe");
   });
 
   test("gives the speech-to-text picker the local models, and the others none", () => {
     expect(modelPickerLook(view(), "stt").local).toEqual({ models: LOCAL_MODELS, active: null, fallback: null, download: null });
     expect(modelPickerLook(view(), "cleanup").local).toBeUndefined();
-    expect(modelPickerLook(view(), "answer").local).toBeUndefined();
   });
 
   test("the local model is in use when the engine is local, and is qwen3-asr until another is chosen", () => {
@@ -753,7 +735,7 @@ describe("Models", () => {
   test("gives each picker the favourites of its own role, none when the core has not said", () => {
     const starred = { ...brain, model_favorites: { cleanup: ["a/b"], answer: ["c/d", "e/f"] } };
     expect(modelPickerLook(view({ brain: starred }), "cleanup").favorites).toEqual(["a/b"]);
-    expect(modelPickerLook(view({ brain: starred }), "answer").favorites).toEqual(["c/d", "e/f"]);
+    expect(modelPickerLook(view({ brain: starred }), "image").favorites).toEqual(["c/d", "e/f"]);
     expect(modelPickerLook(view({ brain: starred }), "stt").favorites).toEqual([]);
     expect(modelPickerLook(view(), "cleanup").favorites).toEqual([]);
     expect(modelPickerLook(view({ brain: null }), "cleanup").favorites).toEqual([]);
@@ -763,7 +745,7 @@ describe("Models", () => {
     expect(rowOf(tab("models", { catalog: "loading" }), "整理文字")).toContain(">價格載入中…</span>");
     expect(modelPickerLook(view({ catalog: "loading" }), "cleanup")).toMatchObject({ catalog: null, loading: true });
     expect(modelPickerLook(view({ catalog: "failed" }), "cleanup")).toMatchObject({ catalog: null, loading: false });
-    expect(priceTexts(view({ catalog: "failed" }))).toEqual({ model: "", "quick-model": "", "stt-model": "", note: "目前無法取得模型價格。" });
+    expect(priceTexts(view({ catalog: "failed" }))).toEqual({ model: "", "stt-model": "", note: "目前無法取得模型價格。" });
     expect(tab("models", { catalog: "failed" })).toContain('目前無法取得模型價格。');
   });
 
@@ -864,18 +846,11 @@ describe("while the core does not answer", () => {
     const usage = tab("usage", down);
     expect(usage).not.toContain('id="limit-input"');
     expect(usage).toMatch(/data-act="usage-cap"[^>]*disabled>/);
-    for (const name of ["語音轉文字", "整理文字", "拉斐爾的快速提問"]) expect(rowOf(tab("models", down), name)).toMatch(/data-k="[\w-]+" disabled>/);
+    for (const name of ["語音轉文字", "整理文字"]) expect(rowOf(tab("models", down), name)).toMatch(/data-k="[\w-]+" disabled>/);
   });
 });
 
 describe("電腦", () => {
-  test("the safety tab has no 電腦操作 section and no per-app menu", () => {
-    const html = tab("safety", { device: { ...device, computer_apps: [{ exe: "excel.exe", name: "Microsoft Excel" }] } });
-    expect(html).not.toContain("電腦操作");
-    expect(html).not.toContain("computer-menu");
-    expect(html).not.toContain("Microsoft Excel");
-  });
-
   test("the computer's location is not a Settings row", () => {
     expect(tab("safety")).not.toContain("docker-download");
     expect(tab("safety")).not.toContain('data-k="computer-host"');

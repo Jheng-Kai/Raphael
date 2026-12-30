@@ -105,7 +105,7 @@ async def start(tmp_path):
         make_models(data / "models", APP_MODELS)
         model = HeldModel()
         app = App(data_dir=data, fake_llm=True, load_kit=make_kit, model_client=model)
-        for key in ("agent_model", "quick_model", "cleanup_model"):
+        for key in ("agent_model", "cleanup_model"):
             app.brain._settings.set(key, "fake/echo")
         app.brain._settings.set("action_mode", "bypass")
         app.start()

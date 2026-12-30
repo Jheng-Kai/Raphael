@@ -52,9 +52,9 @@ async def test_what_the_owner_turned_off_is_not_offered_to_a_task_at_all(web_rig
     rig.settings.set("web_search_enabled", False)
     rig.settings.set("web_read_enabled", False)
     off = rig.run._tools.turned_off()
-    assert off == {"web_search", "web_read"}
+    assert off == {"web_search", "web_read", "read_offers"}
     shown = names(take_snapshot(None, turned_off=off))
-    assert "web_search" not in shown and "web_read" not in shown
+    assert not {"web_search", "web_read", "read_offers"}.intersection(shown)
     assert {"weather", "local_time", "read_attachment"} <= set(shown)
     rig.settings.set("vision_enabled", False)
     rig.settings.set("pdf_enabled", False)

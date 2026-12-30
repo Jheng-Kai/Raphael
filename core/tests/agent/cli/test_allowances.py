@@ -3,17 +3,20 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from cli_signin_kit import calls, command
+from raphael_core.agent.cli.discovery import CliBrains
 
 from raphael_core.agent.cli import allowances
 
 
 @pytest.mark.asyncio
-async def test_only_public_subscription_windows_leave_the_child(monkeypatch):
+@pytest.mark.parametrize(("duration", "period"), [(10080, "weekly"), (43200, "monthly")])
+async def test_only_public_subscription_windows_leave_the_child(monkeypatch, duration, period):
     stream = SimpleNamespace(readline=AsyncMock(side_effect=[
         b'{"id":1,"result":{}}\n',
         json.dumps({"id": 2, "result": {"accountId": "private", "rateLimits": {
             "primary": {"usedPercent": 30, "windowDurationMins": 300, "resetsAt": 123},
-            "secondary": {"usedPercent": 70, "windowDurationMins": 10080, "resetsAt": 456},
+            "secondary": {"usedPercent": 70, "windowDurationMins": duration, "resetsAt": 456},
         }}}).encode(),
     ]))
     child = SimpleNamespace(start=AsyncMock(), send=AsyncMock(), kill=AsyncMock(),
@@ -22,7 +25,7 @@ async def test_only_public_subscription_windows_leave_the_child(monkeypatch):
     brains = SimpleNamespace(command=lambda name: ["codex.exe"] if name == "codex" else None, logged_in=lambda name: True, environ={})
     assert await allowances.read_allowances(brains) == {"brains": [{"id": "codex", "name": "Codex", "windows": [
         {"period": "fiveHour", "remaining_percent": 70, "resets_at": 123},
-        {"period": "weekly", "remaining_percent": 30, "resets_at": 456},
+        {"period": period, "remaining_percent": 30, "resets_at": 456},
     ]}]}
     assert child.send.await_args_list[2].args[0]["method"] == "account/rateLimits/read"
     child.kill.assert_awaited_once()
@@ -54,14 +57,25 @@ async def test_signed_in_clis_remain_visible_when_live_query_fails(monkeypatch):
     ]
 
 
-@pytest.mark.asyncio
-async def test_claude_os_store_login_can_be_confirmed_by_its_public_status_command(monkeypatch):
-    child = SimpleNamespace(start=AsyncMock(), kill=AsyncMock(), process=SimpleNamespace(
-        wait=AsyncMock(), returncode=0,
-        stdout=SimpleNamespace(read=AsyncMock(return_value=b'{"loggedIn":true,"email":"PRIVATE"}\n'))))
-    commands = []
-    monkeypatch.setattr(allowances, "Child", lambda args, **kw: commands.append(args) or child)
-    brains = SimpleNamespace(command=lambda name: ["claude.exe"] if name == "claude" else None,
-                             logged_in=lambda name: None, environ={})
-    assert await allowances.read_allowances(brains) == {"brains": [{"id": "claude", "name": "Claude", "windows": []}]}
-    assert commands == [["claude.exe", "auth", "status", "--json"]]
+async def test_claude_and_antigravity_report_what_is_left_without_a_turn(tmp_path):
+    brains = CliBrains(home=tmp_path, commands={name: command(tmp_path, name) for name in ("claude", "gemini")}, environ={})
+    assert await allowances.read_allowances(brains) == {"brains": [
+        {"id": "claude", "name": "Claude", "windows": [
+            {"period": "fiveHour", "remaining_percent": 73, "resets_at": 1798468200},
+            {"period": "weekly", "remaining_percent": 97.5, "resets_at": None}]},
+        {"id": "gemini", "name": "Antigravity", "windows": [
+            {"period": "weekly", "remaining_percent": 79, "resets_at": 1798934912},
+            {"period": "fiveHour", "remaining_percent": 100, "resets_at": None}]},
+    ]}
+    assert (await brains._one("claude"))["available"]
+    assert calls(tmp_path, "claude") == calls(tmp_path, "gemini") == ["probe stored", "usage stored"]
+
+
+@pytest.mark.parametrize("name", ["claude", "codex"])
+async def test_a_connected_cli_key_has_no_subscription_allowance(tmp_path, name):
+    brains = CliBrains(home=tmp_path, commands={name: command(tmp_path, name, "api")}, environ={})
+    assert (await brains.sign_in(name))["reconnected"]
+    assert await allowances.read_allowances(brains) == {"brains": []}
+    quotas = SimpleNamespace(allowances=lambda _: [{"period": "weekly"}], list=lambda: [])
+    assert await allowances.cached_allowances(brains, quotas) == {"brains": [], "quotas": []}
+    assert calls(tmp_path, name) == ["probe stored"]

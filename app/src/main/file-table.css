@@ -1,0 +1,8 @@
+.file-reader.file-table { overflow-x: auto; overflow-y: auto; overscroll-behavior: contain; margin-top: var(--row-lead, var(--pa-top)); padding-bottom: var(--pgv-under); scroll-padding-block: var(--file-row) var(--pgv-under); }
+.file-table table { width: 100%; border-spacing: 0; text-align: left; white-space: nowrap; font-size: var(--fs-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.file-table :is(td, th) { height: var(--file-row); padding-inline: var(--sp-3); border-bottom: 1px solid var(--line); }
+.file-table th { font-weight: var(--weight-regular); color: var(--text-3); }
+.file-table thead th { position: sticky; top: 0; font-size: var(--fs-xs); border-top: 1px solid var(--line); background: var(--content); }
+.file-table th:first-child { width: 44px; padding-inline-end: 0; text-align: right; }
+.file-table [data-num] { text-align: right; }
+.file-table td:first-of-type { font-weight: var(--weight-medium); }

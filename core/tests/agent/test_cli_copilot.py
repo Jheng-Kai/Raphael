@@ -3,6 +3,7 @@ import os
 import sys
 
 import pytest
+from cli_signin_kit import command as cli_command
 
 from raphael_core.agent.cli.brains import BRAINS
 from raphael_core.agent.cli.discovery import CliBrains, brain_ref
@@ -51,12 +52,13 @@ def test_copilot_is_found_where_its_windows_installer_puts_it(tmp_path):
 
 
 @pytest.mark.parametrize("moved", [False, True])
-def test_copilot_sign_in_is_the_stamp_of_its_sign_in_file_never_what_it_holds(tmp_path, moved):
+def test_copilot_rechecks_its_session_when_the_config_stamp_changes(tmp_path, moved):
     folder = tmp_path / "moved" if moved else tmp_path / "home" / ".copilot"
-    brains = CliBrains(home=tmp_path / "home", commands={"copilot": ["copilot"]},
+    brains = CliBrains(home=tmp_path / "home", commands={"copilot": cli_command(tmp_path, "copilot", "signed_out")},
                        environ={"PATH": "", **({"COPILOT_HOME": str(folder)} if moved else {})})
     assert brains.logged_in("copilot") is False and brains._credential_stamp("copilot") == (None,)
-    folder.mkdir(parents=True)
+    cli_command(tmp_path, "copilot")
+    folder.mkdir(parents=True, exist_ok=True)
     (folder / "config.json").write_text("not json", encoding="utf-8")
     os.utime(folder / "config.json", ns=(10**9, 10**9))
     assert brains.logged_in("copilot") is True and brains._credential_stamp("copilot") == (10**9,)

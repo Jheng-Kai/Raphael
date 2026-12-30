@@ -8,16 +8,16 @@ const main = import.meta.dirname;
 const failureKeys = [
   "agent.attachTooBig", "agent.attachTooMany", "agent.attachTotal", "agent.attachUnreadable",
   "agent.readCannotCancel", "chat.rewindBusy", "chat.rewindReminder", "chat.rewindShared", "chat.rewindChanged",
-  "agent.fileUnavailable", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "backend.questionGone", "bgq.gone",
+  "agent.fileUnsupported", "agent.fileSaveHint", "agent.fileGone", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "backend.questionGone", "bgq.gone",
   "card.busy", "cards.failed", "chat.sendUnavailable", "cards.templateLinkFailed",
-  "cards.templateUnshareFailed", "chat.microphoneDenied", "chat.reattach", "chat.voiceEmpty",
+  "cards.templateUnshareFailed", "chat.reattach",
   "chat.voiceFailed", "common.limitInvalid", "dictionary.020", "dictionary.021", "dictionary.024", "dictionary.029",
   "dictionary.030", "dictionary.031", "dictionary.032", "dictionary.033", "languages.002",
   "languages.003", "languages.unavailable", "local.deleteFailed", "local.failed",
   "mcp.testFailed", "members.nameEmpty", "members.nameTaken", "members.profile.badCommand",
   "members.profile.noRoutines", "members.sourceBad", "msg.tg.codeGone",
   "onboarding.clipboardEmpty", "page.failed", "page.report.saveFailed", "perm.notSaved", "perm.useCard", "plugins.connectFailed", "projectFolders.switchFilters", "projectFolders.switchInWorktree", "projectFolders.switchSlow",
-  "rooms.memberCount", "rooms.voiceFailed", "services.urlInvalid", "skillLib.duplicate",
+  "rooms.memberCount", "services.urlInvalid", "skillLib.duplicate",
   "skillLib.duplicateBoth", "skillLib.duplicateIn", "skillLib.failed", "store.notOpen", "store.unavailable", "ui.002", "undo.001",
 ];
 
@@ -31,7 +31,7 @@ const removedKeys = [
   "cards.templateLinkCopied",
   "conn.connected", "conn.lost", "conn.relogged",
   "keychain.asked",
-  "models.filled", "models.missing.cleanup", "models.missing.quick", "models.missing.stt",
+  "models.filled", "models.missing.cleanup", "models.missing.stt",
   "page.report.downloads", "page.report.saved",
   "reminder.waiting",
   "update.installed",
@@ -54,7 +54,7 @@ const lookupKeys = [
   "missing.retired", "missing.routines", "missing.sameVision", "missing.search", "missing.slack",
   "missing.startup", "missing.unknown", "missing.url", "missing.urlRead", "missing.videoGeneration",
   "missing.vision", "picker.roleAnswer", "picker.roleCleanup", "picker.roleStt", "runs.fiveHour",
-  "runs.weekly", "runs.weeklyOpus", "runs.weeklySonnet", "skillLib.badArchive", "skillLib.badName", "skillLib.invalidDocument",
+  "runs.monthly", "runs.weekly", "runs.weeklyOpus", "runs.weeklySonnet", "skillLib.badArchive", "skillLib.badName", "skillLib.invalidDocument",
   "skillLib.noSkill", "skillLib.tooLarge", "skillLib.unsupported", "template.file.damaged",
   "template.file.newer", "template.file.notTemplate", "template.file.secret", "template.file.tooLarge",
 ];
@@ -62,15 +62,17 @@ const allowedKeys = new Set([...failureKeys, ...unseenKeys, ...actionKeys, ...lo
 
 const forwarded: Record<string, readonly string[]> = {
   "composer-folder.ts": ["message", "switchFailure(message)"],
+  "composer-voice.ts": ["event.notice"],
   "connections.ts": ["text", "failureText(result.error)"],
   "conversation-card-actions.ts": ["text"],
   "members-shell.ts": ["failure"], "usage-cap.ts": ["why"],
   "member-templates.ts": ["templateErrorText(error)", 'templateErrorText(error, catalogId ? "store" : "file")'],
   "missing.ts": ["accessibilityNote(needed)"],
-  "pages/agent.ts": ["words", "rewindRefusal(error)"],
+  "pages/agent.ts": ["words"],
   "pages/dictionary.ts": ["importError(err)"],
   "pages/settings.ts": ["message", "result.reason"],
   "skill-library.ts": ["failureText(error)"],
+  "thread-actions.ts": ["rewindRefusal(error)"],
   "undo.ts": ["action.message", "current.action.failure?.(err)"],
 };
 const producers: Record<string, readonly string[]> = {

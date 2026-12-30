@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from agent.conftest import FakeActions
 from agent.test_service import Rig
 from members.test_answering import Team, client, member, live_said  # noqa: F401
 from members.test_cli_brains import fake_brain
@@ -27,7 +26,7 @@ STORED = "0123456789abcdef0123456789abcdef.html"
 @pytest.fixture
 async def setup(conn, tmp_path, client):
     team = Team(conn, tmp_path)
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory,
+    rig = Rig(conn, client, team=team.members, memory=team.memory,
               attachment_store=AttachmentStore(tmp_path / "data"))
     yield rig, team
     await rig.aclose()
@@ -98,7 +97,8 @@ def send(value): print(json.dumps(value), flush=True)
 if NAME == "codex":
     for line in sys.stdin:
         msg = json.loads(line)
-        if msg.get("method") == "initialize": send({"id":msg["id"], "result":{}})
+        if msg.get("method") in ("initialize", "account/login/start"): send({"id":msg["id"], "result":{}})
+        elif msg.get("method") == "thread/resume": break
         elif msg.get("method") == "thread/start": send({"id":msg["id"], "result":{"thread":{"id":"design"}}})
         elif msg.get("method") == "turn/start":
             Path(RECORD).write_text(json.dumps(msg["params"]["input"][0]["text"]), encoding="utf-8")

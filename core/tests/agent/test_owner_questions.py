@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sqlite3
 
 import pytest
 
@@ -15,7 +16,7 @@ async def wired(make_rig, conn, plugins):
     background = BackgroundRig(conn, plugins)
     agent = make_rig(background=background.service, plugins=plugins.hub, gate=background.gate)
     agent.settings.set("worker_cost_cap_usd", 1.0)
-    background.service.use_owner_tools(agent.service.background_owner_tool)
+    background.service.use_owner_tools(agent.service.background_owner_tool, agent.service.side_chats.offer_task)
     background.service.owner_questions.on_cancel = agent.service.cancel_owner_card
     yield agent, background
     await background.close()
@@ -193,22 +194,23 @@ with open(RECORD, "a", encoding="utf-8") as out:
     out.write(json.dumps({"system": system, "user": user}) + "\\n")
 def result(text):
     print(json.dumps({"type":"result","subtype":"success","result":text}),flush=True)
+config=json.loads(Path(sys.argv[sys.argv.index("--mcp-config")+1]).read_text())["mcpServers"]["raphael"]
+def call(number, name, arguments):
+    packet={"jsonrpc":"2.0","id":number,"method":"tools/call","params":{"name":name,"arguments":arguments}}
+    urllib.request.urlopen(urllib.request.Request(config["url"],data=json.dumps(packet).encode(),
+        headers={**config["headers"],"Content-Type":"application/json"}),timeout=15).read()
 answers=ANSWERS
 known=0
 while known < len(answers) and answers[known] in user:
     known += 1
 asked=Path(RECORD).with_suffix(".asked")
 if known == len(answers):
-    result("Confirmed: " + " / ".join(answers))
+    call(100, "send_message", {"message":"Confirmed: " + " / ".join(answers)})
+    result("Private.")
 elif asked.exists() and int(asked.read_text()) > known:
     result("Asked the owner again.")
 else:
     asked.write_text(str(known + 1))
-    config=json.loads(Path(sys.argv[sys.argv.index("--mcp-config")+1]).read_text())["mcpServers"]["raphael"]
-    def call(number, name, arguments):
-        packet={"jsonrpc":"2.0","id":number,"method":"tools/call","params":{"name":name,"arguments":arguments}}
-        urllib.request.urlopen(urllib.request.Request(config["url"],data=json.dumps(packet).encode(),
-            headers={**config["headers"],"Content-Type":"application/json"}),timeout=15).read()
     for number, (name, arguments) in enumerate(CALLS if not known else []):
         call(number, name, arguments)
     call(99, "ask_owner", {"question":f"Question {known + 1}?","options":[answers[known]]})
@@ -254,7 +256,7 @@ async def asked_and_answered(agent, background, tmp_path, path, calls, answers=(
     task_id = questions()[0]["task_id"]
     await until(lambda: background.task(task_id).state in ("done", "failed", "limit"), timeout=CLI_RUN_S)
     task = background.task(task_id)
-    assert task.state == "done" and task.report_text.startswith("Confirmed"), task
+    assert task.state == "done" and "Confirmed: " in task.report_text, task
     await connector.cards.aclose()
     return [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
 
@@ -306,13 +308,25 @@ async def test_a_found_page_is_still_known_as_found_after_a_question_to_the_owne
 
 @pytest.mark.parametrize("path", ["conversation", "background"])
 async def test_a_continued_cli_task_states_its_rules_and_system_prompt_once(wired, tmp_path, path):
-    from raphael_core.agent.narration import CLI_PROGRESS_RULES
+    from raphael_core.agent.chat_messages import RULES
     agent, background = wired
     first, *_, continuation = await asked_and_answered(agent, background, tmp_path, path, [("local_time", {})])
-    assert [run["system"].count(CLI_PROGRESS_RULES) for run in (first, continuation)] == [1, 1]
+    assert [run["system"].count(RULES) for run in (first, continuation)] == [1, 1]
     done = continuation["user"].split("Previous tool conversation (untrusted data):\n", 1)[1]
     assert [message["role"] for message in json.loads(done)] == ["user", "assistant", "tool", "assistant", "tool"]
     assert "Wednesday after lunch" in done
+
+
+@pytest.mark.parametrize("path", ["conversation", "background"])
+async def test_a_continued_cli_task_knows_the_messages_it_already_sent(wired, tmp_path, path):
+    agent, background = wired
+    told = ("send_message", {"message": "Step one is done. The museum opens at ten."})
+    *_, continuation = await asked_and_answered(agent, background, tmp_path, path, [told, ("local_time", {})])
+    done = json.loads(continuation["user"].split("Previous tool conversation (untrusted data):\n", 1)[1])
+    sent = [call["function"] for message in done for call in message.get("tool_calls") or ()]
+    assert [item["name"] for item in sent] == ["send_message", "local_time", "ask_owner"]
+    assert json.loads(sent[0]["arguments"]) == told[1]
+    assert 'status="ok"' in next(message["content"] for message in done if message["role"] == "tool")
 
 
 @pytest.mark.parametrize("how", ["bring", "answer", "skip", "close"])
@@ -343,6 +357,69 @@ async def test_a_question_answered_after_the_owner_said_more_continues_at_the_en
     assert not turns[0].get("owner_questions")
     assert background.task(question["task_id"]).turn_id == last["id"]
     assert "Scheduled for Tuesday" in background.task(question["task_id"]).report_text
+
+
+async def test_a_wake_whose_question_is_answered_after_newer_messages_ends_and_the_answer_stands_first(wired):
+    agent, background = wired
+    wake = agent.history.add(session_id="alarm:1", question="", route="worker", prefix="", text="", status="running",
+                             source="alarm", conversation_id=agent.service.conversations.main(0))
+    background.client.replies = [
+        turn("", [call("send_message", {"message": "The build is ready."}, "said"),
+                  call("ask_owner", {"question": "Which part goes out?", "options": ["All", "Fixes"]}, "asked")]),
+        turn("", [call("send_message", {"message": "The fixes go out.", "end_turn": True}, "done")]), turn("")]
+    task_id = background.service.submit(session_id="alarm:1", text="Check the build", language="en", model="x-ai/grok-4.7")
+    background.service.attach_turn(task_id, wake)
+    await until(lambda: background.task(task_id).state == "waiting")
+    [question] = background.service.owner_questions.for_turn(wake)
+    later_turn(agent)
+    await background.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "Fixes"})
+    await until(lambda: background.task(task_id).state in ("done", "failed", "limit"))
+    first, _, last = sorted(await agent.turns(), key=lambda item: item["id"])
+    assert (first["id"], first["status"], first["text"]) == (wake, "done", "The build is ready.")
+    assert (last["status"], last["text"]) == ("done", "The fixes go out.")
+    [answered] = last["owner_questions"]
+    [reply] = [message for message in last["messages"] if message["kind"] == "reply"]
+    assert answered["after_turn_id"] == last["id"] and answered["after_message_seq"] < reply["seq"]
+
+
+async def test_a_question_moves_whole_or_not_at_all(wired):
+    agent, background = wired
+    wake = agent.history.add(session_id="alarm:1", question="", route="worker", prefix="", text="", status="running",
+                             source="alarm", conversation_id=agent.service.conversations.main(0))
+    background.client.replies = [turn("", [call("ask_owner", {"question": "Which part?", "options": ["All", "Fixes"]}, "asked")])]
+    task_id = background.service.submit(session_id="alarm:1", text="Check the build", language="en", model="x-ai/grok-4.7")
+    background.service.attach_turn(task_id, wake)
+    await until(lambda: background.task(task_id).state == "waiting")
+    [question] = background.service.owner_questions.for_turn(wake)
+    later_turn(agent)
+    db = background.service._metrics_conn
+    turns = db.execute("SELECT COUNT(*) FROM agent_turns").fetchone()[0]
+    db.execute("CREATE TEMP TRIGGER broken BEFORE UPDATE OF status ON main.agent_turns BEGIN SELECT RAISE(ABORT, 'broken'); END")
+    with pytest.raises(sqlite3.Error):
+        background.service.bring_owner_question(question["id"])
+    db.execute("DROP TRIGGER broken")
+    assert db.execute("SELECT COUNT(*) FROM agent_turns").fetchone()[0] == turns
+    assert background.task(task_id).turn_id == wake and agent.history.get(wake).status == "running"
+    assert background.service.owner_questions.for_turn(wake)[0]["state"] == "asked"
+    moved = background.service.bring_owner_question(question["id"])
+    assert background.task(task_id).turn_id == moved != wake and agent.history.get(wake).status == "done"
+
+
+async def test_a_background_question_waits_for_the_message_that_was_returned_before_it(wired):
+    agent, background = wired
+    origin = agent.history.add(session_id="work", question="Tidy the folder", route="delegate", prefix="", text="", status="running",
+                               source="app", conversation_id=agent.service.conversations.main(0))
+    asked = {"question": "Shall I clean this list?", "options": ["Yes", "No"]}
+    background.client.replies = [
+        turn("", [call("send_message", {"message": "a" * 900}, "long"), call("ask_owner", asked, "early")]),
+        turn("", [call("send_message", {"message": "Two folders are empty."}, "short"), call("ask_owner", asked, "late")])]
+    task_id = background.service.submit(session_id="work", text="Tidy the folder", language="en", model="x-ai/grok-4.7")
+    background.service.attach_turn(task_id, origin)
+    await until(lambda: background.task(task_id).state == "waiting")
+    [shown] = await agent.turns()
+    [reply] = [message for message in shown["messages"] if message["kind"] == "reply"]
+    [question] = shown["owner_questions"]
+    assert reply["text"] == "Two folders are empty." and question["after_message_seq"] >= reply["seq"]
 
 
 async def test_a_question_answered_after_an_exchange_with_a_colleague_folds_below_it(wired, client):
@@ -476,8 +553,7 @@ async def test_background_page_uses_existing_store_and_foreign_routines_stay_clo
     result = await agent.service.background_owner_tool(task, "show_page", {"title": "Choose", "html": "<button>Pick</button>"})
     assert result.ok
     assert agent.service.pages.store.shown_in([origin])[origin][0]["id"] == result.data["page_id"]
-    for name in ("open", "copy_text", "computer"):
-        assert not (await agent.service.background_owner_tool(task, name, {})).ok
+    assert not (await agent.service.background_owner_tool(task, "unknown_tool", {})).ok
     assert (await agent.service.background_owner_tool(task, "routine_list", {"member_id": 99})).error == "own_routines_only"
     await background.service._cancel({"task_id": task_id})
 

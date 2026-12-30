@@ -149,12 +149,10 @@ def test_the_second_pass_fails_when_the_prompt_is_missing_from_the_core(
 def test_the_second_pass_hands_a_task_to_a_worker_the_core_starts(report):
     cleanup = report["cleanup_pass"]
     assert cleanup["background_task"] is True
-    asked = [c for c in report["calls"] if c["method"] == "agent.ask"]
-    handed = [c["response"]["result"] for c in asked if "Handed" in str(c["response"])]
-    assert [h["text"] for h in handed] == ["Handed to the background."]
+    [run] = [c["response"]["result"] for c in report["calls"] if c["method"] == "routines.run"]
     histories = [c["response"]["result"] for c in report["calls"] if c["method"] == "agent.history.list"]
-    [delegated] = [t for t in histories[-1]["turns"] if t["route"] == "delegate"]
-    assert [s["kind"] for s in delegated["steps"]] == ["model", "tool", "model"]
+    [worked] = [t for t in histories[-1]["turns"] if t["id"] == run["turn_id"]]
+    assert [s["kind"] for s in worked["steps"]] == ["model", "tool", "model", "model"]
 
 
 def test_the_third_pass_starts_the_worker_by_itself_and_it_ends_with_its_stdin(report):

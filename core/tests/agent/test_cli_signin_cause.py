@@ -2,8 +2,10 @@ import asyncio
 import json
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
+from cli_signin_kit import command as signed_cli
 
 from raphael_core.agent.cli import discovery as discovery_module
 from raphael_core.agent.cli.discovery import CliBrains
@@ -65,7 +67,6 @@ def test_any_other_failure_stays_what_it_was_and_has_no_cause(brain, packet, kin
 
 
 def test_the_stderr_tail_can_say_what_the_result_packet_does_not():
-    from types import SimpleNamespace
     driver = Driver("claude", ["fake"])
     driver.child = SimpleNamespace(stderr_tail=b"Not logged in\n")
     event = driver._event("error", {"error": "API Error: 401", "status": 401})
@@ -139,6 +140,7 @@ async def test_a_signed_in_login_that_the_owner_finishes_is_noticed_from_the_pro
     started, events, made = [], [], []
     monkeypatch.setattr(discovery.subprocess, "Popen", lambda *args, **kwargs: started.append(args[0]) or made.append(SignInProcess()) or made[-1])
     brains = CliBrains(home=tmp_path, environ={}, commands={"claude": ["claude.exe"]}, notify=lambda *event: events.append(event))
+    monkeypatch.setattr(brains, "logged_in", lambda name: True)
     try:
         assert brains.login("claude") == {"started": False, "reconnected": True} and started == []
         assert brains.login("claude", again=True) == {"started": True}
@@ -221,6 +223,16 @@ async def test_a_sign_in_that_finished_in_the_apps_own_console_clears_the_refusa
     made[1].finish(0)
     await _until(lambda: brains._signed.get("claude") == "done")
     assert brains.sign_in_missing("claude") is None
+
+
+async def _quiet(looks, seconds=5):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        looks.clear()
+        await asyncio.sleep(0.1)
+        if not looks:
+            return True
+    return False
 
 
 async def _until(condition, seconds=5):
@@ -353,7 +365,7 @@ async def test_a_sign_in_done_outside_the_app_shows_within_seconds_while_the_app
     import threading
     monkeypatch.setattr(discovery_module, "SIGNED_OUT_WATCH_S", 0.01)
     events = []
-    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["codex.exe"]},
+    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex", "signed_out")},
                        notify=lambda *event: events.append(event))
     looks = []
     real = brains._credential_stamp
@@ -367,12 +379,10 @@ async def test_a_sign_in_done_outside_the_app_shows_within_seconds_while_the_app
         assert all(thread != main for _, thread in looks), "off the event loop"
         (tmp_path / ".codex").mkdir()
         (tmp_path / ".codex" / "auth.json").write_text("{}")
+        signed_cli(tmp_path, "codex")
         await _until(lambda: ("brains.changed", {}) in events)
         assert next(item for item in brains._previous["clis"] if item["id"] == "codex")["logged_in"] is True
-        await asyncio.sleep(0.05)
-        looks.clear()
-        await asyncio.sleep(0.1)
-        assert looks == [], "a signed-in CLI is not looked at"
+        assert await _quiet(looks), "a signed-in CLI is not looked at"
     finally:
         await brains.aclose()
 
@@ -383,15 +393,18 @@ async def test_a_read_that_finds_a_cli_newly_signed_out_wakes_the_watch_at_once(
     auth = tmp_path / ".codex" / "auth.json"
     auth.write_text("{}")
     events = []
-    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["codex.exe"]},
+    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex", "signed_out")},
                        notify=lambda *event: events.append(event))
     try:
-        await brains.list()
+        signed_cli(tmp_path, "codex")
+        assert (await brains.list())["clis"][1]["logged_in"] is True
         await asyncio.sleep(0.05)
+        signed_cli(tmp_path, "codex", "signed_out")
         auth.unlink()
         listed = await brains.list()
         assert next(item for item in listed["clis"] if item["id"] == "codex")["logged_in"] is False
         events.clear()
+        signed_cli(tmp_path, "codex")
         auth.write_text("{}")
         await _until(lambda: ("brains.changed", {}) in events, seconds=2)
         assert next(item for item in brains._previous["clis"] if item["id"] == "codex")["logged_in"] is True
@@ -402,13 +415,14 @@ async def test_a_read_that_finds_a_cli_newly_signed_out_wakes_the_watch_at_once(
 async def test_a_sign_in_finished_while_the_clis_are_read_is_still_seen(tmp_path, monkeypatch):
     monkeypatch.setattr(discovery_module, "SIGNED_OUT_WATCH_S", 0.01)
     events = []
-    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["codex.exe"]},
+    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex", "signed_out")},
                        notify=lambda *event: events.append(event))
 
     async def version(name, command):
         if not (tmp_path / ".codex").exists():
             (tmp_path / ".codex").mkdir()
             (tmp_path / ".codex" / "auth.json").write_text("{}")
+        signed_cli(tmp_path, "codex")
         return {"version": "codex 1"}
 
     brains._read_version = version
@@ -424,7 +438,7 @@ async def test_a_sign_in_finished_while_the_clis_are_read_is_still_seen(tmp_path
 async def test_a_cli_not_signed_in_is_no_longer_looked_at_once_the_app_is_left(tmp_path, monkeypatch):
     monkeypatch.setattr(discovery_module, "SIGNED_OUT_WATCH_S", 0.01)
     monkeypatch.setattr(discovery_module, "SIGNED_OUT_WATCH_FOR_S", 0.05)
-    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["codex.exe"]})
+    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex", "signed_out")})
     try:
         await brains.list()
         assert brains._watcher is not None
@@ -457,19 +471,20 @@ async def test_a_sign_in_that_finished_in_the_apps_console_cleans_up_even_with_n
         await brains.aclose()
 
 
-def test_claude_codes_sign_in_in_the_mac_keychain_is_a_sign_in(tmp_path):
+def test_the_keychain_stamp_refreshes_the_claude_status(tmp_path):
     now = [100.0]
     item = ["mdat 1"]
     looks = []
     def keychain():
         looks.append(now[0])
         return item[0]
-    brains = CliBrains(home=tmp_path, environ={}, commands={"claude": ["claude"]}, clock=lambda: now[0], keychain=keychain)
+    brains = CliBrains(home=tmp_path, environ={}, commands={"claude": signed_cli(tmp_path, "claude")}, clock=lambda: now[0], keychain=keychain)
     assert brains.logged_in("claude") is True and brains.available("claude")
     assert brains.logged_in("claude") is True and len(looks) == 1
     item[0] = None
     now[0] += discovery_module.KEYCHAIN_TTL_S
-    assert brains.logged_in("claude") is None and not brains.available("claude")
+    signed_cli(tmp_path, "claude", "signed_out")
+    assert brains.logged_in("claude") is False and not brains.available("claude")
     item[0] = "mdat 2"
     assert brains.logged_in("codex") is False
 
@@ -509,14 +524,14 @@ def test_the_keychain_is_asked_for_attributes_alone(monkeypatch):
 
 @pytest.mark.parametrize("stamp", ['"mdat"<timedate>=0x3230  "20261125114948Z\\000"', 133_000_000],
                          ids=["mac-keychain", "windows-credential-manager"])
-def test_antigravitys_sign_in_in_the_systems_store_is_a_sign_in(tmp_path, stamp):
+def test_antigravity_rechecks_status_after_a_system_store_change(tmp_path, stamp):
     now = [100.0]
     item = [stamp]
     looks = []
     def credentials():
         looks.append(now[0])
         return item[0]
-    brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": ["agy"]}, clock=lambda: now[0], credentials=credentials)
+    brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": signed_cli(tmp_path, "gemini")}, clock=lambda: now[0], credentials=credentials)
     assert brains.logged_in("gemini") is True and brains.available("gemini")
     assert brains.logged_in("gemini") is True and len(looks) == 1
     brains.sign_in_lost("gemini", "expired")
@@ -525,6 +540,7 @@ def test_antigravitys_sign_in_in_the_systems_store_is_a_sign_in(tmp_path, stamp)
     assert brains.sign_in_missing("gemini") is None
     item[0] = None
     now[0] += discovery_module.KEYCHAIN_TTL_S
+    signed_cli(tmp_path, "gemini", "signed_out")
     assert brains.logged_in("gemini") is False and not brains.available("gemini")
     item[0] = stamp
     assert brains.logged_in("codex") is False
@@ -554,10 +570,13 @@ def test_the_keychain_is_asked_for_antigravitys_item_by_its_service_and_account_
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the Keychain is a Mac's")
-def test_the_keychain_without_the_item_says_none():
+def test_the_keychain_without_the_item_says_none(monkeypatch):
+    monkeypatch.setattr(discovery_module.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=44))
     assert discovery_module.keychain_stamp("raphael-test-no-such-item", "nobody") is None
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Credential Manager is Windows'")
-def test_credential_manager_without_the_item_says_none():
+def test_credential_manager_without_the_item_says_none(monkeypatch):
+    import ctypes
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *a, **kw: SimpleNamespace(CredEnumerateW=lambda *a: False))
     assert discovery_module.credential_stamp("raphael-test-no-such-credential*") is None

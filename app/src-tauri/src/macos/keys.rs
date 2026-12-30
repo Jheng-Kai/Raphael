@@ -8,36 +8,7 @@ use super::ffi::*;
 const BETWEEN_EVENTS: Duration = Duration::from_millis(8);
 
 pub mod code {
-    pub const RETURN: u16 = 0x24;
-    pub const TAB: u16 = 0x30;
-    pub const SPACE: u16 = 0x31;
-    pub const DELETE: u16 = 0x33;
-    pub const ESCAPE: u16 = 0x35;
     pub const COMMAND: u16 = 0x37;
-    pub const SHIFT: u16 = 0x38;
-    pub const OPTION: u16 = 0x3A;
-    pub const CONTROL: u16 = 0x3B;
-    pub const FORWARD_DELETE: u16 = 0x75;
-    pub const HOME: u16 = 0x73;
-    pub const END: u16 = 0x77;
-    pub const PAGE_UP: u16 = 0x74;
-    pub const PAGE_DOWN: u16 = 0x79;
-    pub const LEFT: u16 = 0x7B;
-    pub const RIGHT: u16 = 0x7C;
-    pub const DOWN: u16 = 0x7D;
-    pub const UP: u16 = 0x7E;
-    pub const F1: u16 = 0x7A;
-    pub const F2: u16 = 0x78;
-    pub const F3: u16 = 0x63;
-    pub const F4: u16 = 0x76;
-    pub const F5: u16 = 0x60;
-    pub const F6: u16 = 0x61;
-    pub const F7: u16 = 0x62;
-    pub const F8: u16 = 0x64;
-    pub const F9: u16 = 0x65;
-    pub const F10: u16 = 0x6D;
-    pub const F11: u16 = 0x67;
-    pub const F12: u16 = 0x6F;
     pub const ANSI_V: u16 = 0x09;
     pub const ANSI_C: u16 = 0x08;
 }
@@ -48,34 +19,6 @@ const CHARACTER_KEYS: [u16; 50] = [
     0x21, 0x22, 0x23, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x32, 0x0A,
     0x5D, 0x5E,
 ];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Modifier {
-    Command,
-    Shift,
-    Option,
-    Control,
-}
-
-impl Modifier {
-    fn code(self) -> u16 {
-        match self {
-            Modifier::Command => code::COMMAND,
-            Modifier::Shift => code::SHIFT,
-            Modifier::Option => code::OPTION,
-            Modifier::Control => code::CONTROL,
-        }
-    }
-
-    fn flag(self) -> CGEventFlags {
-        match self {
-            Modifier::Command => kCGEventFlagMaskCommand,
-            Modifier::Shift => kCGEventFlagMaskShift,
-            Modifier::Option => kCGEventFlagMaskAlternate,
-            Modifier::Control => kCGEventFlagMaskControl,
-        }
-    }
-}
 
 fn source() -> Option<Cf> {
     let source =
@@ -114,121 +57,24 @@ fn post_key(source: &Cf, key: u16, down: bool, flags: CGEventFlags) -> bool {
     true
 }
 
-pub fn chord(modifiers: &[Modifier], key: u16, hold: impl FnOnce()) -> bool {
+pub fn command(key: u16, hold: impl FnOnce()) -> bool {
     let Some(source) = source() else {
         log::error!("keys: could not create an event source");
         return false;
     };
-    let mut flags: CGEventFlags = 0;
-    let mut pressed = 0;
-    for modifier in modifiers {
-        flags |= modifier.flag();
-        if !post_key(&source, modifier.code(), true, flags) {
-            break;
-        }
-        pressed += 1;
-        thread::sleep(BETWEEN_EVENTS);
-    }
-    let mut clicked = false;
-    if pressed == modifiers.len() {
-        clicked = post_key(&source, key, true, flags);
-        thread::sleep(BETWEEN_EVENTS);
-        clicked &= post_key(&source, key, false, flags);
-        if clicked {
-            hold();
-        }
-    }
-    for modifier in modifiers[..pressed].iter().rev() {
-        flags &= !modifier.flag();
-        post_key(&source, modifier.code(), false, flags);
-        thread::sleep(BETWEEN_EVENTS);
-    }
-    clicked
-}
-
-pub fn type_text(text: &str, mut before_each: impl FnMut() -> bool) -> bool {
-    let Some(source) = source() else {
+    if !post_key(&source, code::COMMAND, true, kCGEventFlagMaskCommand) {
         return false;
-    };
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let mut start = 0;
-    while start < units.len() {
-        let mut end = (start + 20).min(units.len());
-        if end < units.len() && (0xD800..0xDC00).contains(&units[end - 1]) {
-            end -= 1;
-        }
-        if !before_each() {
-            return false;
-        }
-        for down in [true, false] {
-            unsafe {
-                let Some(event) = Cf::owned(
-                    CGEventCreateKeyboardEvent(source.as_ptr().cast_mut(), 0, down).cast_const(),
-                ) else {
-                    return false;
-                };
-                let event_ref = event.as_ptr().cast_mut();
-                CGEventKeyboardSetUnicodeString(event_ref, end - start, units[start..end].as_ptr());
-                CGEventSetFlags(event_ref, kCGEventFlagMaskNonCoalesced);
-                mark(event_ref);
-                CGEventPost(kCGHIDEventTap, event_ref);
-            }
-        }
-        thread::sleep(BETWEEN_EVENTS);
-        start = end;
     }
-    true
-}
-
-pub fn click(point: CGPoint) -> bool {
-    let Some(source) = source() else {
-        return false;
-    };
-    for kind in [kCGEventLeftMouseDown, kCGEventLeftMouseUp] {
-        unsafe {
-            let Some(event) = Cf::owned(
-                CGEventCreateMouseEvent(
-                    source.as_ptr().cast_mut(),
-                    kind,
-                    point,
-                    kCGMouseButtonLeft,
-                )
-                .cast_const(),
-            ) else {
-                return false;
-            };
-            let event_ref = event.as_ptr().cast_mut();
-            mark(event_ref);
-            CGEventPost(kCGHIDEventTap, event_ref);
-        }
-        thread::sleep(Duration::from_millis(30));
+    thread::sleep(BETWEEN_EVENTS);
+    let mut sent = post_key(&source, key, true, kCGEventFlagMaskCommand);
+    thread::sleep(BETWEEN_EVENTS);
+    sent &= post_key(&source, key, false, kCGEventFlagMaskCommand);
+    if sent {
+        hold();
     }
-    true
-}
-
-pub fn scroll(vertical: i32, horizontal: i32) -> bool {
-    let Some(source) = source() else {
-        return false;
-    };
-    unsafe {
-        let Some(event) = Cf::owned(
-            CGEventCreateScrollWheelEvent2(
-                source.as_ptr().cast_mut(),
-                1,
-                2,
-                vertical,
-                horizontal,
-                0,
-            )
-            .cast_const(),
-        ) else {
-            return false;
-        };
-        let event_ref = event.as_ptr().cast_mut();
-        mark(event_ref);
-        CGEventPost(kCGHIDEventTap, event_ref);
-    }
-    true
+    post_key(&source, code::COMMAND, false, 0);
+    thread::sleep(BETWEEN_EVENTS);
+    sent
 }
 
 const MAIN_WAIT: Duration = Duration::from_millis(500);

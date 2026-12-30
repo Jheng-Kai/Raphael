@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+import { recording } from "../test-support/voice";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, ProactiveStep, ProactiveTask, TurnMessage } from "../types";
 
+const voice = recording();
 const api = vi.hoisted(() => Object.fromEntries([
-  "agentHistoryList", "subagentConversation", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentVoiceDraft", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
+  "agentHistoryList", "subagentConversation", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "composerVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
   "membersList", "membersPresets", "membersRead", "membersViewing", "membersToolChoices", "toolsetsList",
   "routinesList", "modelsCatalog", "providersList", "brainsCli", "core", "roomsList", "statusGet",
   "membersGreet", "ownerQuestionAnswer",
@@ -132,10 +134,12 @@ test.each(["off", "queued", "stopped", "failed", "history"])("the composer does 
 });
 const expectStop = (state = "running") => {
   expect($(".composer").dataset.taskState).toBe(state);
-  expect($(".cmp-voice").getAttribute("aria-label")).toBe("停止");
-  expect(isMic($(".cmp-voice"))).toBe(false);
+  expect($(".cmp-stop").getAttribute("aria-label")).toBe("停止");
+  expect($(".cmp-stop").hidden).toBe(false);
+  expect(isMic($(".cmp-voice"))).toBe(true);
 };
-const press = () => {
+const press = () => $(".cmp-stop").click();
+const pressVoice = () => {
   $(".cmp-voice").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
 };
@@ -148,19 +152,19 @@ function mount(mode: "hold" | "toggle" = "hold") {
   agent = createAgent({ go: vi.fn(), device: () => ({ dictation_mode: mode }), cleared: new Cleared(),
     undo: { begin: vi.fn() }, onEvent(handler: typeof emit) { emit = handler; return () => {}; },
   } as unknown as AppContext);
-  document.body.append(agent.el); agent.show();
+  document.body.append(agent.el); agent.el.hidden = false; agent.show();
 }
 
 test.each(["hold", "toggle"] as const)("with the mouse Stop works when the button is let go, not when it is pressed (%s)", async mode => {
   turns = [live()];
   api.agentStop.mockResolvedValue({ stopped: true, returned: [] });
   mount(mode); await flush();
-  const button = $(".cmp-voice");
+  const button = $(".cmp-stop");
   pointer(button, "pointerdown"); await flush();
   expect(api.agentStop).not.toHaveBeenCalled();
   pointer(button, "pointerup"); pointerClick(button); await flush();
   expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
-  expect(api.agentVoice).not.toHaveBeenCalled();
+  expect(api.composerVoice).not.toHaveBeenCalled();
 });
 
 test("while work runs the field sends message after message and stops nothing", async () => {
@@ -182,6 +186,47 @@ test("while work runs the field sends message after message and stops nothing", 
   expectStop();
 });
 
+test.each(["hold", "toggle"] as const)("dictation during work sends to the same conversation and leaves its work alone in %s mode", async mode => {
+  turns = [live({ member_id: 3, conversation_id: 31 })];
+  mount(mode); await flush(); await choose(3, 31);
+  expectStop();
+  const mic = $<HTMLButtonElement>(".cmp-voice"), stop = $<HTMLButtonElement>(".cmp-stop");
+  expect(mic.disabled || mic.hidden || stop.disabled).toBe(false);
+  if (mode === "hold") pointer(mic, "pointerdown");
+  else pressVoice();
+  expect(api.composerVoice).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { memberId: 3, conversationId: 31 });
+  voice.send({ phase: "listening" });
+  await refresh();
+  expect($(".composer").dataset.taskState).toBe("recording");
+  expect(stop.hidden).toBe(true);
+  expect($(".cmp-voice")).toBe(mic);
+  expect(mic.getAttribute("aria-label")).toBe("送出");
+  if (mode === "hold") { pointer(mic, "pointerup"); pointerClick(mic); }
+  else pressVoice();
+  expect(voice.edge.mock.calls.flat()).toEqual(mode === "hold" ? ["start", "up"] : ["start", "up", "down", "up"]);
+  voice.send({ phase: "pasted" });
+  await flush();
+  expectStop();
+  expect([api.agentStop, api.workerCancel, api.cancelSession, api.agentAskText].flatMap(fn => fn.mock.calls)).toEqual([]);
+});
+
+test("the working member's microphone takes the typed words and picture and Escape only cancels recording", async () => {
+  turns = [live()];
+  mount("toggle"); await flush();
+  await compose("Take this");
+  const mic = $<HTMLButtonElement>(".cmp-voice");
+  expect(mic.hidden || mic.disabled || $(".cmp-send").hidden).toBe(false);
+  mic.click(); voice.send({ phase: "listening" });
+  key("Escape");
+  expect(voice.edge).toHaveBeenLastCalledWith("cancel");
+  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Take this");
+  expect($(".cmp-file .cmp-chip")).not.toBeNull();
+  mic.click(); voice.send({ phase: "listening" }); mic.click(); await flush();
+  expect(api.agentVoiceComposed).toHaveBeenCalledExactlyOnceWith("Take this", [PHOTO], 0, 1, undefined);
+  expect(api.agentStop).not.toHaveBeenCalled();
+  expect(api.cancelSession).not.toHaveBeenCalled();
+});
+
 test.each([0, 3])("Enter after a press in member %s's conversation sends what the box holds", async member => {
   mount(); await flush(); await choose(member, member ? 31 : 1);
   agent.el.hidden = false;
@@ -198,7 +243,7 @@ test.each([0, 3])("Enter after a press in member %s's conversation sends what th
   expect(api.agentAskText.mock.calls.map(call => call[0])).toEqual(["Ship it"]);
 });
 
-test("a quick voice turn replaces recognition with the transcript while the answer is pending", async () => {
+test("a voice turn replaces recognition with the transcript while the answer is pending", async () => {
   mount("toggle"); await flush(); await choose(0, 1);
   emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
   emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 });
@@ -224,12 +269,13 @@ test.each([[0, 1], [3, 31]])("the composer voice press stays in member %s conver
   const button = $(".cmp-voice");
   pointer(button, "pointerdown");
   await vi.advanceTimersByTimeAsync(300); await flush();
-  expect(api.agentVoice.mock.calls).toEqual([["down", member, conversation]]);
-  emit({ type: "Dictation", phase: "listening", agent: true, member_id: member });
+  expect(api.composerVoice).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { memberId: member, conversationId: conversation });
+  expect(voice.edge.mock.calls.flat()).toEqual(["start"]);
+  voice.send({ phase: "listening" });
   await choose(member === 0 ? 3 : 0, member === 0 ? 31 : 1);
   pointer(button, "pointerup"); pointerClick(button); await flush();
-  expect(api.agentVoice.mock.calls).toEqual([["down", member, conversation], ["up", member, conversation]]);
-  emit({ type: "Dictation", phase: "processing", agent: true, member_id: member });
+  expect(voice.edge.mock.calls.flat()).toEqual(["start", "hidden", "up"]);
+  voice.send({ phase: "pasted" });
   expect(document.querySelector('[data-key="hearing"]')).toBeNull();
   await choose(member, conversation); expectStop("ack");
   turns = [live({ member_id: member, conversation_id: conversation, source: "voice", status: "done", text: "Report ready" })];
@@ -242,13 +288,16 @@ test("a member's voice button records a voice message on a click, a hold and a k
   mount(); await flush(); await choose(3, 31);
   const button = $(".cmp-voice");
   pointer(button, "pointerdown");
-  expect(api.agentVoice.mock.calls).toEqual([["down", 3, 31]]);
+  expect(voice.edge.mock.calls.flat()).toEqual(["start"]);
   pointer(button, "pointerup"); pointerClick(button); await flush();
+  voice.close();
   pointer(button, "pointerdown"); await vi.advanceTimersByTimeAsync(600);
   pointer(button, "pointerup"); pointerClick(button); await flush();
+  voice.close();
   button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await flush();
   document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true })); await flush();
-  expect(api.agentVoice.mock.calls).toEqual([["down", 3, 31], ["up", 3, 31], ["down", 3, 31], ["up", 3, 31], ["down", 3, 31], ["up", 3, 31]]);
+  expect(voice.edge.mock.calls.flat()).toEqual(["start", "up", "start", "up", "start", "up"]);
+  expect(api.composerVoice.mock.calls.map(call => call[1])).toEqual(Array(3).fill({ memberId: 3, conversationId: 31 }));
 });
 
 const PICTURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -262,7 +311,8 @@ const PHOTO = { name: "photo.png", mime: "image/png", data: expect.any(String) }
 const holdAndRelease = async (member: number) => {
   const button = $(".cmp-voice");
   pointer(button, "pointerdown"); await vi.advanceTimersByTimeAsync(300); await flush();
-  emit({ type: "Dictation", phase: "listening", agent: true, member_id: member });
+  expect(api.composerVoice).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ memberId: member }));
+  voice.send({ phase: "listening" });
   pointer(button, "pointerup"); pointerClick(button); await flush();
 };
 
@@ -271,9 +321,9 @@ test.each([[0, 1], [3, 31]])("the voice button sends the composer's words and pi
   await compose("Look at this");
   await holdAndRelease(member);
   expect(api.agentVoiceComposed).toHaveBeenCalledExactlyOnceWith("Look at this", [PHOTO], member, conversation, undefined);
-  const up = api.agentVoice.mock.calls.findIndex(call => call[0] === "up");
+  const up = voice.edge.mock.calls.findIndex(call => call[0] === "up");
   expect(up).toBeGreaterThan(0);
-  expect(api.agentVoiceComposed.mock.invocationCallOrder[0]).toBeLessThan(api.agentVoice.mock.invocationCallOrder[up]!);
+  expect(api.agentVoiceComposed.mock.invocationCallOrder[0]).toBeLessThan(voice.edge.mock.invocationCallOrder[up]!);
   expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("");
   expect(document.querySelector(".cmp-file .cmp-chip")).toBeNull();
 });
@@ -284,12 +334,12 @@ test("in toggle mode the second press hands the composer over once, before the k
   const button = $(".cmp-voice");
   pointer(button, "pointerdown"); pointer(button, "pointerup"); pointerClick(button); await flush();
   expect(api.agentVoiceComposed).not.toHaveBeenCalled();
-  emit({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
-  api.agentVoice.mockClear();
+  voice.send({ phase: "listening" });
+  voice.edge.mockClear();
   pointer(button, "pointerdown"); pointer(button, "pointerup"); pointerClick(button); await flush();
   expect(api.agentVoiceComposed).toHaveBeenCalledExactlyOnceWith("", [PHOTO], 3, 31, undefined);
-  expect(api.agentVoice.mock.calls).toEqual([["down", 3, 31], ["up", 3, 31]]);
-  expect(api.agentVoiceComposed.mock.invocationCallOrder[0]).toBeLessThan(api.agentVoice.mock.invocationCallOrder[0]!);
+  expect(voice.edge.mock.calls.flat()).toEqual(["down", "up"]);
+  expect(api.agentVoiceComposed.mock.invocationCallOrder[0]).toBeLessThan(voice.edge.mock.invocationCallOrder[0]!);
   expect(document.querySelector(".cmp-file .cmp-chip")).toBeNull();
 });
 
@@ -298,11 +348,11 @@ test("the composer's own send while recording ends the recording with the pictur
   await compose("Look at this");
   const button = $(".cmp-voice");
   pointer(button, "pointerdown"); pointer(button, "pointerup"); pointerClick(button); await flush();
-  emit({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
-  api.agentVoice.mockClear();
+  voice.send({ phase: "listening" });
+  voice.edge.mockClear();
   $<HTMLTextAreaElement>(".cmp-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await flush();
   expect(api.agentVoiceComposed).toHaveBeenCalledExactlyOnceWith("Look at this", [PHOTO], 3, 31, undefined);
-  expect(api.agentVoice.mock.calls).toEqual([["down", 3, 31], ["up", 3, 31]]);
+  expect(voice.edge.mock.calls.flat()).toEqual(["down", "up"]);
   expect(api.agentAskText).not.toHaveBeenCalled();
   expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("");
   expect(document.querySelector(".cmp-file .cmp-chip")).toBeNull();
@@ -312,9 +362,9 @@ test("an empty composer sends the voice edges at once, with nothing handed over"
   mount(); await flush(); await choose(3, 31);
   const button = $(".cmp-voice");
   pointer(button, "pointerdown"); await vi.advanceTimersByTimeAsync(300); await flush();
-  emit({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
+  voice.send({ phase: "listening" });
   pointer(button, "pointerup"); pointerClick(button);
-  expect(api.agentVoice.mock.calls).toEqual([["down", 3, 31], ["up", 3, 31]]);
+  expect(voice.edge.mock.calls.flat()).toEqual(["start", "up"]);
   expect(api.agentVoiceComposed).not.toHaveBeenCalled();
 });
 
@@ -325,7 +375,7 @@ test("a recording that does not take the composer leaves it as it was", async ()
   await holdAndRelease(3);
   expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Keep me");
   expect(document.querySelector(".cmp-file .cmp-chip")).not.toBeNull();
-  expect(api.agentVoice.mock.calls[api.agentVoice.mock.calls.length - 1]).toEqual(["up", 3, 31]);
+  expect(voice.edge).toHaveBeenLastCalledWith("up");
 });
 
 test.each(["cancelled", "failed"] as const)("a voice message that is %s gives the composer its words and picture back", async phase => {
@@ -333,8 +383,8 @@ test.each(["cancelled", "failed"] as const)("a voice message that is %s gives th
   await compose("Look at this");
   await holdAndRelease(3);
   expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("");
-  emit({ type: "Dictation", phase: "processing", agent: true, member_id: 3 });
-  emit({ type: "Dictation", phase, agent: true, member_id: 3 });
+  voice.send({ phase: "processing" });
+  voice.send({ phase });
   expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Look at this");
   expect(document.querySelector(".cmp-file .cmp-chip")).not.toBeNull();
 });
@@ -343,9 +393,9 @@ test("a change to the whole conversation keeps a voice message that is still bei
   mount(); await flush(); await choose(3, 31);
   await compose("Look at this");
   await holdAndRelease(3);
-  emit({ type: "Dictation", phase: "processing", agent: true, member_id: 3 });
+  voice.send({ phase: "processing" });
   emit({ type: "AgentTurn", turn_id: 0, member_id: 3 });
-  emit({ type: "Dictation", phase: "failed", agent: true, member_id: 3 });
+  voice.send({ phase: "failed" });
   expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Look at this");
 });
 
@@ -353,9 +403,9 @@ test("a voice message that reached the history is not given back by a later canc
   mount(); await flush(); await choose(3, 31);
   await compose("Look at this");
   await holdAndRelease(3);
-  emit({ type: "Dictation", phase: "processing", agent: true, member_id: 3 });
+  voice.send({ phase: "processing" });
   emit({ type: "AgentTurn", turn_id: 11, member_id: 3 });
-  emit({ type: "Dictation", phase: "cancelled", agent: true, member_id: 3 });
+  voice.send({ phase: "cancelled" });
   expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("");
   expect(document.querySelector(".cmp-file .cmp-chip")).toBeNull();
 });
@@ -364,7 +414,7 @@ test.each(["pointercancel", "lostpointercapture"])("%s ends a member's voice mes
   mount(); await flush(); await choose(3, 31);
   const button = $(".cmp-voice"); pointer(button, "pointerdown");
   pointer(button, event); pointer(button, "pointerup"); pointerClick(button); await flush();
-  expect(api.agentVoice.mock.calls).toEqual([["down", 3, 31], ["up", 3, 31]]);
+  expect(voice.edge.mock.calls.flat()).toEqual(["start", "up"]);
 });
 
 beforeEach(() => {
@@ -378,14 +428,14 @@ beforeEach(() => {
   api.membersToolChoices.mockResolvedValue({ tools: [], connections: [] }); api.toolsetsList.mockResolvedValue({ groups: [] });
   api.routinesList.mockResolvedValue({ routines: [] }); api.roomsList.mockResolvedValue({ rooms: [] }); api.membersGreet.mockResolvedValue({ turn_id: 1 });
   api.brainsCli.mockResolvedValue({ clis: [] }); api.providersList.mockResolvedValue({ providers: [] });
-  api.agentVoice.mockResolvedValue(undefined); api.agentVoiceComposed.mockResolvedValue(true); api.cancelSession.mockResolvedValue(undefined);
+  api.composerVoice.mockImplementation(voice.open); api.agentVoiceComposed.mockResolvedValue(true); api.cancelSession.mockResolvedValue(undefined);
   api.core.mockImplementation(async (method: string, params: { member_id?: number } = {}) => method === "conversations.list"
     ? { conversations: conversations.filter(c => c.member_id === params.member_id) } : { questions: [] });
   api.agentHistoryList.mockImplementation(async (q: { member_id?: number; conversation_id?: number }) => ({ turns: turns.filter(turn =>
     turn.member_id === (q.member_id ?? 0) && turn.conversation_id === q.conversation_id) }));
   api.agentStop.mockImplementation(async (session: string) => { turns = turns.map(turn => turn.session_id === session ? { ...turn, status: "denied" } : turn); });
 });
-afterEach(() => { agent?.hide(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { voice.close(); agent?.hide(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 test("Escape twice takes back a waiting permission and leaves the earlier turn of the same chat", async () => {
   turns = [live({ id: 10, status: "done", question: "Earlier question", text: "Earlier answer" }),
@@ -852,7 +902,7 @@ test.each(["running", "queued", "waiting", "turn"])("a restored %s reply keeps S
   } else {
     press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
   }
-  expect(api.agentVoice).not.toHaveBeenCalled();
+  expect(api.composerVoice).not.toHaveBeenCalled();
 });
 
 test("a typed request remains stoppable before the CLI's first turn and through member refresh", async () => {
@@ -861,7 +911,7 @@ test("a typed request remains stoppable before the CLI's first turn and through 
   $(".composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   await refresh(); expectStop("ack"); press(); await flush();
   expect(api.agentStop).toHaveBeenCalledExactlyOnceWith(api.agentAskText.mock.lastCall![3].requestId, 0);
-  expect(api.agentVoice).not.toHaveBeenCalled();
+  expect(api.composerVoice).not.toHaveBeenCalled();
 });
 
 test("a pending request keeps one live avatar through the running announcement without clock writes", async () => {
@@ -894,14 +944,14 @@ test("a spoken pending request becomes one live avatar when its running turn arr
   expect(document.querySelector(".work-time")).toBeNull();
 });
 
-test("a finished paced reply keeps its settled work chip without a second waiting style", async () => {
+test("a finished reply shows every message without a waiting style", async () => {
   turns = [live()]; mount(); await flush();
   turns = [live({ status: "done", messages: [
     { seq: 1, kind: "reply", text: "First answer", at_ms: Date.now() },
-    { seq: 2, kind: "reply", text: "The next answer is still being revealed", at_ms: Date.now() },
+    { seq: 2, kind: "reply", text: "The next answer is here", at_ms: Date.now() },
   ] })];
   await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
-  expect(document.body.textContent).not.toContain("The next answer");
+  expect(document.body.textContent).toContain("The next answer");
   expect(document.querySelector(".ans.thinking, .work-section.is-live")).toBeNull();
   expect($(".work-toggle")).toBeNull();
 });
@@ -912,16 +962,16 @@ test.each([[0, 1], [3, 31]])("voice processing for member %s is stoppable before
   emit({ type: "Dictation", phase: "processing", agent: true, member_id: member });
   expectStop("ack"); press(); await flush();
   expect(api.cancelSession).toHaveBeenCalledExactlyOnceWith();
-  expect(api.agentStop).not.toHaveBeenCalled(); expect(api.agentVoice).not.toHaveBeenCalled();
+  expect(api.agentStop).not.toHaveBeenCalled(); expect(api.composerVoice).not.toHaveBeenCalled();
 });
 
-test("while the owner speaks the one button sends, and Stop appears only once it is sent", async () => {
-  mount(); await flush(); await choose(0, 1);
+test("a private recording keeps its button through recognition and hands Stop to the work once sent", async () => {
+  mount("toggle"); await flush(); await choose(0, 1);
   const button = $<HTMLButtonElement>(".cmp-voice");
   expect($(".composer").dataset.taskState).toBe("idle");
   expect(isMic(button)).toBe(true);
-  press(); await flush();
-  emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
+  pressVoice(); await flush();
+  voice.send({ phase: "listening" });
   expect($(".composer").dataset.taskState).toBe("recording");
   expect($(".cmp-voice")).toBe(button);
   expect(button.tagName).toBe("BUTTON"); expect(button.type).toBe("button"); expect(button.disabled).toBe(false);
@@ -929,18 +979,21 @@ test("while the owner speaks the one button sends, and Stop appears only once it
   expect(button.dataset.tooltip).toBe("送出"); expect(button.hasAttribute("title")).toBe(false);
   expect(button.querySelector(".cmp-plane")).not.toBeNull(); expect(isMic(button)).toBe(false);
   expect(button.querySelector('[d*="M6 6"], .i')).toBeNull();
-  api.agentVoice.mockClear(); press(); await flush();
-  expect(api.agentVoice.mock.calls.map(call => call[0])).toEqual(["down", "up"]);
+  voice.edge.mockClear(); pressVoice(); await flush();
+  expect(voice.edge.mock.calls.map(call => call[0])).toEqual(["down", "up"]);
   expect(api.cancelSession).not.toHaveBeenCalled();
-  emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 });
+  voice.send({ phase: "processing" });
   expect($(".cmp-voice")).toBe(button);
+  expect(button.disabled).toBe(true);
+  expect($<HTMLButtonElement>(".cmp-keep").disabled).toBe(true);
+  voice.send({ phase: "pasted" });
   expectStop("ack");
   expect(button.querySelector(".cmp-plane")).toBeNull();
   press(); await flush();
   expect(api.cancelSession).toHaveBeenCalledExactlyOnceWith();
 });
 
-test("a quick voice request is Raphael's alone and returns with Stop after navigation to a slime and back", async () => {
+test("a request at the shortcut is Raphael's alone and returns with Stop after navigation to a slime and back", async () => {
   mount(); await flush(); await choose(0, 1);
   emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 });
   expectStop("ack");
@@ -1021,18 +1074,22 @@ test("reload reconstructs committed visible messages", async () => {
     () => { say("progress", "《告。正在寄信。》"); did("send_email", "Gmail"); return {}; },
     () => { say("reply", "《答。信已寄出。》"); return { status: "done", text: "信已寄出。" }; },
   ];
-  const seen: { at: number; stored: AgentTurn[]; items: string[] }[] = [];
+  const cursor = "raphael.chat.seen.member:0:1";
+  const seen: { at: number; stored: AgentTurn[]; items: string[]; place: string }[] = [];
   for (const [index, next] of round.entries()) {
     const over = next();
     turns = [earlier, live({ created_at_ms: start, question: "Search and mail the summary", messages: [...lines], steps: [...steps], ...over })];
     if (index === 0) { mount(); await flush(); } else await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
     await vi.advanceTimersByTimeAsync(5000); await flush();
-    seen.push({ at: Date.now(), stored: turns, items: threadItems() });
+    seen.push({ at: Date.now(), stored: turns, items: threadItems(), place: localStorage.getItem(cursor)! });
   }
   expect(api.agentHistoryList.mock.calls.some(([query]) => (query as { turn_ids?: number[] }).turn_ids?.includes(11))).toBe(true);
   expect(seen[seen.length - 1]!.items.join(" ")).toMatch(/Earlier answer.*Search and mail the summary.*找到三筆結果。 \| 先整理重點，再寄給你。 \| 信已寄出。/);
-  for (const { at, stored, items } of seen) {
+  for (const { at, stored, items, place } of seen) {
+    expect(place).toBeTruthy();
+    localStorage.setItem(cursor, place);
     await reopen(at, stored);
+    expect(document.querySelector(".thread-new")).toBeNull();
     expect(threadItems(), `reopened at ${at - start} ms`).toEqual(items);
   }
 });
@@ -1066,8 +1123,9 @@ test("repeated Stop presses send one cancellation and cannot turn into a voice p
   api.agentStop.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
   press(); await refresh(); press(); await flush();
   expect(api.agentStop).toHaveBeenCalledTimes(1);
-  expect($<HTMLButtonElement>(".cmp-voice").disabled).toBe(true);
-  expect(api.agentVoice).not.toHaveBeenCalled(); finish(); await flush();
+  expect($<HTMLButtonElement>(".cmp-stop").disabled).toBe(true);
+  expect($<HTMLButtonElement>(".cmp-voice").disabled).toBe(false);
+  expect(api.composerVoice).not.toHaveBeenCalled(); finish(); await flush();
 });
 
 test("opening Raphael after Alt+Space processing does not mistake an older voice turn for its answer", async () => {
@@ -1152,11 +1210,11 @@ test("an unchanged history refresh updates the day heading across local midnight
   turns = [live({ status: "done", text: "A settled reply" })];
   mount(); await flush();
   const line = $('.tn[data-id="11"]');
-  expect($('.thread .day').textContent).toBe("今天");
+  expect($('.thread .day').textContent).toMatch(/^今天 [上下]午\d+:\d\d$/);
   vi.setSystemTime(new Date(2026, 9, 21, 0, 1));
   emit({ type: "WorkerChanged", task_id: 999, state: "running", running: true });
   await vi.advanceTimersByTimeAsync(1100); await flush();
-  expect($('.thread .day').textContent).toBe("昨天");
+  expect($('.thread .day').textContent).toMatch(/^昨天 [上下]午\d+:\d\d$/);
   expect($('.tn[data-id="11"]')).toBe(line);
 });
 
@@ -1504,7 +1562,7 @@ test.each(TURN_STATUSES.flatMap(status => TASK_STATES.map(state => [status, stat
   if (inProgress(status, state)) expectStop();
   else {
     expect($(".composer").dataset.taskState).toBe("idle");
-    expect($(".cmp-voice").getAttribute("aria-label")).not.toBe("停止");
+    expect($(".cmp-stop").hidden).toBe(true);
     expect(isMic($(".cmp-voice"))).toBe(true);
   }
 });
@@ -1561,8 +1619,8 @@ test.each(BEFORE_RESTART)("%s ended while the window was hidden: shown again, th
 
 test("a recording is not Stop, and the read made while Stop shows is not made for it", async () => {
   turns = [live({ status: "done", text: "Finished" })];
-  mount(); await flush(); await choose(0, 1);
-  emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
+  mount("toggle"); await flush(); await choose(0, 1);
+  pressVoice(); voice.send({ phase: "listening" });
   expect($(".composer").dataset.taskState).toBe("recording");
   api.agentHistoryList.mockClear();
   await vi.advanceTimersByTimeAsync(120_000); await flush();
@@ -1572,10 +1630,10 @@ test("a recording is not Stop, and the read made while Stop shows is not made fo
 
 test("the recording ended without being sent: the button is the voice emblem, not Stop", async () => {
   turns = [];
-  mount(); await flush(); await choose(0, 1);
-  emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
+  mount("toggle"); await flush(); await choose(0, 1);
+  pressVoice(); voice.send({ phase: "listening" });
   expect($(".composer").dataset.taskState).toBe("recording");
-  emit({ type: "Dictation", phase: "cancelled", agent: true, member_id: 0 });
+  voice.close();
   await flush();
   expect($(".composer").dataset.taskState).toBe("idle");
   expect(isMic($(".cmp-voice"))).toBe(true);
@@ -1637,20 +1695,19 @@ test.each(["away", "back"])("a member keeps a file that finishes reading while t
 
 test.each(["recording", "transcribing", "back", "here"])("member dictation joins a page draft without sending while %s", async when => {
   writeDraftWords("member:0:1", { text: "Page words", pageId: "pick" });
-  api.agentVoiceDraft.mockResolvedValue(true);
   mount(); await flush();
   const button = $(".cmp-voice");
   pointer(button, "pointerdown"); await vi.advanceTimersByTimeAsync(300); await flush();
-  emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
+  voice.send({ phase: "listening" });
   if (when === "recording") await choose(3);
   pointer(button, "pointerup"); pointerClick(button); await flush();
-  expect(api.agentVoiceDraft).toHaveBeenCalledExactlyOnceWith(0, 1, expect.any(Function));
+  expect(api.composerVoice).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { memberId: 0, conversationId: 1 });
+  expect(voice.edge).toHaveBeenLastCalledWith("keep");
   expect(api.agentVoiceComposed).not.toHaveBeenCalled();
-  emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 });
+  voice.send({ phase: "processing" });
   if (when === "transcribing" || when === "back") await choose(3);
   if (when === "back") { await choose(0); await compose("Edited words"); }
-  api.agentVoiceDraft.mock.calls[0][2]("spoken words");
-  emit({ type: "Dictation", phase: "pasted", agent: true, member_id: 0 });
+  voice.send("spoken words");
   if (when === "recording" || when === "transcribing") {
     expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("");
     await choose(0);
@@ -1690,4 +1747,53 @@ test("a parked question leaves the microphone and Stop targets only the work bes
   expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
   expect($("[data-owner-answer-input]")).toBe(field);
   expect(field.value).toBe("Monday");
+});
+
+test("private Stop returns dictation to the end of the draft with its files and no pending turn", async () => {
+  mount("toggle"); await flush(); await choose(3, 31);
+  const field = $<HTMLTextAreaElement>(".cmp-input"), mic = $<HTMLButtonElement>(".cmp-voice");
+  const placeholder = field.placeholder;
+  mic.click(); voice.send({ phase: "listening" });
+  expect(field.placeholder).toBe("正在聽…");
+  const keep = $<HTMLButtonElement>(".cmp-keep");
+  expect(keep.hidden || keep.disabled).toBe(false);
+  await compose("Check");
+  keep.click();
+  voice.send({ phase: "processing" });
+  expect([field.placeholder, mic.disabled, keep.disabled]).toEqual(["正在辨識…", true, true]);
+  expect(voice.edge.mock.calls.flat()).toEqual(["start", "up", "keep"]);
+  expect($(".cmp-voice")).toBe(mic);
+  expect(document.querySelector('[data-key="hearing"]')).toBeNull();
+  voice.send("this");
+  await flush();
+  expect(field.value).toBe("Check this");
+  expect(field.placeholder).toBe(placeholder);
+  expect([field.selectionStart, field.selectionEnd]).toEqual([10, 10]);
+  expect(document.activeElement).toBe(field);
+  expect(document.querySelector(".cmp-file .cmp-chip")).not.toBeNull();
+  expect(document.querySelector('[data-key="hearing"]')).toBeNull();
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(api.agentVoiceComposed).not.toHaveBeenCalled();
+  expect(api.cancelSession).not.toHaveBeenCalled();
+});
+
+test("an open microphone follows its private conversation away and back before Stop", async () => {
+  mount("toggle"); await flush(); await choose(3,31);
+  const field = $<HTMLTextAreaElement>(".cmp-input");
+  pressVoice(); voice.send({phase:"listening"});
+  await choose(0,1);
+  expect($(".composer").dataset.recording).toBeUndefined();
+  expect(isMic($(".cmp-voice"))).toBe(true);
+  pressVoice();
+  expect(api.composerVoice).toHaveBeenCalledOnce();
+  await choose(3,31);
+  expect(voice.edge.mock.calls.flat()).toEqual(["start","up","hidden","visible"]);
+  expect(field.placeholder).toBe("正在聽…");
+  $(".cmp-keep").click();
+  await choose(0,1);
+  voice.send("For later");
+  expect(field.value).toBe("");
+  await choose(3,31);
+  expect(field.value).toBe("For later");
+  expect(api.agentVoiceComposed).not.toHaveBeenCalled();
 });

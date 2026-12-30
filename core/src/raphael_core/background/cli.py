@@ -117,10 +117,10 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
             if access == "write":
                 return ToolOutcome(False, "protected_data", instruction=WRITE_REFUSAL)
             with command_scope(run_context(run)):
-                words = run._gate.refused_for_call(name, arguments)
+                words, refusal = run._gate.refused_for_call(name, arguments), on_screen_refusal(command_of(arguments))
             if words:
                 return ToolOutcome(False, "forbidden", instruction=words)
-            if refusal := on_screen_refusal(command_of(arguments)):
+            if refusal:
                 return ToolOutcome(False, "shows_on_screen", instruction=refusal)
             if access != "read" and not getattr(run._gate, "full_permission", False):
                 return ToolOutcome(False, "use_mcp_tools")
@@ -165,7 +165,7 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
         tool_conversation=spec.get("tool_conversation", ()), steps=spec.get("steps", ()),
         tools=spec["tools"], attachments=run.attachments, progress=progress,
         thinking=lambda text: None, event=progress, restore_skills=getattr(run, "restore_skills", None),
-        reply=getattr(run, "_reply", None), execute=execute, quota=quota, wait_timeout_s=wait_s,
+        delivery=getattr(run, "delivery", None), execute=execute, quota=quota, wait_timeout_s=wait_s,
         rate_limit_waits=cli_loop.ROOM_RATE_LIMIT_WAITS_S, alive=run.touch, acted=lambda: run.acted,
         updates=getattr(run, "updates", None), owner_language=getattr(run, "owner_language", None),
         escalate_repetition=False)
@@ -199,4 +199,4 @@ def tool_outcome(result):
                        tools=result.get("tools") or [], replace_tools=result.get("replace_tools") is True,
                        result_class=result.get("result_class"), effect_tool=result.get("effect_tool", ""),
                        stop_after=result.get("stop_after"), context_limit=result.get("context_limit"),
-                       file_preview=result.get("file_preview"))
+                       file_preview=result.get("file_preview"), handed_over=result.get("handed_over") is True)

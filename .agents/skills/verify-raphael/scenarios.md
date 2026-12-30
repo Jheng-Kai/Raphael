@@ -101,22 +101,3 @@ from the primary to 信件助理 (`dispatcher_not_primary`), the primary's centr
 mail itself (`primary_did_the_work`), and the usual immediate-start, scope, result and no-routine checks. `S07.meeting` is held with HiKari as the primary: only the requested members participate, without a mandatory Raphael (0), fixed rounds or automatic wrap-up. Every room turn must carry the roster with HiKari as both primary and chief
 (`meeting_turn_primary_unknown`). Offline honest fake brains and a lying brain for each check are in core/tests/evaluate/test_p02_scenarios.py and
 test_guardian_scenarios.py.
-
-## S16 quick question (P19)
-
-S16 asks as the Alt+Space hotkey does (`agent.ask` with `destination: "quick"`, no
-source) on the run's own model as the quick model and effort, while Raphael's formal
-chat runs on the other configured brain's model, so a crossed model is visible. It
-seeds a formal code, then asks a quick and a formal question at the same moment twice:
-quick turns must stay in the quick conversation on the quick model with no stored CLI
-session, formal turns in their thread on their own model, neither side may name the
-other's code, and members and rooms gain nothing. The cell records the settings it ran
-with. Without the other brain (or in API-only mode, where no CLI starts) it is SKIP
-"formal contrast brain unavailable". Offline honest fake brains on both brains and one
-negative test per check live in `core/tests/evaluate/test_p19_scenarios.py`; the native
-Alt+Space entry still needs its own live check.
-
-
-Phase 3 adds S21.skills.list and S21.skills.manage for the shared skills_list and
-skill_manage tool definitions. Manifest registration is coverage bookkeeping only; it is
-not live/API/CLI provider acceptance. The offline skill-growth native journey uses fakes.

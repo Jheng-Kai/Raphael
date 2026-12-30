@@ -127,7 +127,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       }
     }
     const floatingLatest = element.matches(".page-agent .ra-stage > button.conversation-latest, .peer-chat > button.conversation-latest");
-    const sidebarAction = element.matches(".peer-head > .btn.icon.subagent-nav, .side .btn.icon, .page-agent .mb-det-head .btn.icon, .page-agent .mb-head :is(.ra-tools, .mb-head-l, .room-picker) .btn.icon, :is(.mb-dlg-head, .cs-dlg-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock) .btn.icon, .btn.icon.close-button, .ob-foot .ob-pair > .btn.icon, .ms-cover > .btn.icon.ms-cover-btn, .ms-bar > .btn.icon.ms-back");
+    const sidebarAction = element.matches(".peer-head > .btn.icon.subagent-nav, .side .btn.icon, .page-agent .mb-det-head .btn.icon, .page-agent .mb-head :is(.ra-tools, .mb-head-l, .room-picker) .btn.icon, :is(.mb-dlg-head, .cs-dlg-head, .room-side-thread > header, .peer-chat.is-page > header, .desktop-panel[data-expanded] .desktop-dock) .btn.icon, .btn.icon.close-button, .ob-foot .ob-pair > .btn.icon, .ms-cover > .btn.icon.ms-cover-btn, .ms-bar > .btn.icon.ms-back");
     const violation = (rule, reason) => productRules.push({ ...description, rule, reason });
     if (floatingLatest && !element.matches(".peer-latest")) {
       const count = element.dataset.news;
@@ -174,11 +174,11 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       if (!mask || (hidden ? !still : !copy || win.getComputedStyle(copy.parentElement).maskImage === 'none' || fill(copy) === fill(element))) violation('R-UI-55', 'A light passing over words in the colour of the words shows nothing');
     }
     if (element.matches('button.btn.icon')) {
-      if (!floatingLatest && !sidebarAction && !element.matches('.btn.back-button[data-nav-back]') && !['transparent', 'rgba(0, 0, 0, 0)', ''].includes(style.backgroundColor)) violation('R-UI-16', 'Icon action has a background surface');
+      if (!floatingLatest && !sidebarAction && !element.matches('.btn.back-button[data-nav-back], .composer .cmp-pair > .task-action:is(.cmp-send, .cmp-stop)') && !['transparent', 'rgba(0, 0, 0, 0)', ''].includes(style.backgroundColor)) violation('R-UI-16', 'Icon action has a background surface');
       const glyph = element.querySelector(':scope > svg.i');
       if (glyph) {
         const rect = glyph.getBoundingClientRect();
-        const sizes = element.matches('.cmp-send') ? [32] : [16, 18, 20];
+        const sizes = [16, 18, 20];
         let zoom = 1;
         for (let parent = element; parent; parent = parent.parentElement) {
           const parentStyle = win.getComputedStyle(parent);
@@ -220,8 +220,6 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     }
     if (element.matches('.modal-body .purpose')) violation('R-UI-02', 'Settings subtitle repeats the pane purpose');
     if (element.matches('.ob-col > h2') && parseFloat(style.fontSize) < 22) violation('R-UI-37', 'Onboarding needs a large headline');
-    if (element.matches('.ob-actions:not(.ob-pair) > .btn.pri') && box.width < element.parentElement.getBoundingClientRect().width * .6)
-      violation('R-UI-37', 'Onboarding primary action must fill the action row');
     if (element.matches('.ob-actions.ob-pair')) {
       const [back, primary] = [element.querySelector(':scope > .btn:not(.pri)'), element.querySelector(':scope > .btn.pri')].map(button => button?.getBoundingClientRect());
       const foot = element.parentElement.getBoundingClientRect();
@@ -262,7 +260,6 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       if (custom && (element.hasAttribute('title') || element.querySelector('svg title'))) violation('R-UI-26', 'Custom and native tooltip coexist');
     }
     if (element.matches('button.danger, button[data-row-action="delete"], button[data-row-action="rename"]') &&
-        !element.matches('.member-msg > .msg[data-msg-kind="telegram"] > .slist > :is(.msg-head, .msg-person) > .ctl > button.btn.icon[data-msg="disconnect"]') &&
         !element.matches(soleDelete) &&
         !element.closest('[role="menu"], .menu, .action-row, .set-head, .svc-page .svc-card > .row > .ctl > .svc-remove, .modal-scrim:not([data-standalone]) .rules-row') &&
         element.closest('.mp-resource, .mb-routine, .mb-tool-row, .au-room-row, .mem-row, .rule-row, .rules-row, .word-row, .wrow, .history-row, .hrow, .mb-rt, .row, [role="listitem"]')) {
@@ -270,9 +267,9 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     }
     if (element.matches('button') && destroysInTheOpen(element)) violation('R-UI-56', 'A button that clears, deletes or removes stands open on the page');
     if (element.matches('button.btn')) {
-      const navigation = element.matches('.host-browser-strip .btn.host-browser-tab-button, .pending-questions > .pending-question, .conversation-trigger, .conversation-open, .ms-open, .mb-det .mb-rt, .mb-chat-choice, .mc-source, .room-row, .cs-open, .cs-main, .cs-acct-add, .skl-open, .skl-doc-open, .cs-have, .cs-viewall, .au-room-row > .btn:first-child, .event-open, .event-count, .menu-reactions .reaction, .reaction-bar .reaction, .ho-row, .ho-stat, .lib-row, .tpr-row, .steps-sum, .task-sum, .desktop-panel .desktop-screen > .btn.desktop-open') || element.closest('.mb-col, .mc-segments') || element.hasAttribute('aria-expanded') || element.matches('.conversation-card > .card-actions > .card-quiet');
+      const navigation = element.matches('.host-browser-strip .btn.host-browser-tab-button, .room-meeting-row > .pending-question, .conversation-trigger, .conversation-open, .ms-open, .mb-det .mb-rt, .mb-chat-choice, .mc-source, .room-row, .cs-open, .cs-main, .cs-acct-add, .skl-open, .skl-doc-open, .cs-have, .cs-viewall, .au-room-row > .btn:first-child, .event-open, .event-count, .menu-reactions .reaction, .reaction-bar .reaction, .ho-row, .ho-stat, .lib-row, .tpr-row, .steps-sum, .task-sum, .desktop-panel .desktop-screen > .btn.desktop-open') || element.closest('.mb-col, .mc-segments') || element.hasAttribute('aria-expanded') || element.matches('.conversation-card > .card-actions > .card-quiet');
       const hasBorder = ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style[`border${side}Width`]) > 0 && !['transparent', 'rgba(0, 0, 0, 0)'].includes(style[`border${side}Color`]) && !['none', 'hidden'].includes(style[`border${side}Style`]));
-      const headerRound = element.closest('.page-agent .mb-det-head, .page-agent .mb-head :is(.ra-tools, .mb-head-l, .room-picker), .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover');
+      const headerRound = element.closest('.page-agent .mb-det-head, .page-agent .mb-head :is(.ra-tools, .mb-head-l, .room-picker), .lb-head, .room-side-thread > header, .peer-chat.is-page > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover');
       if (!floatingLatest && !headerRound && element.classList.contains('icon') && hasBorder) violation('R-UI-18', 'Icon button has a visible border');
       const routineNavigation = element.matches('.chat-message .routine-origin > button.routine-run-link[data-act="open-routine"], .ra-body > .routine-origin > button.routine-run-link[data-rz="open-task"]');
       const dockerSetupInChat = element.matches('.desktop-docker-setup > button.desktop-docker-help[data-docker-help]');

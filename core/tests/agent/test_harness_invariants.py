@@ -58,10 +58,10 @@ def tool_response(model):
 async def recorded_conversation(directory, model, clock, *replies):
     if model in ADDED:
         replies = (httpx.Response(200, json={"data": [{"id": model, "display_name": ADDED[model][1]}]}), *replies)
-    recorder = HttpRecorder(*replies)
+    recorder = HttpRecorder(*replies, reminder=lambda: response(model))
     async with httpx.AsyncClient(transport=recorder.transport) as http:
         legacy = OpenRouterClient(lambda: "test", http=http) if model == ANTHROPIC else ScriptedModel()
-        driver = RpcDriver(directory, model if model not in ADDED else ANTHROPIC, legacy, Budget(12))
+        driver = RpcDriver(directory, model if model not in ADDED else "", legacy, Budget(12))
         try:
             driver.app.agent._tools._now = lambda: datetime.fromtimestamp(clock(), timezone.utc)
             if model == CHATGPT:
@@ -79,6 +79,11 @@ async def recorded_conversation(directory, model, clock, *replies):
                 assert [request.url.path for request in recorder.requests] == ["/v1/models"]
                 recorder.requests.clear()
             yield driver, recorder.requests
+            assert len(recorder.reminders) == len(recorder.requests) - len(driver.traces)
+            for request in recorder.reminders:
+                body = json.loads(request.content)
+                assert len(markers(body)) <= 4
+                assert wire(body["tools"]) == wire(json.loads(recorder.requests[0].content)["tools"])
         finally:
             await driver.aclose()
 

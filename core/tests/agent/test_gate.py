@@ -1,6 +1,5 @@
 import pytest
 
-from raphael_core.agent.commands import COMMANDS
 from raphael_core.agent.gate import BUILTIN_SERVER, WEB_TOOLS, ToolGate
 from raphael_core.services import OFFER_SEARCHES
 from raphael_core.agent.plugins import PluginResult
@@ -73,10 +72,8 @@ def test_a_recorded_step_changed_something_unless_it_only_read():
     assert ToolGate().step_changes(step("look"))
 
 
-def test_the_gate_knows_the_commands_and_the_lookups_of_raphael():
+def test_the_gate_knows_the_lookups_of_raphael():
     gate = ToolGate()
-    for name, command in COMMANDS.items():
-        assert gate.tier(name) == command.tier
     for name in WEB_TOOLS:
         assert gate.tier(name) is Tier.T0
     with pytest.raises(UnknownTool):
@@ -99,7 +96,6 @@ def test_the_tier_of_a_plugins_tool_is_asked_of_the_hub_each_time():
 def test_a_tool_at_t2_or_above_does_not_pass_without_a_yes_for_that_very_action():
     gate = ToolGate(FakeHub(note="T2", look="T0"))
     gate.check(Action("mcp:s/look", {}), None)
-    gate.check(Action("lock_screen", {}), None)
     assert gate.needs_confirmation("mcp:s/note") and not gate.needs_confirmation("mcp:s/look")
     action = Action("mcp:s/note", {"text": "x"})
     with pytest.raises(NotApproved):
@@ -220,28 +216,14 @@ def test_without_a_database_the_lookups_are_not_audited_and_nothing_breaks():
     ToolGate().record_builtin("weather", outcome="ok", task_id=1)
 
 
-def test_every_command_for_this_computer_is_for_the_foreground_only():
+def test_web_lookups_run_without_approval_except_offer_searches():
     gate = ToolGate()
-    for name in COMMANDS:
-        with pytest.raises(NotApproved):
-            gate.check(Action(name, {}), None, worker=True)
     for name in WEB_TOOLS:
         if name in OFFER_SEARCHES:
             with pytest.raises(NotApproved):
-                gate.check(Action(name, {}), None, worker=True)
+                gate.check(Action(name, {}), None)
         else:
-            gate.check(Action(name, {}), None, worker=True)
-
-
-def test_allow_all_does_not_open_the_owners_pc_to_the_worker(conn):
-    from raphael_core.brain.settings import SettingsStore
-    from raphael_core.computer.tools import GATE_TIERS
-    SettingsStore(conn).set("action_mode", "bypass")
-    gate = ToolGate(conn=conn)
-    assert gate.full_permission
-    for name in (*COMMANDS, *GATE_TIERS):
-        with pytest.raises(NotApproved):
-            gate.check(Action(name, {}), None, worker=True)
+            gate.check(Action(name, {}), None)
 
 
 def test_allow_all_asks_only_for_what_is_no_permission_to_give(conn):
@@ -260,14 +242,6 @@ def test_allow_all_asks_only_for_what_is_no_permission_to_give(conn):
     assert not any(gate.needs_confirmation(name, args) for name, args in deletions)
     with pytest.raises(NotApproved):
         gate.check(Action("mcp:s/read_file", {"path": "C:/data/raphael.db"}), None)
-
-
-def test_opening_is_refused_to_the_worker_whatever_the_tier():
-    gate = ToolGate()
-    assert gate.tier("open") is Tier.T1
-    gate.check(Action("open", {"target_kind": "url", "target": "https://example.com/"}), None)
-    with pytest.raises(NotApproved):
-        gate.check(Action("open", {}), None, worker=True)
 
 
 @pytest.fixture
@@ -334,7 +308,7 @@ async def test_the_global_switch_asks_every_tool_but_the_one_the_owner_said_alwa
     assert waived.verdict == RUN and waived.narrow
     still = await gate.screen(Proposed("Notes / other", scope=narrow_scope("mcp:s/other")), language="en", ledger=ledger)
     assert still.verdict == ASK and still.switch
-    assert client.decide_calls == []
+    assert client.json_calls == []
 
 
 async def test_a_rule_that_asks_beats_always_even_under_the_global_switch(owner_rules, conn):

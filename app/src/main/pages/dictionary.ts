@@ -37,11 +37,7 @@ const wordChip = (entry: DictionaryEntry): string =>
   (heardAs(entry).length > 0 ? t("dictionary.005", { p0: esc(listText(heardAs(entry))) }) : "") +
   `</div><span class="acts">${iconBtn("trash", t("dictionary.006", { p0: entry.word }), ' data-act="word-delete"', "", { danger: true })}</span></div>`;
 
-export interface DictionaryPage extends Page {
-  addWord(): void;
-}
-
-export function createDictionary(app: AppContext): DictionaryPage {
+export function createDictionary(app: AppContext): Page {
   const el = document.createElement("div");
   el.className = "page page-dict";
   el.dataset.page = "dictionary";
@@ -303,9 +299,6 @@ export function createDictionary(app: AppContext): DictionaryPage {
     },
     hide() {
       loads++;
-    },
-    addWord() {
-      showAdd(true);
     },
   };
 }

@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { emptyCliBrainsView, type CliBrainsView } from "../cli-brains";
-import { setLocale } from "../i18n";
+import { CLIS, emptyCliBrainsView, type CliBrainsView } from "../cli-brains";
+import { setLocale, t } from "../i18n";
 import type { CliBrain, ModelProvider, ProviderKind, StoreService } from "../types";
 import { emptyProvidersView } from "../providers";
 import { ownServerApps } from "../connections";
@@ -69,26 +69,33 @@ describe("every screen", () => {
 });
 
 describe("the welcome", () => {
-  test("is Raphael's emblem, its name and an ask it answers as itself, with no slogan and no language field in the column", () => {
+  test("shows exactly the slime, the name and the start button, and nothing of the old page", () => {
     const host = dom(welcomeHTML());
-    expect(host.querySelector('.ob-emblem[aria-hidden="true"] canvas.ob-emb')).not.toBeNull();
-    expect(host.querySelector("h2")!.textContent).toBe("Raphael");
-    expect(host.querySelector(".ob-line")).toBeNull();
-    expect(host.querySelector('.ob-demo-ask[aria-hidden="true"] [data-ob-typed]')!.textContent!.length).toBeGreaterThan(0);
-    expect(host.querySelector(".ob-demo-reply")!.textContent).toMatch(/^(告|解|否)。|^(Notice|Answer|No)\./);
-    expect(host.querySelector(".ob-sr")!.textContent!.length).toBeGreaterThan(0);
-    expect(host.querySelector(".sel, .lang-btn, label")).toBeNull();
-    expect(host.querySelector(".ob-floaters, .slime-surface")).toBeNull();
+    expect([...host.children].map((el) => el.tagName)).toEqual(["H2", "BUTTON"]);
+    const [title, start] = host.children as unknown as [HTMLElement, HTMLElement];
+    expect(title.getAttribute("tabindex")).toBe("-1");
+    expect(title.textContent).toBe("Raphael");
+    expect(title.children).toHaveLength(1);
+    expect(title.querySelectorAll('.av[aria-hidden="true"] .slime-surface')).toHaveLength(1);
+    expect(start.dataset.ob).toBe("next");
+    expect(start.textContent).toBe(t("onboarding.start"));
+    expect(host.querySelector("canvas, p, .ob-floaters, .sel, .lang-btn, label")).toBeNull();
+  });
+
+  test("keeps its name in every language", () => {
+    for (const locale of ["zh-TW", "ja", "en"] as const) {
+      setLocale(locale);
+      expect(dom(welcomeHTML()).querySelector("h2")!.textContent).toBe("Raphael");
+    }
   });
 });
 
 describe("step 1: the AI tools", () => {
-  test("is a store: 熱門 is the same for everyone, the rest by kind and name, every tile alike with one control", () => {
+  test("is a store: every AI agent first, in one order for everyone, then the rest by kind, every tile alike with one control", () => {
     const host = dom(toolsHTML(accounts(), ""));
-    expect([...host.querySelectorAll("[data-ob-group]")].map((el) => el.getAttribute("data-ob-group"))).toEqual(["popular", "accounts"]);
-    expect(items(host.querySelector<HTMLElement>('[data-ob-group="popular"]')!)).toEqual(["chatgpt", "claude", "codex"]);
-    expect(items(host.querySelector<HTMLElement>('[data-ob-group="accounts"]')!)).toEqual(["gemini", "cursor", "copilot"]);
-    expect([...host.querySelectorAll(".ob-section")].map((el) => el.textContent)).toEqual(["Popular", "Subscription accounts"]);
+    expect([...host.querySelectorAll("[data-ob-group]")].map((el) => el.getAttribute("data-ob-group"))).toEqual(["agents"]);
+    expect(items(host.querySelector<HTMLElement>('[data-ob-group="agents"]')!)).toEqual(["chatgpt", ...CLIS.map((known) => known.id)]);
+    expect([...host.querySelectorAll(".ob-section")].map((el) => el.textContent)).toEqual(["AI agents"]);
     for (const el of host.querySelectorAll(".ob-tile")) expect(el.querySelector(".ob-ctl")!.children.length).toBeGreaterThan(0);
     expect(host.querySelector(".ob-tile.wide, .ob-grid.two")).toBeNull();
     expect(host.querySelector('.ob-find input#ob-tools-find[aria-label]')).not.toBeNull();
@@ -137,6 +144,21 @@ describe("step 1: the AI tools", () => {
     expect(signing.action?.attrs).toContain('data-chatgpt="cancel"');
   });
 
+  test("the first setup discloses a CLI key before connecting and keeps unknown status distinct", () => {
+    const [, key, unknown] = toolCards(accounts({ clis: [
+      cli("claude", { pay_per_use: true, available: false }),
+      cli("codex", { logged_in: null, available: false }),
+    ] }));
+    expect(key.line).toBe(t("brains.payPerUse"));
+    expect(key.ready).toBe(false);
+    expect(key.action?.label).toBe(t("providers.connect"));
+    expect(unknown.line).toBe(t("brains.statusUnknown"));
+    const connected = toolCards(accounts({ clis: [cli("claude", { pay_per_use: true })] }))[1];
+    expect(connected.ready).toBe(true);
+    expect(connected.line).toContain(t("brains.payPerUse"));
+    expect(connected.action).toBeNull();
+  });
+
   test("nothing can be pressed while the accounts are still being read", () => {
     const cards = toolCards(accounts({ state: "loading", clis: [] }));
     expect(cards.every((card) => card.action === null && !card.ready)).toBe(true);
@@ -148,16 +170,15 @@ describe("step 1: the AI tools", () => {
     expect([...host.querySelectorAll('[role="alert"]')].map((el) => el.textContent)).toEqual(["Sign-in did not finish"]);
   });
 
-  test("one tile each: the accounts, then every provider of the catalog, connected ones to manage, others to connect", () => {
+  test("one tile each: the agents, then every provider of the catalog, the best known official ones first, connected ones to manage, others to connect", () => {
     const kind = (id: string, name: string, group: "official" | "gateway" | "local", available = true) =>
       ({ kind: id, name, group, available, fields: ["key"], default_base_url: null, docs_url: null, local_context_hint: false }) as unknown as ProviderKind;
     const providers = { ...emptyProvidersView(), state: "ready" as const,
-      kinds: [kind("ollama", "Ollama", "local"), kind("openrouter", "OpenRouter", "gateway"), kind("xai", "xAI", "official"), kind("anthropic", "Anthropic", "official"), kind("future", "Future AI", "official", false)],
+      kinds: [kind("ollama", "Ollama", "local"), kind("openrouter", "OpenRouter", "gateway"), kind("xai", "xAI", "official"), kind("google", "Google Gemini", "official"), kind("anthropic", "Anthropic", "official"), kind("openai", "OpenAI", "official"), kind("future", "Future AI", "official", false)],
       providers: [{ id: "p1", kind: "anthropic", name: "Anthropic", enabled: true, status: "ok", models: 3 } as unknown as ModelProvider] };
     const host = dom(toolsHTML(accounts(), "", providers));
-    expect(items(host.querySelector<HTMLElement>('[data-ob-group="popular"]')!)).toEqual(["chatgpt", "claude", "codex", "provider:anthropic"]);
-    expect([...host.querySelectorAll("[data-ob-group]")].map((el) => el.getAttribute("data-ob-group"))).toEqual(["popular", "accounts", "official", "gateway", "local"]);
-    expect(items(host.querySelector<HTMLElement>('[data-ob-group="official"]')!)).toEqual(["provider:future", "provider:xai"]);
+    expect([...host.querySelectorAll("[data-ob-group]")].map((el) => el.getAttribute("data-ob-group"))).toEqual(["agents", "official", "gateway", "local"]);
+    expect(items(host.querySelector<HTMLElement>('[data-ob-group="official"]')!)).toEqual(["provider:openai", "provider:anthropic", "provider:google", "provider:future", "provider:xai"]);
     expect(items(host.querySelector<HTMLElement>('[data-ob-group="gateway"]')!)).toEqual(["provider:openrouter"]);
     expect(host.querySelector('[data-item="provider:openrouter"] [data-pv="add"][data-id="openrouter"]')).not.toBeNull();
     expect(items(host.querySelector<HTMLElement>('[data-ob-group="local"]')!)).toEqual(["provider:ollama"]);
@@ -262,14 +283,20 @@ describe("step 2: the services", () => {
     expect(own).toContain(".ob-get { white-space: nowrap; }");
   });
 
-  test("without Composio its card comes first, with its key typed in it; with it, or before the core has said, there is none", () => {
+  test("Composio's card comes first: it asks to be connected with its apps' marks, opens its key page beside the field, and stays with a check once connected", () => {
     const composio = (over: Partial<ComposioView>): ComposioView => ({ ...emptyComposioView(), configured: false, ...over });
     const host = dom(servicesHTML(view({ composio: composio({}) })));
     expect(host.querySelector('.ob-composio [data-item="composio"].wide [data-ob="composio-open"]')!.textContent).toBe("Connect");
+    expect(host.querySelector(".ob-composio .ds")!.textContent).toBe(t("onboarding.composioLine"));
+    expect(host.querySelectorAll('.ob-composio .ob-marks[aria-hidden="true"] .mono:not(:has(.logo-generic))')).toHaveLength(4);
+    expect(host.querySelector('.ob-composio [data-act="open-url"]')).toBeNull();
     expect(host.querySelector(".ob-composio")!.compareDocumentPosition(host.querySelector("[data-ob-services]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(host.querySelector("[data-ob-services-title]")!.textContent).toBe("Works without Composio");
     const entering = dom(servicesHTML(view({ composio: composio({ entering: true, error: "That key was refused" }) })));
     expect(entering.querySelector('#ob-composio-input[type="password"]')!.getAttribute("aria-invalid")).toBe("true");
+    expect(entering.querySelector<HTMLElement>('.ob-aside-act > button[data-act="open-url"]')!.dataset.url).toBe("https://dashboard.composio.dev/~/project/settings/api-keys");
+    expect(entering.querySelector(".ob-aside-act")!.textContent).toBe("Open Composio");
+    expect(entering.querySelector(".ob-marks")).toBeNull();
     expect(entering.querySelector('[data-ob="composio-paste"]')).not.toBeNull();
     expect(entering.querySelector('[data-ob="composio-cancel"]')).not.toBeNull();
     expect(entering.querySelector('.ob-composio [data-item="composio"] .ob-ctl > .ob-err[role="alert"]')!.textContent).toBe("That key was refused");
@@ -277,7 +304,9 @@ describe("step 2: the services", () => {
     const busy = dom(servicesHTML(view({ composio: composio({ entering: true, busy: true }) })));
     expect(busy.querySelector<HTMLButtonElement>('[data-ob="composio-paste"]')!.disabled).toBe(true);
     const set = dom(servicesHTML(view({ composio: composio({ configured: true }) })));
-    expect(set.querySelector(".ob-composio")).toBeNull();
+    expect(set.querySelector('.ob-composio [data-item="composio"].on .ob-tick')!.getAttribute("aria-label")).toBe("Connected");
+    expect(set.querySelector(".ob-composio .ds")!.textContent).toBe(t("onboarding.composioDone"));
+    expect(set.querySelector(".ob-composio button, .ob-composio input, .ob-composio .ob-marks")).toBeNull();
     expect(set.querySelector("[data-ob-services-title]")!.textContent).toBe("Popular");
     expect(dom(servicesHTML(view({ composio: emptyComposioView() }))).querySelector(".ob-composio")).toBeNull();
   });
@@ -362,7 +391,6 @@ test("the first run keeps its measured sizes", () => {
     /^\.ob-grid \{[^}]*minmax\(256px, 1fr\)\); gap: var\(--sp-2\); \}/m,
     /^\.ob-tile \{[^}]*grid-template-columns: 36px minmax\(0, 1fr\) auto;[^}]*min-height: 60px;/m,
     /^\.ob-ic \{[^}]*width: 36px; height: 36px;/m,
-    /^\.ob-foot \.ob-actions \{[^}]*width: min\(100%, 360px\); \}/m,
     /^\.ob-foot \.ob-pair \{ --ob-round: 48px;/m,
   ]) expect(styles).toMatch(sized);
 });

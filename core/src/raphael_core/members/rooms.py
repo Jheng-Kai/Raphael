@@ -1,8 +1,6 @@
 from raphael_core.ui_words import ui_word, with_ui_words
 from contextlib import nullcontext
 import asyncio
-import base64
-import binascii
 import json
 import logging
 import re
@@ -10,9 +8,11 @@ from dataclasses import replace
 
 from ..brain.db import NEXT_AGENT_TURN_ID
 from ..brain.model_ref import cli_name
+from ..brain.reasoning import without_breaks
 from ..agent.attribution import performer
 from ..agent.history import AgentHistory
 from ..agent.persona import normalize_language, phrase
+from ..agent.quotes import quote_from_wire
 from ..agent.reaction_asks import ReactionAsks
 from ..agent.tools import without_internal_ids
 from ..agent.speaker import MAX_DEPTH, RAPHAEL_NAMES
@@ -90,10 +90,11 @@ def unfinished_kind(reason):
 
 
 class RoomsService:
-    def __init__(self, conn, *, members, background, notify=None, now_ms=wall_clock_ms, transcribe=None, attachment_store=None):
-        self._transcribe_audio = transcribe
+    def __init__(self, conn, *, members, background, notify=None, now_ms=wall_clock_ms, attachment_store=None):
         self._attachment_store = attachment_store
         self._conn = conn
+        if "quote" not in {row[1] for row in conn.execute("PRAGMA table_info(room_messages)")}:
+            conn.execute("ALTER TABLE room_messages ADD COLUMN quote TEXT")
         self._members = members
         self._background = background
         self._notify = notify
@@ -124,7 +125,7 @@ class RoomsService:
         for method, handler in {"rooms.list":self._list, "rooms.create":self._create,
                                 "rooms.delete":self._delete, "rooms.messages":self._messages,
                                 "rooms.react":self._react, "rooms.thread_open":self._thread_open,
-                                "rooms.send":self._send, "rooms.stop":self._stop, "rooms.update":self._update, "rooms.transcribe":self._transcribe}.items():
+                                "rooms.send":self._send, "rooms.stop":self._stop, "rooms.update":self._update}.items():
             router.register(method, handler)
 
     @staticmethod
@@ -389,7 +390,7 @@ class RoomsService:
             if not isinstance(agenda, str) or not agenda.strip() or len(agenda) > 9000:
                 raise invalid_params('agenda must contain 1 to 9000 characters')
             source = self._history.get(source_turn_id)
-            if (not source or source.scope != 'private' or source.source == 'member'
+            if (not source or not source.owner_chat or source.source == 'member'
                     or self._members.speaker(performer(source)) is None):
                 raise invalid_params('only an owner-private conversation may start a meeting')
             roles = self._roles(self._meeting_roles(arguments.get('roles', {}), ids), ids)
@@ -563,19 +564,6 @@ class RoomsService:
         await self._exchanges.close()
         await self.summaries.aclose()
 
-    async def _transcribe(self, params):
-        data = params.get("data")
-        if not isinstance(data, str) or len(data) > 28000000:
-            raise invalid_params("voice must be a bounded WAV recording")
-        try:
-            audio = base64.b64decode(data, validate=True)
-        except (ValueError, binascii.Error):
-            raise invalid_params("invalid voice data") from None
-        if len(audio) < 44 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE" or self._transcribe_audio is None:
-            raise invalid_params("voice must be a WAV recording")
-        language = normalize_language(params.get("ui_language") if isinstance(params.get("ui_language"), str) else "zh-TW")
-        return {"text":await self._transcribe_audio(audio, language)}
-
     async def _delete(self, params):
         room = self._room(params)
         await self._stop({"room_id": room["id"]})
@@ -605,6 +593,8 @@ class RoomsService:
         if message['member_id'] is None:
             from ..agent.member_reactions import room
             message['member_reactions'] = room(self._conn, row['id'])
+        else:
+            message['text'] = without_breaks(message['text'])
         message['reactions'] = [r[0] for r in self._conn.execute('SELECT emoji FROM room_reactions WHERE message_id=?', (row['id'],))]
         side = self._conn.execute('SELECT id FROM room_threads WHERE room_id=? AND parent_message_id=?', (row['room_id'], row['id'])).fetchone()
         if side:
@@ -615,7 +605,7 @@ class RoomsService:
                                                 "LEFT JOIN agent_turns t ON t.id=m.turn_id WHERE m.thread_id=?", (side[0],)))
         message["author_kind"] = "owner" if message["member_id"] is None else "member"
         message["author_member_id"] = message["member_id"]
-        message["reply_reference"] = None
+        message["reply_reference"] = json.loads(message.pop("quote") or "null")
         if message["reply_to"] is not None:
             try:
                 message["reply_reference"] = self._reply_reference({"id":message["room_id"]}, message["thread_id"], message["reply_to"], message["member_id"])
@@ -825,6 +815,17 @@ class RoomsService:
         language = normalize_language(params.get("ui_language") if isinstance(params.get("ui_language"), str) else "zh-TW")
         reply_to = params.get("reply_to")
         recipient = None
+        passage = quote_from_wire(params.get("quote"))
+        reference = None
+        if passage:
+            source = params["quote"].get("message_id")
+            if reply_to is not None or type(source) is not int or not self._conn.execute(
+                "SELECT 1 FROM room_messages m JOIN room_threads t ON m.room_id=t.room_id "
+                "WHERE t.id=? AND t.room_id=? AND m.id=? AND (m.thread_id=t.id OR t.parent_message_id=m.id)",
+                (thread_id, room["id"], source),
+            ).fetchone():
+                raise invalid_params("A passage must come from this conversation.")
+            reference = json.dumps({"message_id": source, "passage": passage}, ensure_ascii=False)
         if reply_to is not None:
             reply = self._reply_reference(room, thread_id, reply_to, None)
             if reply["author_member_id"] not in self._ids(room):
@@ -837,8 +838,8 @@ class RoomsService:
             if existing:
                 return {"message_id": existing[0], "duplicate": True}
             cursor = self._conn.execute(
-                "INSERT INTO room_messages (room_id, thread_id, text, created, request_id, attachments) VALUES (?, ?, ?, ?, ?, ?)",
-                (room["id"], thread_id, text.strip(), self._now(), request_id, json.dumps(metadata)),
+                "INSERT INTO room_messages (room_id, thread_id, text, created, request_id, attachments, quote) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (room["id"], thread_id, text.strip(), self._now(), request_id, json.dumps(metadata), reference),
             )
             owner_id = cursor.lastrowid
             if self._attachment_store:

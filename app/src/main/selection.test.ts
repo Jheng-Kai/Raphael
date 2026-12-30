@@ -108,7 +108,7 @@ describe("what is read can be selected and what is pressed cannot", () => {
   test("a member panel's headings and words, not its tabs, its name or its rows", async () => {
     const panel = createDetails({
       app: { undo: { begin: vi.fn() }, device: () => ({}) } as unknown as AppContext,
-      member: () => MEMBER, list: () => ({ members: [MEMBER], groups: [] }), update: async () => true, close: vi.fn(),
+      member: () => MEMBER, people: { nameOf: () => "", faceOf: () => "", accentOf: () => "", personOf: (_id, name) => ({ name, face: "", accent: "" }) }, list: () => ({ members: [MEMBER], groups: [] }), update: async () => true, close: vi.fn(),
     });
     document.body.append(panel.el);
     panel.showMember();

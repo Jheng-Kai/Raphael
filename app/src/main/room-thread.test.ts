@@ -9,7 +9,7 @@ import * as avatar from "./avatar";
 import { cancelGesture } from "../shared/cancel-gesture";
 import type { AppContext, MembersList } from "./types";
 
-const api = vi.hoisted(() => ({ core: vi.fn(), roomMessages: vi.fn(), connectorsToolkit: vi.fn() }));
+const api = vi.hoisted(() => ({ core: vi.fn(), roomMessages: vi.fn(), roomSend: vi.fn(), connectorsToolkit: vi.fn() }));
 vi.mock("./api", () => api);
 afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 
@@ -237,5 +237,89 @@ test("a side thread drawn again keeps the words typed into a connection form", a
     refresh();
     await vi.waitFor(() => expect(host.textContent).toContain("Connect it now"));
     expect(host.querySelector<HTMLInputElement>("[data-setup-field]")?.value).toBe("typed-words");
+  } finally { close(); }
+});
+
+test("a side thread keeps the boundary of each sent message while work continues", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  const app = { onEvent: () => vi.fn() } as unknown as AppContext;
+  const turn = { id: 44, messages: ["First.", "Second."].map((text, seq) => ({ kind: "reply", seq, text, at_ms: seq + 1 })) };
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 17 } : { questions: [] });
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 5, member_id: 1, text: "", status: "running", turn, created: 1 }] });
+  const close = await openRoomThread(host, app, 3, 4, { members: [], groups: [] } as unknown as MembersList, vi.fn());
+  try {
+    expect([...host.querySelectorAll("[data-room-part] .ans")].map(node => node.textContent)).toEqual(["First.", "Second."]);
+  } finally { close(); }
+});
+
+test("a room thread reopened on a reply that went on shows no line and no count for what already fits", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  const app = { onEvent: () => vi.fn() } as unknown as AppContext;
+  const open = () => openRoomThread(host, app, 3, 4, { members: [], groups: [] } as unknown as MembersList, vi.fn());
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 21 } : { questions: [] });
+  const answers = (...parts: string[]) => ({ messages: [{ id: 7, member_id: 1, text: "", status: "running", created: 1,
+    turn: { id: 3, messages: parts.map((text, seq) => ({ kind: "reply", seq, text, at_ms: seq + 1 })) } }] });
+  api.roomMessages.mockResolvedValue(answers("One"));
+  const close = await open();
+  close();
+  api.roomMessages.mockResolvedValue(answers("One", "Two"));
+  const again = await open();
+  try {
+    expect(host.querySelector('[data-room-part="1"]')).not.toBeNull();
+    expect(host.querySelector(".thread-new")).toBeNull();
+    expect(host.querySelector(".conversation-latest")?.hasAttribute("data-news")).toBe(false);
+  } finally { again(); }
+});
+
+test("a room thread reads its stored file beside its own composer and returns to the same messages", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  const attachment = { id: "d".repeat(32) + ".txt", name: "log.txt", mime: "text/plain" };
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 28 } : method === "attachments.read"
+    ? { kind: "text", name: attachment.name, text: "Thread file" } : { questions: [] });
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 31, text: "", member_id: null, created: 10, status: "done", attachments: [attachment] }] });
+  const close = await openRoomThread(host, { onEvent: () => vi.fn() } as unknown as AppContext, 3, 4, { members: [], groups: [] } as unknown as MembersList, vi.fn());
+  const button = host.querySelector<HTMLButtonElement>(".attachment-file")!;
+  button.click();
+  await vi.waitFor(() => expect(host.querySelector(".room-side-thread.is-page .pgv")?.textContent).toContain("Thread file"));
+  expect(host.querySelector(".pgv-pill")?.textContent).toBe("log.txt");
+  expect(host.querySelector(".is-page .ra-dock .composer")).not.toBeNull();
+  host.querySelector<HTMLButtonElement>("[data-page-back]")!.click();
+  expect(host.querySelector(".is-page")).toBeNull();
+  expect(host.querySelector(".attachment-file")).toBe(button);
+  close();
+});
+
+test("a thread can quote a passage of its parent with one action and jump back inside the thread", async () => {
+  locale.setLocale("en");
+  const host = document.body.appendChild(document.createElement("div"));
+  const app = { onEvent: () => vi.fn(), device: () => ({}) } as unknown as AppContext;
+  const people = { members: [], groups: [] } as unknown as MembersList;
+  const parent = { id: 15, member_id: null, text: "An earlier passage", created: 1, status: "done" };
+  const passage = { text: "earlier", author: "You" };
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 51 } : { questions: [] });
+  api.roomMessages.mockResolvedValue({ parent, messages: [] });
+  const close = await openRoomThread(host, app, 8, 15, people, vi.fn());
+  try {
+    const item = host.querySelector<HTMLElement>('[data-side-message="15"]')!, input = host.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+    input.blur();
+    const range = document.createRange();
+    range.selectNodeContents(item.querySelector(".message-text")!);
+    range.getClientRects = () => [new DOMRect(130, 130, 80, 18)] as unknown as DOMRectList;
+    const selection = document.getSelection()!;
+    selection.removeAllRanges(); selection.addRange(range);
+    vi.spyOn(selection, "toString").mockReturnValue("earlier");
+    document.dispatchEvent(new Event("selectionchange"));
+    const buttons = host.querySelectorAll<HTMLButtonElement>(".quote-pill:not([hidden]) button");
+    expect(buttons).toHaveLength(1);
+    buttons[0]!.click();
+    expect(host.querySelector(".cmp-quote")?.textContent).toBe("You “earlier”");
+    api.roomMessages.mockResolvedValue({ parent, messages: [{ ...parent, id: 16, text: "Here", reply_reference: { message_id: 15, passage } }] });
+    input.value = "Here"; input.dispatchEvent(new Event("input")); input.closest("form")!.requestSubmit();
+    await vi.waitFor(() => expect(host.querySelector('[data-side-message="16"] .bubble .quote-text')?.textContent).toBe("earlier"));
+    expect(api.roomSend).toHaveBeenCalledWith(8, "Here", expect.any(String), "en", [], { message_id: 15, ...passage }, 51);
+    const jump = vi.spyOn(item, "scrollIntoView");
+    host.querySelector<HTMLButtonElement>(".room-quote")!.click();
+    expect(jump).toHaveBeenCalledTimes(1);
+    expect(host.querySelector<HTMLElement>(".cmp-quote")!.hidden).toBe(true);
   } finally { close(); }
 });

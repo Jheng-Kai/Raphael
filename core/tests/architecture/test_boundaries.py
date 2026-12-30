@@ -2,7 +2,7 @@ import ast
 import re
 from pathlib import Path
 
-from raphael_core.agent.harness_tools import DEFINITIONS, definitions_for
+from raphael_core.agent.harness_tools import definitions_for
 from raphael_core.agent.team_admin import DEFINITIONS as ADMIN
 from raphael_core.agent.team_admin import TEAM_READS
 
@@ -86,12 +86,6 @@ def test_settings_have_one_unique_registry():
     registry = next(node.value for node in tree.body if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "DEFAULTS")
     keys = [node.value for node in registry.keys]
     assert len(set(keys)) == len(keys)
-
-
-def test_open_has_no_site_allowlist():
-    schema = DEFINITIONS["open"]["parameters"]
-    assert set(schema["properties"]) == {"target_kind", "target"}
-    assert "enum" not in schema["properties"]["target"]
 
 
 async def test_shell_named_rpc_methods_have_registered_core_handlers(tmp_path):

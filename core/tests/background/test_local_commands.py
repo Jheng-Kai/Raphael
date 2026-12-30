@@ -117,7 +117,7 @@ async def test_a_task_that_would_open_something_on_the_owners_screen_is_sent_to_
     assert rig.service.waiting_questions() == []
     host.execute.assert_not_awaited()
     tools = {item["function"]["name"] for item in rig.client.chat_calls[0]["tools"]}
-    assert "local__local_exec" in tools and not tools & {"computer", "open", "lock_screen"}
+    assert "local__local_exec" in tools
     told = [message["content"] for message in rig.client.chat_calls[-1]["messages"] if message["role"] == "tool"]
     assert any("your own computer" in text for text in told)
     assert not [step for step in rig.steps(task_id) if step.tool == "local_exec" and step.outcome == "ok"]

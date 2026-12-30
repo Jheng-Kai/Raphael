@@ -6,7 +6,7 @@ STORE_METHODS = {"path", "owned_path", "resolve", "save", "save_async", "select"
                  "save_tool_result", "read_tool_result"}
 ATTACHMENT_RECEIVERS = {"attachment_store", "_attachment_store", "attachments", "_attachments"}
 STORE_RECEIVERS = {
-    "computer/attachment_transfer.py", "computer/datasets.py", "services/artifacts.py",
+    "agent/attachment_inputs.py", "computer/attachment_transfer.py", "computer/datasets.py", "services/artifacts.py",
     "services/attachment_store.py", "services/generation.py", "members/avatar_generation.py",
 }
 OWNER_PATHS = {
@@ -15,7 +15,7 @@ OWNER_PATHS = {
     )
 }
 OWNER_PATHS |= {
-    ("agent/service.py", "_ask", "resolve"),
+    ("agent/attachment_inputs.py", "composer_files", "resolve"),
     ("members/rooms.py", "_send", "resolve"),
 }
 WRITERS = {
@@ -55,17 +55,22 @@ REQUIRED = {
     ("services/attachment_store.py", "info"): {"owned_path"},
     ("services/attachment_store.py", "get"): {"owned_path"},
     ("services/attachment_store.py", "copy_path"): {"owned_path"},
+    ("services/attachment_store.py", "read"): {"owned_path"},
     ("services/attachment_store.py", "open_path"): {"owned_path"},
     ("services/attachment_store.py", "original_place"): {"owned_path"},
     ("app.py", "__init__"): {"owned_path"},
-    ("agent/service.py", "_queue_ask"): {"_stage_inputs", "_claim_inputs"},
+    ("agent/service.py", "_queue_ask"): {"_stage_inputs", "_admitted"},
+    ("agent/service.py", "_admitted"): {"_claim_inputs"},
     ("agent/service.py", "_stage_inputs"): {"stage_input"},
     ("agent/service.py", "_claim_inputs"): {"claim_inputs"},
     ("agent/service.py", "_restore_queued_ask"): {"owned_path"},
     ("agent/service.py", "_stored_path"): {"owned_path"},
     ("agent/service.py", "_narrated"): {"_stored_path"},
-    ("agent/service.py", "execute"): {"owned_path", "_stored_path", "read_attachment"},
-    ("agent/service.py", "_inputs"): {"_stored_path", "read_attachment"},
+    ("agent/service.py", "_ask"): {"composer_files"},
+    ("agent/side_chat.py", "_take"): {"composer_files", "ask"},
+    ("agent/service.py", "execute"): {"read_input", "read_result_attachment"},
+    ("agent/attachment_inputs.py", "read_input"): {"owned_path", "read_bytes", "read_attachment"},
+    ("agent/attachment_inputs.py", "previous_inputs"): {"earlier_entries", "earlier_files"},
     ("agent/service.py", "team_tool"): {"files_to_pass"},
     ("agent/service.py", "answer_for"): {"_record"},
     ("agent/service.py", "_record"): {"share"},

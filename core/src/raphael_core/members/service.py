@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from ..agent.attribution import is_task_step, performer
-from ..agent.history import AgentHistory, Turn
+from ..agent.history import AgentHistory, Turn, hidden_sql
 from ..agent.persona import normalize_language, phrase
 from ..agent.speaker import BUILTIN_TOOL_IDS, RAPHAEL_NAMES, Speaker, is_raphael_name
 from ..background.tasks import ROUTINE_CATCH_UP_MS, Refused
@@ -136,13 +136,17 @@ def _whole(params: dict, name: str, *, least: int = 0) -> int:
     return value
 
 
+def _clip(text: str) -> str:
+    return text if len(text) <= PREVIEW_CHARS else text[: PREVIEW_CHARS - 1] + "…"
+
+
 def _line(text: str) -> str:
-    one = " ".join((text or "").split())
-    return one if len(one) <= PREVIEW_CHARS else one[: PREVIEW_CHARS - 1] + "…"
+    return _clip(" ".join((text or "").split()))
 
 
 def _preview(turn: Turn, said: dict[int, str] | None = None) -> str:
-    return _line(turn.text or (said or {}).get(turn.id, "") or turn.question)
+    words = turn.text or (said or {}).get(turn.id, "") or turn.question
+    return _clip("\n".join(line for row in words.splitlines() if (line := " ".join(row.split()))))
 
 
 def routine_view(routine: Routine) -> dict[str, Any]:
@@ -366,7 +370,6 @@ class MembersService:
             "members.mark_all_read": self._mark_all_read,
             "members.list": self._list,
             "members.reserve_update": self._reserve_update,
-            "members.notification_enabled": self._notification_enabled,
             "members.create": self._create,
             "members.greet": self._greet,
             "members.update": self._update,
@@ -474,15 +477,17 @@ class MembersService:
         try:
             self._finish_run(turn_id)
             turn = self._history.get(turn_id)
+            if turn is not None and (turn.chat_id or turn.source == "side"):
+                if notice:
+                    self._deliver_turn(turn)
+                return
             from ..agent.member_reactions import reacted
-            if turn is not None and (reacted(self._conn, turn_id) or turn.scope != "private" or self._history.silent(turn_id) or is_task_step(turn)
+            if turn is not None and (reacted(self._conn, turn_id) or turn.scope != "private" or turn.route == "silent" or self._history.silent(turn_id) or is_task_step(turn)
                                      and not self._conn.execute("SELECT 1 FROM proactive_tasks WHERE report_turn_id=?", (turn_id,)).fetchone()):
                 return
             if turn is not None and notice:
                 self._deliver_turn(turn)
-            if turn is None or (turn.source == "voice" and turn.member_id == 0):
-                return
-            if turn.member_id == self._viewing and self._viewing_conversation in (None, turn.conversation_id):
+            if turn is None or self.open_here(turn):
                 return
             if turn.status == "running" and not self._history.answered(turn_id, include_held=False):
                 return
@@ -490,6 +495,9 @@ class MembersService:
                 self._changed()
         except sqlite3.Error as exc:
             logger.warning("Could not mark a thread unread: %s", type(exc).__name__)
+
+    def open_here(self, turn: Turn) -> bool:
+        return turn.member_id == self._viewing and self._viewing_conversation in (None, turn.conversation_id)
 
     def forget_delivery(self, turn_id: int) -> None:
         self._delivered = {key for key in self._delivered if key[0] != turn_id}
@@ -516,23 +524,32 @@ class MembersService:
 
     def _deliver_turn(self, turn: Turn) -> None:
         kind = "needs_input" if turn.status == "confirm" else "finished" if turn.status == "done" and turn.route != "owner_input" else None
-        if kind is None or turn.id is None or (turn.id, turn.created_at_ms, kind) in self._delivered:
+        target = {}
+        if turn.chat_id:
+            from ..agent.side_waiting import waiting_cards
+            pending = next((row for row in waiting_cards(self._conn, self._now_ms(), turn.member_id, turn.conversation_id, turn.chat_id)
+                            if row["turn_id"] == turn.id), None)
+            if not pending:
+                return
+            kind = "needs_input"
+            target = dict(chat_id=turn.chat_id, conversation_id=turn.conversation_id)
+        elif turn.source == "side" and kind != "needs_input":
             return
-        self._delivered.add((turn.id, turn.created_at_ms, kind))
+        key = (turn.id, turn.created_at_ms, pending["id"] if target else kind)
+        if kind is None or turn.id is None or key in self._delivered:
+            return
+        self._delivered.add(key)
         if len(self._delivered) > 2000:
-            self._delivered = {(turn.id, turn.created_at_ms, kind)}
+            self._delivered = {key}
         member = self.speaker(0) if turn.member_id == 0 else self.store.member(turn.member_id)
         if member is None:
             return
-        self._notice(member, kind)
+        self._notice(member, kind, **target)
 
-    async def _notification_enabled(self, params: dict) -> dict:
-        return {"notify": notification_enabled(self._conn, _whole(params, "member_id"))}
-
-    def _notice(self, member: Member | Speaker, kind: str) -> None:
+    def _notice(self, member: Member | Speaker, kind: str, **target) -> None:
         if self._notify is not None and notification_enabled(self._conn, member.id):
             self._notify("member.notice", {"member_id": member.id, "name": member.name or RAPHAEL_NAMES[self._language()],
-                                          "kind": kind, "notify": True})
+                                          "kind": kind, "notify": True, **target})
 
     def needs_input(self, member_id: int) -> None:
         member = self.speaker(0) if member_id == 0 else self.store.member(member_id)
@@ -546,27 +563,8 @@ class MembersService:
         return set(self._waiting_cards())
 
     def _waiting_cards(self, *, strict=False) -> dict[int, list[dict]]:
-        waiting: dict[int, list[dict]] = {}
-        for member, turn, conversation, card in self._conn.execute(
-            "SELECT t.member_id, t.id, t.conversation_id, p.id FROM agent_turns t"
-            " LEFT JOIN permission_cards p ON p.turn_id=t.id AND p.state='pending'"
-            " WHERE t.scope='private' AND t.status='confirm'"
-            " ORDER BY t.id DESC, p.created_at_ms DESC"
-        ):
-            waiting.setdefault(member or 0, []).append({"id": card or f"turn:{turn}", "conversation_id": conversation})
-        for source in self._waiting_sources:
-            try:
-                for entry in source():
-                    if type(entry) is int:
-                        waiting.setdefault(entry, [])
-                    elif isinstance(entry, tuple):
-                        member, card, conversation = entry
-                        waiting.setdefault(member, []).append({"id": card, "conversation_id": conversation})
-            except Exception as exc:
-                if strict:
-                    raise
-                logger.warning("A source of waiting questions failed: %s", type(exc).__name__)
-        return waiting
+        from .waiting import by_member
+        return by_member(self._conn, self._waiting_sources, self._now_ms(), strict)
 
     def _picture(self, path: Path) -> _Picture | None:
         try:
@@ -682,12 +680,8 @@ class MembersService:
         return self._history.last_words(turn.id for turn in latest.values() if not turn.text)
 
     def view_of(self, member: Member) -> dict[str, Any]:
-        latest = {}
-        last = self._history.list(1, member_id=member.id)
-        if last:
-            latest[member.id] = last[0]
         unread = self.store.unread_from()
-        return self._member_view(member, unread, self.waiting_members(), latest, kinds=self.unread_kinds({member.id: unread[member.id]} if member.id in unread else {}))
+        return self._member_view(member, unread, self.waiting_members(), self._history.latest_of(member.id), kinds=self.unread_kinds({member.id: unread[member.id]} if member.id in unread else {}))
 
     def _ui_language(self, params: dict) -> str:
         language = params.get("ui_language")
@@ -1346,19 +1340,16 @@ class MembersService:
     async def _library(self, params):
         return self._library_snapshot(params)
 
-    async def _library_file(self, params):
+    def library_path(self, params):
+        from .library import delivered_path
         paths = {}
         self._library_snapshot(params, paths)
-        identifier = params.get("id")
-        if not isinstance(identifier, str) or identifier not in paths:
-            raise invalid_params("delivered file unavailable")
-        from ..services.attachment_store import OPENABLE
-        path, receipt = paths[identifier]
-        if receipt:
-            from ..background.tasks import TaskStore
-            if TaskStore(self._conn).artifact_path(*receipt) != path:
-                raise invalid_params("delivered file changed or unavailable")
-        if path.suffix.lower().lstrip(".") not in OPENABLE:
+        return delivered_path(self._conn, paths, params.get("id"))
+
+    async def _library_file(self, params):
+        from ..services.attachment_store import openable
+        path = self.library_path(params)
+        if not openable(path):
             raise invalid_params("delivered file type cannot be opened")
         return {"path": str(path)}
 
@@ -1927,39 +1918,17 @@ class MembersService:
         return lines
 
     def admin_line(self, name: str, arguments: dict, language: str) -> str:
-        from ..agent.team_admin import title_of
-        from ..management import resolve
-        from ..management_words import effect, joined
+        from ..agent.team_admin import admin_parts
+        from ..management import REGISTRY
+        from ..management_words import joined, quoted
         from ..ui_languages import fixed_language
 
         language = fixed_language(language)
-        if name == "remove_key":
-            from ..management_words import quoted
-            return joined(effect(name, language), quoted(arguments["key"], language), language)
-        action, values = resolve(name, arguments)
-        if action is None or name in self.TRADITIONAL:
-            identifier = arguments.get("member_id", arguments.get("id"))
-            target = self.name_of(identifier) if type(identifier) is int and name != "group_rename" else ""
-            if name == "group_rename" and type(identifier) is int:
-                group = self.store.group(identifier)
-                target = group.name if group else ""
-            if name.startswith("routine_"):
-                routine = self.store.routine(arguments["id"]) if type(arguments.get("id")) is int else None
-                target = routine.title if routine else str(arguments.get("title", "")) if isinstance(arguments.get("title", ""), str) else ""
-            from ..management_words import quoted
-            if name == "member_skill_import" and isinstance(arguments.get("source"), str):
-                target = " ".join(filter(None, [target, arguments["source"]]))
-            if name in ("member_create", "create_member"):
-                target = arguments.get("name", "")
-            elif name == "member_update" and identifier == 0:
-                target = RAPHAEL_NAMES[language]
-            line = joined(title_of(name, language), quoted(target, language) if target else "", language)
-            if name in ("member_create", "create_member", "member_update"):
-                changes = {key: arguments[key] for key in ("model", "effort") if key in arguments}
-                return " ".join([line, *self.readable_values(changes, language, member_id=identifier)])
-            return line
-        detail, notes = self.management_target(name, arguments, language)
-        return joined(effect(self.management_effect(action, values), language), " ".join([detail, *notes]).strip(), language)
+        title, target, notes = admin_parts(self, name, arguments, language)
+        if name in self.TRADITIONAL or name not in REGISTRY:
+            line = joined(title, quoted(target, language) if target else "", language)
+            return " ".join([line, *notes])
+        return joined(title, " ".join([target, *notes]).strip(), language)
 
     def admin_batch_confirmation(self, operations: list[dict], language: str, *, asker: str = "") -> str:
         from ..management_words import batch
@@ -2079,12 +2048,11 @@ class MembersService:
         value = arguments.get("value")
         if item.setting in MODEL_SETTINGS and isinstance(value, str):
             previous = self._settings.get(item.setting)
-            if item.setting != "quick_effort":
-                previous, _, effort = previous.partition("?effort=")
-                value, _, level = value.partition("?effort=")
-                previous, value = self._model_label(previous), self._model_label(value)
-                if effort != level:
-                    notes.append(joined(say(language, "Effort", "思考強度", "思考の強さ"), f"{effort or '—'} → {level or '—'}", language))
+            previous, _, effort = previous.partition("?effort=")
+            value, _, level = value.partition("?effort=")
+            previous, value = self._model_label(previous), self._model_label(value)
+            if effort != level:
+                notes.append(joined(say(language, "Effort", "思考強度", "思考の強さ"), f"{effort or '—'} → {level or '—'}", language))
             transition = f"{previous or '—'} → {value or '—'}"
             if item.setting == "agent_model":
                 transition = joined(RAPHAEL_NAMES[language], transition, language)
@@ -2443,7 +2411,7 @@ class MembersService:
         routines = self.store.routines(member_id)
         last = dict(self._conn.execute(
             "SELECT r.routine_id, CASE WHEN r.status IN ('error','expired') THEN 'last_failed'"
-            " WHEN r.status='done' AND t.status='withdrawn' THEN 'last_found_nothing' END AS mark"
+            f" WHEN r.status='done' AND {hidden_sql('t')} THEN 'last_found_nothing' END AS mark"
             " FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE mark IS NOT NULL AND r.id="
             "(SELECT MAX(id) FROM routine_runs x WHERE x.routine_id=r.routine_id AND x.finished IS NOT NULL)").fetchall())
         result = {"routines": [{**routine_view(r), **({last[r.id]: True} if r.id in last else {})} for r in routines], "events": available_events(connections, self._language()),

@@ -1,11 +1,10 @@
-import { cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML } from "./card";
+import { approvalHTML } from "./approval";
+import { cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML } from "./card";
 import { composioText, isComposioTool } from "./composio-result";
 import { turnQuestionOrder } from "./conversation";
 import { getLocale, t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
-import { linkedText, messageHTML } from "./message-content";
-import { connectionMarkHTML } from "./secret-card";
-import { serviceIconOf } from "./service-icons";
+import { messageHTML } from "./message-content";
 import type { AgentTurn, OwnerQuestion, PermissionCard } from "./types";
 import { btn, esc, ico } from "./ui";
 import { raphaelName } from "./raphael";
@@ -34,21 +33,6 @@ export function permissionStateText(card: PermissionCard): string {
 }
 
 const localCard = (card: PermissionCard): boolean => card.kind === "local_access" || card.kind === "local_command";
-const nameOf = (card: PermissionCard): string => card.kind === "tool" || card.kind === "tool_descriptor" ? card.service || t("cards.connectedApps") : localCard(card) && card.service ? card.service === "Raphael" ? raphaelName() : card.service : t("card.pcTitle");
-
-export function approvalCopy(text: string, name = raphaelName()): { title: string; body: string } {
-  const lead = text.split("\n")[0].trim();
-  const create = /^(建立角色|建立成員|Create member|メンバーを作成)$/.test(lead);
-  const known = create || /^(更新設定|永久刪除這個角色和它的所有資料|匯入技能|儲存指令|更新成員|永久刪除成員及其所有資料|建立群組|重新命名群組|匯入成員技能|儲存成員指令|建立例行任務|更新例行任務|刪除例行任務|Update member|Permanently delete member and all its data|Create group|Rename group|Import member skills|Save member command|Create routine|Update routine|Delete routine|メンバーを更新|メンバーと全データを完全に削除|グループを作成|グループ名を変更|スキルをインポート|コマンドを保存|定期タスクを作成|定期タスクを更新|定期タスクを削除)$/.test(lead);
-  return { title: create ? t("cards.createMember", {p0:name}) : known ? t("cards.actionTitle", {p0:name,p1:lead}) : t("cards.permission", {p0:name}),
-    body: create ? t("cards.createMemberWhy") : known ? t("cards.actionReview") : lead };
-}
-
-const markOf = (card: PermissionCard): string => {
-  if (card.kind !== "tool" && card.kind !== "tool_descriptor") return `<span class="mono md" aria-hidden="true">${ico("monitor")}</span>`;
-  const name = serviceIconOf({ name: card.service }) ? card.service : card.tool === "COMPOSIO_MULTI_EXECUTE_TOOL" ? "" : card.tool.replace(/_/g, " ");
-  return connectionMarkHTML(name);
-};
 
 function standingPermission(card: PermissionCard): string {
   if (localCard(card)) return t("perm.commandHere");
@@ -58,79 +42,50 @@ function standingPermission(card: PermissionCard): string {
   return t("perm.always");
 }
 
-const commandHTML = (command: string): string =>
-  command.split(/(\s+)/).map(piece => piece.includes("-") ? `<span>${esc(piece)}</span>` : esc(piece)).join("");
-
 function actionHTML(card: PermissionCard, answerable: boolean): string {
   if (!waitsForYes(card)) return "";
   const on = (act: string): string => ` data-act="${act}" data-card="${esc(card.id)}" data-source="${esc(card.source)}"${answerable ? "" : " disabled"}`;
-  return btn(esc(t(card.kind === "local_command" ? "local.allow" : "perm.once")), "sm pri", on("perm-once")) +
+  return btn(esc(t(card.always ? "perm.once" : "local.allow")), "sm pri", on("perm-once")) +
     (card.always ? btn(esc(standingPermission(card)), "sm", on("perm-always")) : "") +
     `<span class="card-refusals">` + btn(esc(t(card.kind === "local_access" ? "local.deny" : "perm.deny")), "sm", on("perm-deny")) +
     (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "") + `</span>`;
 }
 
-function messageFields(card: PermissionCard): string {
-  const labels = { workspace: "cards.workspace", to: "mail.to", cc: "mail.cc", subject: "mail.subject", thread: "cards.thread" } as const;
-  return card.message ? Object.entries(labels).map(([key, label]) => {
-    const value = card.message?.[key as keyof typeof labels];
-    return value ? `<div class="card-field"><span>${esc(t(label))}</span><span>${esc(value)}</span></div>` : "";
-  }).join("") + `<p class="card-body">${linkedText(card.message.body)}</p>` : "";
-}
-
-export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string, stopped = false): string {
+export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string): string {
   const descriptor = card.kind === "tool_descriptor";
-  if (!descriptor && isComposioTool(card.service, card.tool)) card = { ...card, summary: composioText(card.summary, card.tool, "tool") };
-  const waiting = waitsForYes(card);
-  const actor = memberName || (localCard(card) ? nameOf(card) : raphaelName());
-  const payment = card.kind === "tool" && card.tool === "fill_card";
-  const [own = "", ...rule] = descriptor ? [] : (card.explain ?? "").split("\n");
-  const reason = localCard(card) ? rule.join("\n") : card.reason;
-  const body = waiting && (descriptor || payment) ? card.summary : waiting && (card.kind === "local_access" || localCard(card) && !own) ? t(card.kind === "local_access" ? "local.consent" : "cards.localReview") : undefined;
-  let title = t("cards.useApp", { p0: actor, p1: nameOf(card) });
-  if (own) title = actor + (/^(zh|ja)/.test(getLocale()) ? "：" : ": ") + own;
-  else if (descriptor) title = t("cards.reviewTool", { p0: nameOf(card), p1: card.tool });
-  else if (localCard(card)) title = t("cards.localCommand", { p0: actor });
-  else if (card.message) title = /^GMAIL_/i.test(card.tool) || /gmail/i.test(card.service)
-    ? t("cards.sendEmail", { p0: actor }) : t("cards.sendAppMessage", { p0: actor, p1: nameOf(card) });
-  const quiet = stopped && card.state === "cancelled";
-  const outcome = !waiting && !quiet ? `<p class="card-body">${esc(permissionStateText(card))}</p>` : "";
-  const details = `<div class="card-well">${outcome}${card.message ? messageFields(card) : localCard(card) ? `<pre class="local-command">${commandHTML(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
-  return cardHTML({
-    title, markdownTitle: !!own, mark: markOf(card),
-    status: waiting ? "waiting" : card.state === "allowed" || card.state === "always" ? "done" : "ready",
-    statusText: waiting ? cardPromptText("permission") : card.save_failed ? t("perm.notSaved") : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled", pending: "cards.waiting" } as const)[card.state]),
-    lead: waiting && reason ? `<p class="card-body cc-state">${esc(reason)}</p>` : "",
-    body,
-    content: waiting && !descriptor && !payment && (card.message || card.kind === "local_access" || card.source === "routine" || !own) ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
-    actions: actionHTML(card, answerable), cls: "permission-card", ...(quiet ? { hideStatus: true } : {}),
+  const routed = isComposioTool(card.service, card.tool);
+  if (!descriptor && routed) card = { ...card, summary: composioText(card.summary, card.tool, "tool") };
+  const actor = memberName || (localCard(card) && card.service && card.service !== "Raphael" ? card.service : raphaelName());
+  const outcome = card.state === "pending" ? undefined
+    : card.save_failed ? t("perm.notSaved") : card.source === "routine" && card.explain ? card.explain
+    : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled" } as const)[card.state]);
+  return approvalHTML({
+    id: card.id, actor, summary: card.summary, facts: card.facts, card, outcome, actions: actionHTML(card, answerable), cls: "permission-card",
     attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"${card.source === "routine" ? ` data-offer="${card.task_id}"` : ""}`,
   });
 }
 
 function blockedStepHTML(card: PermissionCard, member?: string): string {
-  if (waitsForYes(card)) {
-    const content = card.service ? [card.summary, card.reason].filter(Boolean).join("\n") : card.reason || card.summary;
-    return permissionCardHTML({ ...card, summary: content, reason: null, ...(card.service ? {} : { kind: "local_command" as const, explain: card.summary }) }, true, member);
-  }
-  const outcome = card.explain || (card.state === "expired" || card.save_failed ? permissionStateText(card) : "");
-  return outcome ? `<p class="sys event-line">${esc(`${card.summary} · ${outcome}`)}</p>` : "";
+  if (!waitsForYes(card) && !card.explain && card.state !== "expired" && !card.save_failed) return "";
+  return permissionCardHTML(card, true, member);
 }
 
 const reportPermissions = (turn: AgentTurn, member?: string): string =>
   (turn.task?.routine_permissions ?? []).map(card => blockedStepHTML(card, member)).join("");
 
 export function permissionCardsHTML(turn: AgentTurn, answerable: (id: string) => boolean = () => true, memberName?: string): string {
-  return (turn.permissions ?? []).filter(waitsForYes).map(card =>
-    permissionCardHTML(card, card.source === "run" || answerable(card.id), memberName, stoppedTurn(turn))).join("") + reportPermissions(turn, memberName);
+  return (turn.permissions ?? []).filter(card => card.id !== turn.review?.id && waitsForYes(card)).map(card =>
+    permissionCardHTML(card, answerable(card.id), memberName)).join("") + reportPermissions(turn, memberName);
 }
 
-export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuestion) => boolean, replies: readonly { seq: number; at_ms: number }[]): (beforeSeq: number) => string {
+export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuestion) => boolean, replies: readonly { seq: number; at_ms: number }[], memberName?: string): (beforeSeq: number) => string {
   const quiet = stoppedTurn(turn);
+  const resolved = (turn.permissions ?? []).filter(card => card.after_seq !== undefined && !waitsForYes(card) && card.state !== "cancelled");
   const pending = turnQuestionOrder((turn.owner_questions ?? [])
     .filter(question => within(question) && question.state !== "asked" && (question.kind === "ask_owner" || question.kind === "show_page")), replies);
   return beforeSeq => {
     const due: string[] = [];
+    while (resolved.length && resolved[0]!.after_seq! < beforeSeq) due.push(permissionCardHTML(resolved.shift()!, false, memberName));
     while (pending.length && pending[0]!.before <= beforeSeq) due.push(ownerQuestionHTML(pending.shift()!.question, quiet));
     return due.join("");
   };

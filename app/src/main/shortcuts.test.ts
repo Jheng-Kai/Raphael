@@ -239,3 +239,14 @@ test("typing lights the first row again, and nothing found lights none and runs 
   expect(Object.values(runs).some(run => run.mock.calls.length)).toBe(false);
   closeMenu();
 });
+
+test("the primary semicolon opens a side chat on either platform and leaves composition alone", () => {
+  for (const mac of [true, false]) {
+    const init = { code: "Semicolon", metaKey: mac, ctrlKey: !mac, key: ";" };
+    expect(shortcut(new KeyboardEvent("keydown", init), mac)).toBe("side-chat");
+    expect(shortcut(new KeyboardEvent("keydown", { ...init, key: "Unidentified" }), mac)).toBe("side-chat");
+    for (const key of ["isComposing", "altKey", "shiftKey", "repeat"]) {
+      expect(shortcut(new KeyboardEvent("keydown", { ...init, [key]: true }), mac)).toBeNull();
+    }
+  }
+});

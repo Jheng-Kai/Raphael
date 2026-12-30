@@ -30,7 +30,7 @@ export interface MessageMetadataSource {
   reactions: readonly string[];
   react(emoji: string, active: boolean): Promise<unknown>;
 }
-export function mountMessageMetadata(host: HTMLElement, source: (control: HTMLElement) => MessageMetadataSource | null, refresh: () => void, fail: (error: unknown) => void): () => void {
+export function mountMessageMetadata(host: HTMLElement, source: (control: HTMLElement) => MessageMetadataSource | null, refresh: (button: HTMLElement) => void, fail: (error: unknown) => void): () => void {
   let alive = true;
   const onClick = (event: Event): void => {
     const button = (event.target as Element).closest<HTMLElement>('[data-act="react-message"], [data-reaction]');
@@ -39,7 +39,7 @@ export function mountMessageMetadata(host: HTMLElement, source: (control: HTMLEl
     if (!message) return;
     const own = ownReaction(message.reactions);
     const react = (emoji: string): void => {
-      void message.react(emoji, !own.includes(emoji)).then(() => { if (alive) refresh(); }).catch(fail);
+      void message.react(emoji, !own.includes(emoji)).then(() => { if (alive) refresh(button); }).catch(fail);
     };
     if (button.dataset.reaction) react(button.dataset.reaction);
     else if (button.dataset.act === "react-message") openReactionBar(button, own, react);

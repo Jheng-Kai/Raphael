@@ -79,9 +79,10 @@ class Crew:
         me = json.loads(messages[1]["content"].split("<team_roster>")[-1].split("</team_roster>")[0])["self_id"]
         told = " ".join(str(message.get("content")) for message in messages if message.get("role") == "user")
         if me == 0 and "handoff_results" in told:
+            if messages[-1]["role"] == "tool":
+                return self.turn("Private.", [], kwargs)
             self.seen["chief"] = messages[-1]["content"]
-            reply = json.dumps({"prefix": "告", "text": "Builder and Tester are both done.", "detail": ""})
-            return self.turn(reply, [], kwargs)
+            return self.turn("", [self.call("send_message", message="Builder and Tester are both done.")], kwargs)
         if me == 0:
             offered = {tool["function"]["name"] for tool in kwargs["tools"]}
             assert "use_tool" in offered and not {"member_create", "create_member"} & offered

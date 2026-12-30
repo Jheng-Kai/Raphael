@@ -9,10 +9,8 @@
   .au-room-pane .ra-body > .chat-message { --row-need: calc(5 * var(--h-ctl-sm) + 5 * var(--sp-1) + var(--sp-3)); }
   .au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(3 * var(--h-ctl-sm) + 3 * var(--sp-1) + var(--sp-3)); }
   .au-room-pane .ra-body > .chat-message:has(> .ans-line > .ans > .message-reactions) { --reaction-clear: calc(15px - var(--sp-1)); }
-  .au-room-pane .ra-body > .chat-message:has(> .message-quote) { --quote-gap: var(--sp-1); }
   .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)):has(> .ans-line) { grid-template-columns: minmax(0, max-content); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)):has(> .message-quote) { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)) > .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }
+  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)) > .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px))); }
   .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)) > .ans-line > .shared-actions { flex: 0 1 auto; flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }
   .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions::after { margin-inline-start: 0; }
   .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions:has(:focus-visible) { z-index: 1; clip-path: none; }
@@ -100,7 +98,8 @@
 .message-text :is(h1, h2, h3, h4, h5, h6, b, strong) { font-weight: var(--weight-bold); }
 .message-text :is(h1, h2, h3, h4, h5, h6, b, strong) .link-chip { font-weight: inherit; }
 .message-text h1 { font-size: var(--fs-h1); }
-.message-text h2 { font-size: var(--fs-lg); }
+.message-text h2 { font-size: var(--fs-xl); }
+.message-text h3 { font-size: var(--fs-lg); }
 .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
 :is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; }
 :is(.ans, .message-details) { --part-gap: 10px; --list-indent: 20px; }

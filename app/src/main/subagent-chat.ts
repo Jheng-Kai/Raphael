@@ -1,11 +1,10 @@
 import { subagentConversation } from "./api";
 import type { BackgroundQuestions } from "./background-questions";
 import { knownCatalog } from "./brain-lists";
-import { exchangeTurn } from "./conversation";
 import { openConversation, type ConversationPage, type ConversationView } from "./conversation-view";
 import { subagentsOf, type Subagent } from "./delegate-line";
-import { exchangeView } from "./exchange-line";
-import { dayLabel } from "./format";
+import { exchangesOf } from "./exchange-line";
+import { momentLabel } from "./format";
 import { t } from "./i18n";
 import { loadingHTML } from "./loading";
 import { messageHTML, type KnownFiles } from "./message-content";
@@ -55,22 +54,24 @@ function header(who: PeerPerson, task: Subagent, number: number, total: number) 
   return { title, head: (total > 1 ? prev + pill + next : pill) + facts };
 }
 
+const speakerHTML = (who: PeerPerson, words: string): string =>
+  `<b class="peer-who subagent-speaker" style="--peer-accent:${esc(who.accent)}">${who.face}${words}</b>`;
+
 function askedHTML(who: PeerPerson, files: KnownFiles, detail?: SubagentConversation): string {
   const asked = [detail?.goal, detail?.context].filter(Boolean).join("\n\n");
   if (!asked) return "";
-  const line = `<b class="peer-who subagent-asked" style="--peer-accent:${esc(who.accent)}">${who.face}${esc(who.name)} <span class="peer-note">${esc(t("delegate.asked"))}</span></b>`;
+  const line = speakerHTML(who, `${esc(who.name)} <span class="peer-note">${esc(t("delegate.asked"))}</span>`);
   const body = `<div class="chat-message" data-path-member="${detail!.member_id}"><div class="ans"><div class="message-text">${messageHTML(asked, "", true, [], files)}</div></div></div>`;
   return `<li class="tn" data-subagent-asked><div class="ra" style="--member-accent:${esc(who.accent)}"><div class="ra-body">${line}${body}</div></div></li>`;
 }
 
-function threadRows(task: Subagent, who: PeerPerson, open: boolean, detail?: SubagentConversation, known?: KnownFiles): string {
+function threadRows(task: Subagent, who: PeerPerson, detail?: SubagentConversation, known?: KnownFiles): string {
   const files = new Map(known);
   for (const file of detail?.files ?? []) files.set(file.id, file);
   const state = emptyTimelineState();
   state.readOnly = true;
   state.files = files;
   const id = -(detail?.task_id ?? detail?.source_turn_id ?? 1);
-  state.thinkingOpen.set(id, open);
   const running = task.state === "running";
   const words: string[] = [];
   const steps: NonNullable<AgentTurn["steps"]> = [];
@@ -95,7 +96,9 @@ function threadRows(task: Subagent, who: PeerPerson, open: boolean, detail?: Sub
     created_at_ms: task.created_at_ms, status: running ? "running" : "done", route: "answer", prefix: "", text: "", detail: null, steps,
     messages: words.map((text, i) => ({ seq: i + 1, kind: "reply", text, at_ms: task.created_at_ms })),
   };
-  return dayHTML(dayLabel(task.created_at_ms, Date.now())) + askedHTML(who, files, detail) +
+  const asked = askedHTML(who, files, detail);
+  const reply = asked && words.length ? `<li class="tn" data-subagent-reply>${speakerHTML(who, esc(t("delegate.name")))}</li>` : "";
+  return dayHTML(momentLabel(task.created_at_ms, Date.now())) + asked + reply +
     turnHTML(turn, state, false, { face: () => who.face, deferPresence: true, readOnlyTail: tail });
 }
 
@@ -113,7 +116,7 @@ async function showRequest(questions: Requests | null, task: number): Promise<vo
 export function openMemberConversation(container: HTMLElement, trigger: HTMLElement, turns: () => readonly AgentTurn[], people: PeerPeople,
     questions: Requests | null, files: () => KnownFiles | undefined, closed: () => void): ConversationView | null {
   if (trigger.dataset.act === "peer-chat") {
-    return openPeerChat(container, trigger, () => turns().flatMap(turn => [...(turn.handoffs ?? []), ...(exchangeTurn(turn) ? [exchangeView(turn)] : [])]), people, closed);
+    return openPeerChat(container, trigger, () => exchangesOf(turns()), people, closed);
   }
   const id = Number(trigger.dataset.subagentTurn);
   const source = () => turns().find(turn => turn.id === id);
@@ -127,7 +130,6 @@ export function openMemberConversation(container: HTMLElement, trigger: HTMLElem
   const cache = new Map<number | string, SubagentConversation>();
   const loading = new Set<number | string>(), dirty = new Set<number | string>(), failed = new Set<number | string>();
   let view: ConversationView | null;
-  const expanded = new Set<string>();
   const read = async (task: number | string): Promise<void> => {
     if (loading.has(task)) return;
     loading.add(task);
@@ -164,7 +166,7 @@ export function openMemberConversation(container: HTMLElement, trigger: HTMLElem
     const item = detail && "task_id" in task ? { ...detail, task_id: task.task_id } : task;
     const who = people("member_id" in item ? item.member_id : turn.member_id ?? 0, "");
     return { key: selected, ...header(who, item, number, tasks.length),
-      rows: rows || threadRows(item, who, expanded.has(selected), detail, files()) };
+      rows: rows || threadRows(item, who, detail, files()) };
   };
   view = openConversation(container, trigger, {
     opener: `[data-subagent-turn="${id}"]`, draw, closed,
@@ -186,11 +188,6 @@ export function openMemberConversation(container: HTMLElement, trigger: HTMLElem
     if (selected === String(task)) void read(task);
   };
   view.el.addEventListener("click", event => {
-    if ((event.target as Element).closest("[data-subagent-steps]")) {
-      if (!expanded.delete(selected)) expanded.add(selected);
-      view?.update();
-      return;
-    }
     if (!(event.target as Element).closest("[data-subagent-request]")) return;
     event.stopPropagation();
     view?.close();

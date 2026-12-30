@@ -230,18 +230,6 @@ async def test_a_task_that_goes_on_after_a_pause_never_gives_an_earlier_call_id_
     assert [item["tool_call_id"] for item in rig.store.evidence(rig.task_id)] == [first["id"], second["id"]]
 
 
-@pytest.mark.parametrize("text", ["The garden is green, and", '{"text": "The garden is green, and'])
-async def test_words_shown_before_a_message_is_read_say_when_they_were_cut_off(rig, text):
-    from raphael_core.agent.persona import phrase
-
-    shown = []
-    rig.run._reply = shown.append
-    for incomplete in (True, False):
-        rig.run.answered(text, incomplete=incomplete)
-    assert shown[0].messages == ["The garden is green, and", phrase("en", "reply_incomplete")]
-    assert phrase("en", "reply_incomplete") not in shown[1].messages
-
-
 @pytest.mark.parametrize("finish,cut", [("length", True), ("stop", False)])
 async def test_a_last_report_at_a_limit_says_when_it_was_cut_off(make_rig, finish, cut):
     from raphael_core.agent.persona import phrase

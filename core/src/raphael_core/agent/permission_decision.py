@@ -43,7 +43,7 @@ async def judge(service, member, conversation, card, text, heading=None):
     try:
         if service._over_budget(service._settings.get("monthly_limit_usd")):
             return "unsure", False
-        model = service._settings.get("quick_model") or service._read_settings(service._speaker(member)).model
+        model = service._read_settings(service._speaker(member)).model
         if not model:
             return "unsure", False
         model = service._cli_brains.with_effort(model, "low") if brain_ref(model) else split_api_ref(model)[0]
@@ -57,7 +57,7 @@ async def judge(service, member, conversation, card, text, heading=None):
         async def read():
             answer = await model_json(service._cli_brains, service._client, member, conversation, service._spend,
                                       model=model, system=SYSTEM, user=user, schema=SCHEMA, schema_name="permission_decision",
-                                      timeout_s=TIMEOUT, max_tokens=300, reasoning_effort="none")
+                                      timeout_s=TIMEOUT, max_tokens=300, reasoning_effort="low")
             ledger.add(model=answer.model, cost_usd=answer.cost_usd, ms=answer.latency_ms, job="safety",
                        usage=getattr(answer, "usage", None), prompt=text_parts(SYSTEM, user))
             return answer.data

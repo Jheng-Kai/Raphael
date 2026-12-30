@@ -1,4 +1,4 @@
-import { agentQuestionAnswer, core, permissionAnswer } from "./api";
+import { agentQuestionAnswer, core } from "./api";
 import { readDraftWords, writeDraftWords } from "./composer-drafts";
 import { getLocale, t } from "./i18n";
 import { afterCardAnswer } from "./message-rich";
@@ -6,7 +6,7 @@ import type { AgentTurn, AgentQuestion } from "./types";
 
 const selector = '[data-permission-card][data-card-state="pending"], [data-bgq-card], .ask-card-host[data-id]:not([hidden])';
 
-export function typedPermission(root: HTMLElement, scroller: HTMLElement, input: HTMLTextAreaElement, notice: () => void) {
+export function typedPermission(root: HTMLElement, scroller: HTMLElement, input: HTMLTextAreaElement, notice: () => void, panel?: () => string | undefined) {
   const shown = new Map<string, number>();
   const present = () => {
     const cards = new Map<string, HTMLElement>();
@@ -41,7 +41,8 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
   }
   function send(member: number, conversation: number | undefined, turns: AgentTurn[], reveal: (id: number) => Promise<void>,
                 ordinary: () => Promise<void>, restore: () => void = () => {}, request?: string) {
-    const key = member + ":" + (conversation ?? "main");
+    const chat_id = panel?.();
+    const key = member + ":" + (conversation ?? "main") + (chat_id ? ":" + chat_id : "");
     const text = input.value, cards = present(), [first] = cards, pending = waiting(turns);
     const judging = !!(cards.size || draft || pending);
     if (!judging && !sending.has(key)) return null;
@@ -50,7 +51,7 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
     const visible = card && rect && (!scroller.contains(card) || rect.bottom > box.top && rect.top < box.bottom);
     const armed = !!(cards.size === 1 && card && visible && id && Date.now() - shown.get(id)! >= 600 && card.dataset.digest === draft?.digest);
     const title = card?.closest(".conversation-card")?.querySelector(".card-title")?.textContent ?? card?.querySelector(".card-title")?.textContent;
-    const params = { member_id: member, conversation_id: conversation, language: getLocale(), text, request, title, ...draft, armed };
+    const params = { member_id: member, conversation_id: conversation, ...(chat_id ? { chat_id } : {}), language: getLocale(), text, request, title, ...draft, armed };
     const queue = sending.get(key) ?? { tail: Promise.resolve(), texts: [] as string[] };
     sending.set(key, queue);
     const save = () => writeDraftWords("checking:" + key, { text: queue.texts.join("\n\n") });
@@ -83,7 +84,7 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
     queue.tail = done.catch(() => {});
     return done;
   }
-  return Object.assign(send, { recover });
+  return Object.assign(send, { recover, dispose: () => observer.disconnect() });
 }
 
 export function openQuestion(q: AgentQuestion): AgentQuestion {
@@ -114,7 +115,6 @@ export async function answerRow(act: HTMLElement, choice: "allow" | "always" | "
   const id = act.dataset.card ?? "";
   const row = act.closest<HTMLElement>("[data-permission-card]");
   const digest = row?.dataset.digest ?? "";
-  if (act.dataset.source !== "routine") return permissionAnswer(choice, id, digest);
   try {
     await core("agent.permission_input", { offer: Number(row?.dataset.offer), id, digest, choice });
   } finally {

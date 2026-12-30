@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from harness_kit import running_task
 from raphael_core.agent.plugins import PlannedCall, PluginTool
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import Speaker
@@ -91,7 +92,7 @@ async def test_native_cli_read_still_opens_a_card_in_allow_all(setup, client, mo
     rig.settings.set("action_mode", "bypass")
     from raphael_core.agent.service import _Ask
     ordinary = _Ask("chat", "Read a file", "en", source="app")
-    ask = _Ask("quick", "Read a file", "en", source="overlay", quick=True)
+    ask = _Ask("spoken", "Read a file", "en", source="voice")
     loop = SimpleNamespace(response=None)
     cards = []
     followup = SimpleNamespace(loop=None)
@@ -102,7 +103,10 @@ async def test_native_cli_read_still_opens_a_card_in_allow_all(setup, client, mo
     monkeypatch.setattr(rig.service, "_ask_plugin", card)
     denied = await rig.service._cli_permission(ask, {"command": "del C:/data/raphael.db"}, ledger, loop)
     assert not denied.ok and denied.kind == "protected_data" and not cards
-    shown = await rig.service._cli_permission(ordinary, {"command": "Start-Process https://www.youtube.com"}, ledger, loop)
+    opening = {"command": "Start-Process https://www.youtube.com"}
+    assert (await rig.service._cli_permission(ordinary, opening, ledger, loop)).ok
+    asked_away = _Ask("phone", "Read a file", "en", source="telegram")
+    shown = await rig.service._cli_permission(asked_away, opening, ledger, loop)
     assert not shown.ok and shown.kind == "shows_on_screen" and "your own computer" in shown.instruction and not cards
     for request in (ordinary, ask):
         with pytest.raises(Stop):
@@ -152,8 +156,7 @@ async def test_real_background_management_callback_needs_no_approval_in_allow_al
     rig.settings.set("action_mode", "bypass")
     origin = AgentHistory(rig.conn).add(session_id="background", question="", route="worker", source="worker",
                                        member_id=actor.id, prefix="", text="", status="running")
-    task = SimpleNamespace(member_id=actor.id, turn_id=origin, session_id="background", text="Update Writer personality",
-                           language="en", scope="private", room_id=None)
+    task = running_task(member_id=actor.id, turn_id=origin, session_id="background", text="Update Writer personality")
     args = {"id": target.id, "personality": "Calm and precise"}
     result = await rig.service.background_owner_tool(task, "member_update", args)
     assert result.ok and team.members.store.member(target.id).personality == args["personality"]
@@ -169,8 +172,7 @@ async def test_real_background_management_callback_accepts_an_approved_nonprimar
     rig.settings.set("action_mode", "direct")
     origin = AgentHistory(rig.conn).add(session_id="background", question="", route="worker", source="worker",
                                        member_id=actor.id, prefix="", text="", status="running")
-    task = SimpleNamespace(member_id=actor.id, turn_id=origin, session_id="background", text="Update Writer personality",
-                           language="en", scope="private", room_id=None)
+    task = running_task(member_id=actor.id, turn_id=origin, session_id="background", text="Update Writer personality")
     args = {"id": target.id, "personality": "Calm and precise"}
     result = await rig.service.background_owner_tool(task, "member_update", args)
     assert not result.ok and team.members.store.member(target.id).personality == ""

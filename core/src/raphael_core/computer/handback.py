@@ -1,23 +1,13 @@
 import asyncio
-import json
-import logging
 import secrets
 import sqlite3
-from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
-from ..agent.steps import Step
 from ..clock import wall_clock_ms
 from ..protocol import invalid_params
-from .run import ComputerRun, ComputerRuns, Final, Handback, Question, RunLimits
 
-if TYPE_CHECKING:
-    from ..agent.permissions import PermissionCards
-
-logger = logging.getLogger(__name__)
-
-HANDBACK_WAIT_MS = round(RunLimits().handback_s * 1000)
+HANDBACK_WAIT_MS = 30 * 60 * 1000
 
 MOVES: dict[str, tuple[str, ...]] = {
     "control": ("returning", "stopped", "cancelled", "expired", "failed"),
@@ -28,19 +18,8 @@ MOVES: dict[str, tuple[str, ...]] = {
     "expired": (),
     "failed": (),
 }
-_COLUMNS = ("id, turn_id, seq, member_id, conversation_id, run_id, reason, app, language, state, error, note, done,"
+_COLUMNS = ("id, turn_id, seq, member_id, conversation_id, run_id, reason, app, language, state, error, note,"
             " created_at_ms, expires_at_ms")
-
-
-@dataclass(frozen=True)
-class ComputerReport:
-    kind: str
-    text: str
-    reason: str
-    app: str
-    language: str
-    done: tuple[tuple[str, str], ...] = ()
-    steps: tuple[Step, ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -57,7 +36,6 @@ class HandbackCard:
     state: str
     error: str
     note: str
-    done: tuple[tuple[str, str], ...]
     created_at_ms: int
     expires_at_ms: int
 
@@ -70,7 +48,6 @@ class HandbackCard:
 def _card(row: sqlite3.Row) -> HandbackCard:
     return HandbackCard(row["id"], row["turn_id"], row["seq"], row["member_id"], row["conversation_id"], row["run_id"],
                         row["reason"], row["app"], row["language"], row["state"], row["error"], row["note"],
-                        tuple((key, digest) for key, digest in json.loads(row["done"])),
                         row["created_at_ms"], row["expires_at_ms"])
 
 
@@ -84,17 +61,17 @@ class HandbackStore:
                          " WHERE state IN ('control','returning')", (now_ms(),))
 
     def open(self, *, turn_id: int, member_id: int, conversation_id: int | None, run_id: str, reason: str, app: str,
-             language: str, done: Iterable[tuple[str, str]] = (), note: str = "") -> HandbackCard:
+             language: str, note: str = "") -> HandbackCard:
         now = self._now_ms()
         card_id = secrets.token_hex(8)
         with self._conn:
             self._conn.execute(
                 "INSERT INTO handback_cards (id, turn_id, seq, member_id, conversation_id, run_id, reason, app, language,"
-                " state, note, done, created_at_ms, updated_at_ms, expires_at_ms)"
+                " state, note, created_at_ms, updated_at_ms, expires_at_ms)"
                 " VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM handback_cards WHERE turn_id=?), ?, ?, ?, ?, ?, ?,"
-                " 'control', ?, ?, ?, ?, ?)",
+                " 'control', ?, ?, ?, ?)",
                 (card_id, turn_id, turn_id, member_id, conversation_id, run_id, reason, app, language,
-                 note, json.dumps(sorted(set(done))), now, now, now + self._wait_ms))
+                 note, now, now, now + self._wait_ms))
         return self.get(card_id)  # type: ignore[return-value]
 
     def expire_due(self) -> None:
@@ -138,14 +115,11 @@ class HandbackStore:
 class HandbackCards:
     waiting_states = ("control",)
 
-    def __init__(self, conn: sqlite3.Connection, computer: ComputerRuns, *,
+    def __init__(self, conn: sqlite3.Connection, *,
                  notify: Callable[[str, dict], None] | None = None, now_ms: Callable[[], int] = wall_clock_ms,
-                 wait_ms: int = HANDBACK_WAIT_MS, permissions: "PermissionCards | None" = None) -> None:
+                 wait_ms: int = HANDBACK_WAIT_MS) -> None:
         self.store = HandbackStore(conn, now_ms, wait_ms)
-        self._conn, self._computer, self._notify = conn, computer, notify
-        self._permissions = permissions
-        self.resume: Callable[[int, ComputerReport], Awaitable[object]] | None = None
-        self._tasks: set[asyncio.Task] = set()
+        self._conn, self._notify = conn, notify
         self._browser = {}
         self.store.awaited = lambda: [card.id for _, _, card in self._browser.values()]
         self.release_browser = None
@@ -204,16 +178,6 @@ class HandbackCards:
                 return True
         return False
 
-    def show(self, run: ComputerRun, event: Handback, *, turn_id: int, member_id: int, conversation_id: int | None,
-             language: str, done: Iterable[tuple[str, str]] = (),
-             on_end: Callable[[Final], None] | None = None) -> HandbackCard:
-        card = self.store.open(turn_id=turn_id, member_id=member_id, conversation_id=conversation_id, run_id=run.run_id,
-                               reason=event.reason, app=event.app, language=language, done=done)
-        task = asyncio.create_task(self._follow(run, card, event.id, on_end))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
-        return card
-
     def views(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
         return {turn_id: [card.view() for card in cards] for turn_id, cards in self.store.for_turns(turn_ids).items()}
 
@@ -225,8 +189,6 @@ class HandbackCards:
         card = self.store.get(card_id) if isinstance(card_id, str) and card_id else None
         if card is None or self._conn.execute("SELECT 1 FROM agent_turns WHERE id=?", (card.turn_id,)).fetchone() is None:
             raise invalid_params("There is no such card")
-        if card.state == "expired":
-            self._computer.stop_run(card.run_id, "owner")
         return card
 
     async def _done(self, params: dict) -> dict:
@@ -241,8 +203,7 @@ class HandbackCards:
         moved = self.store.move(card.id, "returning")
         if moved is None:
             return {"card": self.store.get(card.id).view(), "done": False}  # type: ignore[union-attr]
-        returned = (self._return_browser(card.run_id, True) if card.run_id.startswith("browser:")
-                    else self._computer.give_back(card.run_id))
+        returned = self._return_browser(card.run_id, True)
         if not returned:
             moved = self.store.move(card.id, "failed", error="gone") or moved
             self._changed(moved)
@@ -260,8 +221,7 @@ class HandbackCards:
         moved = self.store.move(card.id, "stopped") if card.state in ("control", "returning") else None
         if moved is None:
             return {"card": card.view(), "stopped": False}
-        if not self._return_browser(card.run_id, False):
-            self._computer.stop_run(card.run_id, "owner")
+        self._return_browser(card.run_id, False)
         self._changed(moved)
         return {"card": moved.view(), "stopped": True}
 
@@ -270,91 +230,22 @@ class HandbackCards:
             return None
         moved = self.store.move(card.id, "cancelled", error=error)
         if moved is not None:
-            if not self._return_browser(card.run_id, False):
-                self._computer.stop_run(card.run_id, "owner")
+            self._return_browser(card.run_id, False)
             self._changed(moved)
         return moved
 
-    async def _follow(self, run: ComputerRun, card: HandbackCard, hand_over: str,
-                      on_end: Callable[[Final], None] | None) -> None:
-        try:
-            while True:
-                event = await run.next_event()
-                if isinstance(event, Handback):
-                    if event.id == hand_over:
-                        card = self.store.move(card.id, "control", note=event.note) or card
-                    else:
-                        self.store.move(card.id, "done")
-                        card = self.store.open(turn_id=card.turn_id, member_id=card.member_id,
-                                               conversation_id=card.conversation_id, run_id=run.run_id, reason=event.reason,
-                                               app=event.app, language=card.language, done=card.done)
-                        hand_over = event.id
-                    self._changed(card)
-                elif isinstance(event, Question):
-                    if not self._ask_in_chat(run, card, event):
-                        run.answer(event.id, False)
-                else:
-                    try:
-                        if on_end is not None:
-                            on_end(event)
-                    finally:
-                        await self._ended(run, card, event)
-                    return
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            logger.warning("A computer card could not follow its run: %s", type(exc).__name__)
-
-    def _ask_in_chat(self, run: ComputerRun, card: HandbackCard, question: Question) -> bool:
-        if self._permissions is None:
-            return False
-        from ..agent.permissions import RUN_WAIT_MS
-
-        kind = "app" if question.always else "step"
-        self._permissions.show(
-            card_id=question.id, turn_id=card.turn_id, member_id=card.member_id, conversation_id=card.conversation_id,
-            source="run", kind=kind, service=card.app, tool="", summary=question.text, reason="", digest=question.digest,
-            always=question.always, language=card.language, wait_ms=RUN_WAIT_MS)
-        return True
-
-    async def _ended(self, run: ComputerRun, card: HandbackCard, final: Final) -> None:
-        steps = tuple(run.take_steps())
-        card = self.store.get(card.id) or card
-        if self._permissions is not None:
-            self._permissions.settle(card.turn_id, "expired" if final.kind == "expired" else "cancelled")
-        if card.state == "cancelled":
-            return
-        if final.kind == "stopped":
-            moved = self.store.move(card.id, "stopped")
-        elif final.kind == "expired":
-            moved = self.store.move(card.id, "expired")
-        elif card.state == "returning":
-            moved = self.store.move(card.id, "done")
-        else:
-            moved = self.store.move(card.id, "failed", error="ended")
-        self._changed(moved or card)
-        if moved is None or moved.state != "done" or self.resume is None:
-            return
-        report = ComputerReport(final.kind, final.detail or final.text, card.reason, card.app, card.language,
-                                done=card.done, steps=steps)
-        try:
-            await self.resume(card.turn_id, report)
-        except Exception as exc:
-            logger.warning("A computer card's task could not resume: %s", type(exc).__name__)
-
     def _changed(self, card: HandbackCard) -> None:
         if self._notify is not None:
-            self._notify("agent.turn", {"turn_id": card.turn_id, "member_id": card.member_id})
+            change = {"turn_id": card.turn_id, "member_id": card.member_id}
+            if card.state == "control":
+                row = self._conn.execute("SELECT session_id FROM agent_turns WHERE id=? AND source='voice'",
+                                         (card.turn_id,)).fetchone()
+                if row:
+                    change["waiting_session"] = row[0]
+            self._notify("agent.turn", change)
         if card.state == "control" and self.needs_owner is not None:
             self.needs_owner(card.member_id)
-
-    async def idle(self) -> None:
-        while self._tasks:
-            await asyncio.gather(*list(self._tasks), return_exceptions=True)
 
     async def aclose(self) -> None:
         for run_id in list(self._browser):
             self._return_browser(run_id, False)
-        for task in list(self._tasks):
-            task.cancel()
-        await asyncio.gather(*list(self._tasks), return_exceptions=True)

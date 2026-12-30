@@ -9,19 +9,18 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from ..clock import wall_clock_ms
-from ..computer.tools import GATE_TIERS as COMPUTER_TIERS
 from ..computer.write_floor import has_stream
 from ..integrations.audit import MODEL_APPROVAL, AuditLog
 from ..integrations.descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR
-from ..services import OFFER_SEARCHES, WEB_ACTIONS
+from ..services import OFFER_SEARCHES, PAGE_READS, WEB_ACTIONS, page_urls
 from ..protocol import RpcError
-from .commands import COMMANDS
 from .harness_tools import REMOVE_KEY, TIERS as HARNESS_TIERS
 from .plugins import PluginHub, PluginResult
 from .ledger import Ledger
 from .policy import Action, Approval, Confirmations, NotApproved, Tier, ToolRegistry, UnknownTool, action_digest, spend
 from .team import ASK_MEMBER, TEAM_MESSAGES, TEAM_TIER, TEAM_TOOLS
 from .safety import ALLOW, ASK, DENY, PASS, Proposed, SafetyGuard, Screening, call_scopes, narrow_scope
+from .side_place import EXCHANGES
 from .speaker import own_server, plugin_server
 from .steps import EXTERNAL_CONTENT, Step
 
@@ -30,9 +29,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-WEB_TOOLS = (*OFFER_SEARCHES, "weather", "map", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip", "web_search", "local_time", "web_read")
+WEB_TOOLS = (*OFFER_SEARCHES, "read_offers", "weather", "map", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip", "web_search", "local_time", "web_read")
 ATTACHMENT_TOOLS = ("read_attachment",)
 BUILTIN_SERVER = "Raphael"
+OUTSIDE_READS = (*WEB_ACTIONS, "read_attachment", ASK_MEMBER)
 MEMORY_READ_TOOLS = ("history_search",)
 
 
@@ -82,17 +82,14 @@ class ToolGate:
         from ..brain.settings import SettingsStore
         self._settings = None if conn is None else SettingsStore(conn)
         self._registry = ToolRegistry(
-            {name: command.tier for name, command in COMMANDS.items()},
             plugin_tier=None if plugins is None else plugins.tier_of,
             plugin_action_tier=getattr(plugins, "tier_for_call", None),
             ask_first=self._manual_card,
             full_permission=lambda: self.full_permission,
             firm_confirmation=self.firm_confirmation,
         )
-        for name in (*WEB_TOOLS, *MEMORY_READ_TOOLS, *ATTACHMENT_TOOLS):
+        for name in (*WEB_TOOLS, *MEMORY_READ_TOOLS, *ATTACHMENT_TOOLS, *EXCHANGES):
             self._registry.register(name, Tier.T0)
-        for name, tier in COMPUTER_TIERS.items():
-            self._registry.register(name, tier)
         for name in TEAM_TOOLS:
             self._registry.register(name, TEAM_TIER)
         for name, tier in HARNESS_TIERS.items():
@@ -314,7 +311,7 @@ class ToolGate:
         if proposed is not None:
             if name in WEB_ACTIONS or name == "mcp:local/local_exec" or self.edit_path(name, arguments):
                 scopes = tuple(scope for scope, label in self.scopes(name, arguments))
-                holds = [narrow_scope(name)]
+                holds = [narrow_scope("web_read" if name in PAGE_READS else name)]
                 if name == "mcp:local/local_exec" and not scopes:
                     holds.extend(scope for scope, label in self.scopes(name, arguments, restrictions=True))
                 proposed = replace(proposed, scope=scopes, restrictions=tuple(holds))
@@ -395,9 +392,7 @@ class ToolGate:
             return False
         return not self.waived(Action(name, dict(arguments or {})))
 
-    def check(self, action: Action, approval: Approval | None, *, worker: bool = False) -> None:
-        if worker and (action.tool in COMMANDS or action.tool in COMPUTER_TIERS):
-            raise NotApproved(action.tool)
+    def check(self, action: Action, approval: Approval | None) -> None:
         self._door(action, approval)
 
     def check_for(self, action: Action, tool: str, arguments: Mapping[str, Any], approval: Approval | None) -> None:
@@ -446,12 +441,13 @@ class ToolGate:
                 if protected_edit(cwd) or protected_edit(os.path.realpath(cwd)):
                     return []
             labels = command_prefixes(arguments, restrictions=restrictions)
-        elif name == "web_read":
+        elif name in PAGE_READS:
             try:
-                url = urlsplit(arguments.get("url", ""))
-                if url.scheme not in ("http", "https") or not url.hostname or url.username:
+                pages = [urlsplit(url) for url in page_urls(name, arguments)]
+                if any(url.scheme not in ("http", "https") or not url.hostname or url.username for url in pages):
                     return []
-                labels = [url.hostname]
+                labels = list(dict.fromkeys(url.hostname for url in pages))
+                name = "web_read"
             except ValueError:
                 return []
         else:
@@ -606,7 +602,7 @@ class ToolGate:
         return read and not read_only and connection is not None and not own_server(connection)
 
     def read_outside(self, steps: Iterable[Step]) -> bool:
-        return any(step.kind == "computer" or step.tool in (*WEB_ACTIONS, "read_attachment", "computer", ASK_MEMBER)
+        return any(step.tool in OUTSIDE_READS
                    or step.detail == EXTERNAL_CONTENT
                    or (step.kind == "tool" and step.server not in (None, "", BUILTIN_SERVER, "local") and not self.step_changes(step))
                    for step in steps)
@@ -671,7 +667,7 @@ class ToolGate:
             ADMITTED_DESCRIPTOR.reset(token)
 
     def record_unrun(self, key: str, *, outcome: str, task_id: int | None = None) -> None:
-        if key in HARNESS_TIERS or key in COMMANDS:
+        if key in HARNESS_TIERS:
             self.record_builtin(key, outcome=outcome, task_id=task_id, approver="none")
             return
         if self._plugins is None:

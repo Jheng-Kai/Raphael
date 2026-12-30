@@ -9,13 +9,16 @@ import { findsName } from "./find-match";
 import { slashTrigger, type SlashTrigger } from "./completion-trigger";
 import { APP_COMMAND_VALUE, APP_COMMANDS, sentAsMessage, type AppCommand } from "./app-commands";
 
-export interface SlashMenuOptions { memberId(): number; scope?: object; changed?(): void; appCommand?(command: AppCommand): void }
+export interface SlashMenuOptions { memberId(): number; scope?: object; changed?(): void; appCommand?(command: AppCommand): void; appCommands?: readonly AppCommand[] }
 export interface SlashMenu {
   refresh(fromEvent?: boolean): Promise<void>;
   invalidate(): void;
   skills(): readonly MemberSkill[];
   destroy(): void;
 }
+export const skillLinks = (skills: readonly MemberSkill[]): Map<string, number> =>
+  new Map(skills.filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id]));
+
 const triggerOf = (input: HTMLTextAreaElement | HTMLInputElement): SlashTrigger | undefined => slashTrigger(input.value, input.selectionStart ?? input.value.length);
 export const matchingCommands = (commands: readonly MemberCommand[], text: string): MemberCommand[] => {
   const query = slashTrigger(text)?.query;
@@ -63,7 +66,7 @@ export function mountSlashMenu(input: HTMLTextAreaElement | HTMLInputElement, op
   function indexChoices(): void {
     locale = getLocale();
     const commandGroup = t("completion.commands"), skillGroup = t("completion.skills");
-    const app = options.appCommand ? Object.keys(APP_COMMANDS) as AppCommand[] : [];
+    const app = options.appCommand ? options.appCommands ?? Object.keys(APP_COMMANDS) as AppCommand[] : [];
     const free = (name: string): boolean => !app.includes(name.toLowerCase() as AppCommand);
     choices = [
       ...app.map(command => ({ value: APP_COMMAND_VALUE + command, label: "/" + command, desc: t(APP_COMMANDS[command]), aliases: [command], group: t("completion.app") })),

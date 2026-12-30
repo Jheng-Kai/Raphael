@@ -3,7 +3,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { eventLineHTML, NAME } from "./event-line";
 import { catalogs, setLocale } from "./i18n";
 import { emptyTimelineState, turnHTML, type TurnLook } from "./timeline";
 import type { AgentTurn, OwnerQuestion } from "./types";
@@ -55,19 +54,22 @@ describe("the turn that goes on from the answer", () => {
     const turn = step({ messages: [event(1, { type: "job_set", name: "信件管家" }), reply(2, "好，我負責整理信件。")] });
     setLocale("zh-TW");
     const text = html(turn);
-    const [job, said] = at(text, "已設定職務", 'data-seq="2"');
+    const [job, said] = at(text, "職務設為", 'data-seq="2"');
     expect(job).toBeGreaterThan(-1);
     expect(job).toBeLessThan(said);
     expect(text).toContain("信件管家");
-    expect(text.match(/已設定職務/g)).toHaveLength(1);
+    expect(text.match(/職務設為/g)).toHaveLength(1);
     expect(text).toContain("conversation-event-line");
   });
 
   test("a new name given in the answer stands as the first Bot's rename does", () => {
     const text = html(step({ messages: [event(1, { type: "renamed", name: "阿信", text: "已重新命名為 阿信" }), event(2, { type: "job_set", name: "信件管家" }), reply(3, "好。")] }));
-    expect(text).toContain('<p class="bot-renamed" role="status">已重新命名為 阿信</p>');
-    const [renamed, job] = at(text, "bot-renamed", "已設定職務");
-    expect(renamed).toBeLessThan(job);
+    const root = document.createElement("div");
+    root.innerHTML = text;
+    const lines = root.querySelectorAll(".conversation-event-line");
+    expect(lines).toHaveLength(1);
+    expect(lines[0].textContent).toBe("改名為 阿信 · 職務設為 信件管家");
+    expect(lines[0].querySelector("svg")).toBeNull();
   });
 
   test("the one app it asks for has one quiet line under its card, and another turn's connect card has none", () => {
@@ -97,15 +99,14 @@ describe("the words of the two quiet lines", () => {
 });
 
 describe("the quiet lines about events", () => {
-  test("have one size and colour, the mark at the words' size, and the same space around them", () => {
+  test("use one size and colour with left-aligned skill details and wrapping names", () => {
     const read = (file: string): string => readFileSync(join(__dirname, file), "utf8");
     const lines = read("automations.css");
     expect(lines).toContain(".sys.event-line, .bot-renamed { font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); }");
-    expect(lines).toContain(".sys.event-line > .i, .sys.event-line .event-lead > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }");
-    expect(lines).toContain(".event-line > .is-colon { margin-inline-end: -.4em; }");
+    expect(lines).toContain(".event-words { min-width: 0; overflow-wrap: anywhere; }");
+    expect(lines).toContain(".sys .event-words b { white-space: normal; }");
     expect(read("conversations.css")).toContain(".page-agent .ra-body > :is(.timeline-event, .event-group) { margin-block: calc(var(--pa-gap) - var(--sp-1)); }");
-    expect(eventLineHTML(`學會了：${NAME}`, "", "a")).toContain('<span class="is-colon">學會了：</span>');
-    expect(eventLineHTML(`Learned: ${NAME}`, "", "a")).not.toContain("is-colon");
+    expect(read("conversations.css")).toContain(".event-group .timeline-event, .event-group .timeline-event .event-line { justify-content: flex-start; text-align: start; }");
   });
 
   test("the note under a setup's connect card starts on the line of a bubble's words", () => {

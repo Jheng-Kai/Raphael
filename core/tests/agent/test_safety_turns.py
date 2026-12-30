@@ -4,7 +4,7 @@ from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.safety import ALLOW, ASK, DENY, SafetyGuard, SafetyRules
 from harness_kit import scoped_rule
 
-from .conftest import decision, tool_plan
+from .conftest import chat, use
 from .test_plugins import Plugins, calls, plugins  # noqa: F401
 from .test_service import make_rig, spoken  # noqa: F401
 
@@ -20,44 +20,32 @@ def guarded(make_rig, plugins, rules, conn, client):
     return make_rig(plugins=plugins.hub, gate=gate)
 
 
-@pytest.mark.parametrize("verdict", [DENY, ASK, ALLOW])
-async def test_a_command_for_this_computer_is_never_judged(guarded, rules, client, actions, verdict):
-    rules.create("調整音量", verdict)
-    client.decisions.append(decision("command", "volume_mute"))
-    reply = await guarded.ask("靜音")
-    assert (reply["status"], reply["prefix"]) == ("done", "了")
-    assert actions.calls == [("press_key", "volume_mute", 1)]
-    assert len(client.decide_calls) == 1
-
-
 async def test_reading_raphaels_own_help_and_health_is_never_judged(guarded, rules, client):
     from .test_narration import chat, typed
 
     rules.create("讀取設定", DENY)
     client.chats = [chat("Checking.", ("self_check", {}), ("raphael_help", {})), chat('{"text":"Checked."}')]
     assert (await typed(guarded))["text"] == "Checked."
-    assert client.decide_calls == []
+    assert client.json_calls == []
 
 
 async def test_a_tool_a_rule_forbids_is_not_called(guarded, rules, plugins, client, calls):
     await plugins.connect(note="T1")
     scoped_rule(rules, plugins.hub.offered()[0].key, DENY, "寫筆記")
-    client.decisions += [decision("answer")]
-    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    client.chats.append(chat("", use('Notes__note', {'text': 'x'})))
     reply = await guarded.ask("幫我記一下")
     assert reply["text"] == "安全規則「寫筆記」不准此操作。未執行。" and calls == []
-    assert len(client.decide_calls) == 1
+    assert not client.json_calls
 
 
 async def test_a_tool_a_rule_asks_about_waits_for_the_yes(guarded, rules, plugins, client, calls):
     await plugins.connect(note="T1")
     scoped_rule(rules, plugins.hub.offered()[0].key, ASK, "寫筆記")
-    client.decisions += [decision("answer")]
-    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    client.chats.append(chat("", use('Notes__note', {'text': 'x'})))
     asked = await guarded.ask("幫我記一下")
     assert asked["status"] == "confirm" and calls == []
     assert asked["confirm"]["text"].startswith("此操作符合安全規則「寫筆記」。是否讓「Notes」執行「note」")
-    client.replies.append(spoken("答", "記好了。"))
+    client.chats.append(spoken("答", "記好了。"))
     done = await guarded.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True})
     assert done["text"] == "記好了。" and calls == ["note"]
 
@@ -66,12 +54,11 @@ async def test_in_allow_all_a_tool_a_rule_asks_about_still_waits_for_the_yes(gua
     guarded.settings.set("action_mode", "bypass")
     await plugins.connect(note="T2")
     scoped_rule(rules, plugins.hub.offered()[0].key, ASK, "寫筆記")
-    client.decisions += [decision("answer")]
-    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    client.chats.append(chat("", use('Notes__note', {'text': 'x'})))
     asked = await guarded.ask("幫我記一下")
     assert asked["status"] == "confirm" and calls == []
     assert asked["confirm"]["text"].startswith("此操作符合安全規則「寫筆記」。")
-    client.replies.append(spoken("答", "記好了。"))
+    client.chats.append(spoken("答", "記好了。"))
     done = await guarded.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True})
     assert done["text"] == "記好了。" and calls == ["note"]
 
@@ -80,9 +67,8 @@ async def test_in_allow_all_a_tool_no_rule_matches_goes_straight_on(guarded, rul
     guarded.settings.set("action_mode", "bypass")
     await plugins.connect(note="T2")
     rules.create("寫筆記", ASK)
-    client.decisions += [decision("answer")]
-    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
-    client.replies.append(spoken("答", "記好了。"))
+    client.chats.append(chat("", use('Notes__note', {'text': 'x'})))
+    client.chats.append(spoken("答", "記好了。"))
     done = await guarded.ask("幫我記一下")
     assert done["status"] != "confirm" and calls == ["note"]
 
@@ -93,8 +79,7 @@ async def test_allow_never_waives_the_question_of_a_tool_that_needs_a_yes(
     await plugins.connect(note="T2")
     guarded.settings.set("action_mode", "ask")
     rules.create("寫筆記", ALLOW)
-    client.decisions += [decision("answer")]
-    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    client.chats.append(chat("", use('Notes__note', {'text': 'x'})))
     asked = await guarded.ask("幫我記一下")
     assert asked["status"] == "confirm" and calls == []
     assert asked["confirm"]["text"].startswith("是否讓「Notes」執行「note」")
@@ -103,11 +88,10 @@ async def test_allow_never_waives_the_question_of_a_tool_that_needs_a_yes(
 async def test_a_tool_that_only_reads_is_never_judged(guarded, rules, plugins, client, calls):
     await plugins.connect(look="T1")
     rules.create("查資料", DENY)
-    client.decisions.append(decision("answer"))
-    client.plans.append(tool_plan(("Notes__look", {"topic": "x"})))
-    client.replies.append(spoken("答", "查到了。"))
+    client.chats.append(chat("", use('Notes__look', {'topic': 'x'})))
+    client.chats.append(spoken("答", "查到了。"))
     assert (await guarded.ask("查一下"))["text"] == "查到了。"
-    assert calls == ["look"] and len(client.decide_calls) == 1
+    assert calls == ["look"] and not client.json_calls
 
 
 def test_memory_reads_only_the_owners_own_words_for_this_turn_before_any_skill(make_rig):
@@ -115,7 +99,7 @@ def test_memory_reads_only_the_owners_own_words_for_this_turn_before_any_skill(m
 
     rig = make_rig()
     ask = SimpleNamespace(turn_id=4, nested=False, page_call=None, source="app", original_text="好 繼續",
-                          text="好 繼續\n" + "技能說明" * 600, draft_text=None, attachments=[])
+                          text="好 繼續\n" + "技能說明" * 600, draft_text=None, attachments=[], side=None)
     assert rig.service._owner_request(ask) == "好 繼續"
     assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": " 換成新配色 "}))) == "換成新配色"
     assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": "Look at this", "draft_text": ""}))) == ""
@@ -145,9 +129,8 @@ async def test_a_turns_computer_step_is_looked_at_by_its_gate_with_the_turns_led
         return await call(key, arguments, **kwargs)
 
     monkeypatch.setattr(plugins.hub, "call", calling)
-    client.decisions.append(decision("answer"))
-    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
-    client.replies.append(spoken("答", "記好了。"))
+    client.chats.append(chat("", use('Notes__note', {'text': 'x'})))
+    client.chats.append(spoken("答", "記好了。"))
     await rig.ask("幫我記一下")
     assert calls == ["note"] and seen == [False]
     assert [step for step, _ in looked] == [{"where": "https://shop.example/"}]

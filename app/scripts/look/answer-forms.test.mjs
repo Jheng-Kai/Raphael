@@ -507,12 +507,12 @@ it("failed mail shows one explanation above the fields", () => {
 
 it("connected drafts stay readable without opening a disclosure", () => {
   const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = '<section data-permission-card><div class="card-well"><div class="card-field"></div><div class="card-field">#規劃</div><div class="card-field">123.456</div><p class="card-body" style="white-space:pre-wrap;overflow-wrap:anywhere">請確認範例排程，並回覆方便討論的時間。</p></div></section>';
+  doc.body.innerHTML = '<section data-permission-card><div class="card-well"><div class="card-field"></div><div class="card-field">#規劃</div><div class="card-field">123.456</div><div class="card-field"><span class="approval-value" style="white-space:pre-wrap;overflow-wrap:anywhere">請確認範例排程，並回覆方便討論的時間。</span></div></div></section>';
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", { __look: { calls: [] } });
   vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
   try {
-    const body = doc.querySelector("p");
+    const body = doc.querySelector(".approval-value");
     body.checkVisibility = () => true;
     body.getBoundingClientRect = () => ({width: 160, height: 40});
     expect(() => checkRendered("card-message")).not.toThrow();

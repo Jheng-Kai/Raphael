@@ -17,12 +17,13 @@ from ..agent.drafts import DRAFT_FIRST_NOTE, sends_message
 from ..agent.effects import Effect, EffectReceipts, builtin_writes, call_event_id, tool_deadline
 from ..agent.failure import failure_kind
 from ..failures import Failure
-from ..agent.gate import BUILTIN_SERVER, ToolGate, WEB_ACTIONS
+from ..agent.gate import BUILTIN_SERVER, OUTSIDE_READS, ToolGate, WEB_ACTIONS
 from ..agent.ledger import Ledger
 from ..agent.permissions import refusal_key
 from ..agent.plugins import SAID_WHOLE, PluginResult
-from ..agent.first_word import OwnerHandover, opening_line
-from ..agent.progress_updates import ProgressUpdates
+from ..agent.chat_messages import SEND, Delivery
+from ..agent.persona import PREFIXES
+from ..agent.progress_updates import OwnerHandover, ProgressUpdates
 from ..worker.guards import argument_refusal, neutralize, schema_of
 from ..brain.prompt_cache import cache_options
 from ..agent.steps import reason_of
@@ -31,15 +32,14 @@ from ..agent.safety import ASK, DENY, PASS, Screening, rule_lead
 from ..agent.team import ASK_MEMBER, TEAM_TOOLS
 from ..agent.card_tools import CARD_TOOLS, data_card
 from ..agent.tools import ToolResult, Tools
-from ..agent.offer_search import SEARCHES, failed as search_failed, search_offers
+from ..agent.offer_search import read_offers, SEARCHES, failed as search_failed, search_offers
 from ..agent.trip import show_trip
 from ..brain.catalog import LLM, find
 from ..brain.model_ref import short_name
 from ..brain.openrouter import OpenRouterError, TextCompletion
 from ..brain.providers.base import ModelProvider
 from ..brain.providers.registry import for_purpose
-from ..brain.textnorm import public_line
-from ..conversation_language import chat_language, in_language
+from ..conversation_language import chat_language
 from ..brain.pricing import builtin_catalog
 from ..computer.vm_catalog import NOTICES
 from ..brain.spend import SpendTracker
@@ -195,6 +195,7 @@ class Waiting:
     screening: Screening
     scopes: list | None = None
     directory: str = ""
+    facts: dict | None = None
     owner_card: str | None = None
     effect_id: str | None = None
     owner_step: dict | None = None
@@ -252,10 +253,13 @@ class TaskRun:
         self._owner_tool = owner_tool
         self._memory = memory
         self._memory_untrusted = bool(attachments) or any(
-            step.tool in (*WEB_ACTIONS, "read_attachment", "ask_member", "computer")
-            or step.server not in (None, "", "Raphael") or step.detail == "external_content"
+            step.tool in OUTSIDE_READS
+            or step.server not in (None, "", BUILTIN_SERVER) or step.detail == "external_content"
             for step in store.steps(task_id))
         self.outside_request = False
+        self.told_by_member = False
+        self.asked_here = False
+        self.ended_work: Callable[[], str] = str
         self._diagnostics = diagnostics
         self._team = team
         self.handoff_receipts = []
@@ -316,6 +320,8 @@ class TaskRun:
         self._city = city
         self._changed = changed
         self._progress, self._reply = progress, reply
+        self.delivery: Delivery | None = None
+        self.published = 0
         self.updates: ProgressUpdates | None = None
         self.handover = OwnerHandover()
         self.public_progress = ""
@@ -491,7 +497,7 @@ class TaskRun:
                 return await self._wrap_up(messages, request_chars, max_tokens=max_tokens)
             if image_chars > 14_000_000:
                 raise stopped("limit_model")
-            return await self._chat(messages, request_chars, room, max_tokens=max_tokens)
+            return await self._chat(messages, request_chars, room, max_tokens=max_tokens, reminder=params.get("reminder") is True)
 
     async def summarize(self, params: dict) -> dict:
         system, user, max_tokens = params.get("system"), params.get("user"), params.get("max_tokens")
@@ -508,18 +514,28 @@ class TaskRun:
             self.touch()
             return {"text": reply.text}
 
-    def answered(self, text: object, *, incomplete: bool = False) -> None:
-        from ..agent.answers import incomplete_reply, parse_reply
-        from ..agent.failure import AgentFailure
-        from ..agent.persona import PREFIXES
+    def offer_messages(self, task, history, cli):
+        if task.mode in ("consult", "work"):
+            return ""
+        piece = task.mode == "delegate"
+        self.delivery = Delivery(self._reply, piece=piece, prefix=PREFIXES[self.language].notice, language=self.language,
+                                 quiet=bool(task.routine_id or task.room_id), woken=task.dispatch_policy == "alarm" and not task.room_id,
+                                 waiting=lambda: self.cancelled or self.waiting is not None)
+        if task.turn_id and not piece:
+            self.delivery.restore(item["text"] for item in history.messages([task.turn_id]).get(task.turn_id, [])
+                                  if item["kind"] == "reply")
+            self.published = len(self.delivery.sent)
+            if self.published and self.updates:
+                self.updates.shown()
+        self.snapshot.definitions.append(self.delivery.definition)
+        self.snapshot.definitions.sort(key=lambda item: item["function"]["name"])
+        return "" if cli else self.delivery.rules
 
-        if self._reply is None or not isinstance(text, str) or not text.strip():
-            return
-        try:
-            read = incomplete_reply if incomplete else parse_reply
-            self._reply(read(text, self.language, plain=True, long=True, default_prefix=PREFIXES[self.language].notice))
-        except AgentFailure:
-            return
+    def answered(self, text, *, incomplete=False):
+        if self.delivery and self.delivery.answered(text, self.language, plain=True, incomplete=incomplete):
+            self.delivery.received()
+            if self.updates:
+                self.updates.shown()
 
     async def _wrap_up(self, messages: list[dict], request_chars: int, *, max_tokens: int | None = None) -> dict:
         self._check(final=True)
@@ -532,7 +548,7 @@ class TaskRun:
         return await self._chat(messages, request_chars, wrap_up=True, max_tokens=max_tokens)
 
     async def _chat(self, messages: list[dict], request_chars: int, room: int = 1, *,
-                    wrap_up: bool = False, max_tokens: int | None = None) -> dict:
+                    wrap_up: bool = False, max_tokens: int | None = None, reminder=False) -> dict:
         self._check(model=True, paid=True, final=wrap_up)
         previous_tools = list(self.snapshot.definitions)
         self.model_calls += 1
@@ -549,6 +565,8 @@ class TaskRun:
                 cap = reply_reserve(self.context_window) if self.context_window else self._max_tokens
                 output = min(self._max_tokens, cap) * room
                 try:
+                    if retry_of and self.delivery:
+                        self.delivery.retry()
                     task = self._store.get(self.task_id)
                     self.snapshot.refresh_plugins(self._gate.plugins, task.member_id if task else 0)
                     tools = [] if wrap_up else self.snapshot.definitions
@@ -579,6 +597,8 @@ class TaskRun:
                     if request is not None:
                         retry_of = request.failed(error, lost=failure.kind == "timeout") or retry_of
                         request = None
+                    if reminder:
+                        raise
                     if (smaller := smaller_output(error, getattr(error, "attempted_output", output))) is not None:
                         if output_hints == OUTPUT_HINT_RETRIES:
                             self.model_failure = dataclasses.replace(classify(error), kind="invalid_request")
@@ -622,7 +642,7 @@ class TaskRun:
             raise stopped("failed", detail) from None
         except TimeoutError:
             logger.warning("The task's model timed out")
-            self.stalled = True
+            self.stalled = not reminder
             self._step(kind="model", outcome="timeout", ms=_ms(began), reason="timeout")
             raise stopped("limit_time") from None
         except (RpcError, asyncio.CancelledError):
@@ -650,39 +670,20 @@ class TaskRun:
         self._step(kind="model", outcome="ok", cost_usd=cost, ms=_ms(began))
         name_calls(turn, messages, self.call_ids)
         self.snapshot.prepare_calls(turn)
-        responding = self.handover.received()
-        if responding and turn.calls:
-            self.updates.unanswered = True
-        if self.updates is not None and self.updates.follow_up:
-            self.updates.follow_up = False
-            responding = True
-        if not turn.calls and (resume := await self.waits.finish()):
+        if turn.calls and (unknown := {call.name for call in turn.calls} - self.snapshot.listed()):
+            for name in unknown:
+                check_result(self, None, name, {}, False)
+        if self.handover.received() and self.delivery:
+            self.delivery.received()
+            if self.updates and turn.calls:
+                self.updates.unanswered = True
+        if self.delivery:
+            self.delivery.read()
+        if not turn.calls and (resume := await self.waits.finish(self.delivery)):
             return {"content": "", "resume_work": resume}
-        if turn.calls and turn.content.strip():
-            from ..agent.answers import public_reply
-            authored = public_reply(turn.content, self.language, plain=True, explicit=True)
-            update = authored is None and self._reply is not None and self.updates is not None and self.updates.due()
-            if responding and authored is None:
-                from ..agent.narration import _content
-                objects, prose = _content(turn.content)
-                line = objects[0].get("progress") if objects else prose
-                if isinstance(line, str) and opening_line(line.strip()):
-                    authored = public_reply(line, self.language, plain=True)
-            if update and authored is None:
-                authored = public_reply(turn.content, self.language, plain=True)
-            if authored is not None:
-                lines = [line for line in (authored.messages or [authored.text]) if in_language(line, self.owner_language)]
-                authored = dataclasses.replace(authored, messages=lines, text="\n\n".join(lines)) if lines else None
-            if authored is not None and self._reply is not None:
-                self._reply(authored)
-                if self.updates is not None:
-                    self.updates.shown()
-            text = " ".join(turn.content.split())[:200]
-            text = public_line(text, "auto")
-            if text and in_language(text, self.owner_language) and not ((update or responding) and authored is not None):
-                self._progress(text)
         return {
             "content": turn.content,
+            **({"send_note": self.delivery.ending(turn.content)} if self.delivery and not turn.calls and not wrap_up else {}),
             **({"tools": list(self.snapshot.definitions)} if not wrap_up and previous_tools != self.snapshot.definitions else {}),
             **({"responses_output": turn.responses_output} if getattr(turn, "responses_output", None) else {}),
             **({"anthropic_output": turn.anthropic_output} if getattr(turn, "anthropic_output", None) else {}),
@@ -697,6 +698,14 @@ class TaskRun:
         }
 
     async def tool(self, params: dict) -> dict:
+        if self.delivery:
+            if params.get("name") == SEND:
+                self._check()
+                result = self.delivery.send(params.get("call_id"), params.get("arguments"))
+                if result.ok and self.updates:
+                    self.updates.shown()
+                return {"ok": result.ok, "content": result.content, "kind": result.kind}
+            self.delivery.worked()
         if reason := self.snapshot.extract(params.get("name"), params.get("arguments")):
             if not isinstance(params.get("call_id"), str) or not params["call_id"]:
                 params = {**params, "call_id": uuid4().hex}
@@ -707,12 +716,17 @@ class TaskRun:
             used = self.snapshot.use(params.get("arguments"))
             if not isinstance(used, str):
                 params = {**params, "name": used[0], "arguments": used[1]}
-        return await self._call(params)
+        reply = await self._call(params)
+        if self.delivery:
+            self.delivery.noted(reply.get("handed_over"))
+        return self._noted(reply, self.ended_work())
+
+    @staticmethod
+    def _noted(reply: dict, note: str) -> dict:
+        return {**reply, "note": "\n\n".join(filter(None, (reply.get("note"), note)))} if note else reply
 
     def reminded(self, reply: dict) -> dict:
-        if self._reply is None or self.updates is None or not (reminder := self.updates.reminder()):
-            return reply
-        return {**reply, "note": "\n\n".join(filter(None, (reply.get("note"), reminder)))}
+        return self._noted(reply, self.updates.reminder() if self.delivery is not None and self.updates is not None else "")
 
     @tool_step(lambda self, params: params.get("name", ""), scope=lambda self, params: self.activity)
     @command_context(lambda self, *args, **kwargs: run_context(self))
@@ -856,7 +870,8 @@ class TaskRun:
         if self.from_routine and reply.get("kind") in ("approval_required", "descriptor_changed"):
             from .routine_offers import capture
             rule = reply.pop("approval_rule", False)
-            offered = not reply.pop("changed_definition", False) and capture(self, ref, arguments, name, rule)
+            reason = reply.pop("approval_reason", "")
+            offered = not reply.pop("changed_definition", False) and capture(self, ref, arguments, name, rule, reason)
             denials = record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language, offered=offered)
         elif reply.get("reason"):
             self.denials.append((ref.name, reply.pop("reason")))
@@ -971,7 +986,7 @@ class TaskRun:
                                result_class=terminal, effect_tool=f"{ref.server}/{ref.name}",
                                context_limit=result.context_limit, file_preview=result.file_preview)
         text = "" if result.data is None and not result.ok else json.dumps(result.shown, ensure_ascii=False)
-        return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "", note=result.note,
+        return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "", note=result.note, handed_over=result.handed_over,
                            result_class=terminal, effect_tool=ref.name, file_preview=result.file_preview)
 
     def _publish_effect(self, effect, ref, alias, arguments, outcome):
@@ -1006,7 +1021,7 @@ class TaskRun:
         failed = self._failed_calls.get(key)
         if failed is None or failed[1] < REPEAT_REFUSED_AT:
             return None
-        from ..agent.plugins import argument_shape
+        from ..worker.argument_shapes import argument_shape
         try:
             offered = self._gate.plugins.offered() if self._gate.plugins is not None else []
         except Exception:
@@ -1086,7 +1101,7 @@ class TaskRun:
 
     def _unattended(self, screening=PASS):
         why = rule_lead(self.language, screening)
-        return {**_refused(), **({"changed_definition": screening.descriptor is not None, "approval_rule": bool(screening.rule)} if self.from_routine else {}),
+        return {**_refused(), **({"changed_definition": screening.descriptor is not None, "approval_rule": bool(screening.rule), "approval_reason": screening.reason} if self.from_routine else {}),
                 "kind": "approval_required" if self.from_routine or screening.reason else "blocked", "reason": why,
                 "content": (why + " " if why else "") + "This action needs owner approval. Nobody can answer now. "
                            + ("Continue the other work." if self.from_routine else "Continue the other work and report what was skipped and why.")}
@@ -1410,15 +1425,16 @@ class TaskRun:
         approval = gate.authorization(action, screening)
         try:
             if approval is None or ref.name in WEB_ACTIONS:
-                gate.check(action, approval, worker=True)
+                gate.check(action, approval)
         except (UnknownTool, NotApproved):
             gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
             return _refused(), "blocked", tier.name, None, None
         from ..agent.owner_questions import BACKGROUND_TOOLS
         from ..agent.harness_tools import ROUTINE_TOOLS
+        from ..agent.side_place import EXCHANGES
         from ..agent.team_admin import TEAM_READS
         owner_tool = (ref.name in BACKGROUND_TOOLS or ref.name in ROUTINE_TOOLS or ref.name in CONNECTION_TOOLS or ref.name in TEAM_READS
-                      or ref.name == "proposal_create")
+                      or ref.name == "proposal_create" or ref.name in EXCHANGES)
 
         async def work():
             if approval is not None and ref.name not in WEB_ACTIONS:
@@ -1456,6 +1472,8 @@ class TaskRun:
             reply["file_preview"] = shown.file_preview
         if shown.note:
             reply["note"] = shown.note
+        if shown.handed_over:
+            reply["handed_over"] = True
         if shown.instruction and not shown.ok:
             reply["instruction"] = shown.instruction
         if terminal:
@@ -1471,26 +1489,31 @@ class TaskRun:
                 self._gate.check_for(action or Action(name, arguments), name, arguments, approval)
                 return ToolResult(name, True, {"approved": True})
             from ..agent.harness_tools import CONNECTION_TOOLS, ROUTINE_TOOLS
+            from ..agent.side_place import EXCHANGES
             from ..agent.team_admin import TEAM_READS
             from ..management import BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS
             if (name in CONNECTION_TOOLS or name in ROUTINE_TOOLS or name in BACKGROUND_MEMBER_TOOLS or name in TEAM_READS
-                    or name in BACKGROUND_READS or name == "proposal_create"):
+                    or name in BACKGROUND_READS or name in EXCHANGES or name == "proposal_create"):
                 return await self._owner_tool(name, arguments, approval=approval, action=action) if self._owner_tool else ToolResult(name, False, None, "unavailable")
             from ..memory.growth import TOOLS as GROWTH_TOOLS
             if name in GROWTH_TOOLS:
                 if self._memory is None or not hasattr(self._memory, "growth"):
                     return ToolResult(name, False, None, "blocked")
-                result = self._memory.growth(name, arguments, untrusted=self._memory_untrusted,
+                result = self._memory.growth(name, arguments, untrusted=self._memory_untrusted or self.told_by_member,
                     **({"owner_text": self.memory_messages} if self.memory_messages else {}))
                 self._memory_untrusted = self._memory_untrusted or result.untrusted
                 return result
-            if name in (*WEB_ACTIONS, "read_attachment", "ask_member", "stock_quote", "sports_scores"):
+            if name in (*OUTSIDE_READS, "stock_quote", "sports_scores"):
                 self._memory_untrusted = True
             if name in ("self_check", "raphael_help"):
                 from ..agent.self_check import ABOUT
                 data = ({"reference": ABOUT} if name == "raphael_help" else
                         self._diagnostics() if self._diagnostics else {"state": "unknown"})
                 return ToolResult(name, True, data)
+            if name == "read_offers":
+                result = await self._guarded(read_offers(self._tools, arguments, self.seen_urls))
+                self.seen_urls.add_searched(result.data)
+                return result
             if name in SEARCHES:
                 result = await self._guarded(search_offers(self._tools, name, arguments, self.language))
                 self.seen_urls.add_searched(result.data)

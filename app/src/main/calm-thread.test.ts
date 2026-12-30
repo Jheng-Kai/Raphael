@@ -8,10 +8,10 @@ const at = new Date(2026, 10, 5, 7).getTime();
 const failure = "Codex CLI 在回答完成前停止了。";
 const turn = (id: number, extra = {}): AgentTurn => ({ id, session_id: `calm-${id}`, created_at_ms: at, question: "請再檢查範例資料。", source: "app", route: "answer", prefix: "", text: failure, detail: null, status: "error", model: "cli:codex", cost_usd: 0, steps: [], messages: [], ...extra } as AgentTurn);
 
-test("calm threads have one divider per calendar day and no hour in its label", () => {
-  const days = threadItems([turn(1), turn(2, {created_at_ms: at + 3600000}), turn(3, {created_at_ms: at + 86400000})], at).filter(item => item.kind === "day");
+test("calm threads have one divider at a new day and after a pause, with its time, and none between words that follow each other", () => {
+  const days = threadItems([turn(1), turn(2, {created_at_ms: at + 600000}), turn(3, {created_at_ms: at + 86400000})], at).filter(item => item.kind === "day");
   expect(days).toHaveLength(2);
-  expect(days.every(item => item.kind === "day" && !/\d{2}:\d{2}/.test(item.label))).toBe(true);
+  expect(days.every(item => item.kind === "day" && /\d:\d{2}/.test(item.label))).toBe(true);
 });
 
 test("routine failures keep their origin and rerun in the reply without a duplicate event", () => {

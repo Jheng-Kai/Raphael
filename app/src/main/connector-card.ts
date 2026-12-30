@@ -4,7 +4,7 @@ import { asksGoogleClient, googleSetupHTML } from "./google-card";
 import { getLocale, t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
 import { linkedText } from "./message-content";
-import { entryIcon } from "./service-mark";
+import { entryIcon, entryMark } from "./service-mark";
 import type { AgentTurn, ConnectorCard, OwnerQuestion } from "./types";
 import { btn, esc } from "./ui";
 import { missingHTML, missingRepairHTML, missingText } from "./missing";
@@ -60,11 +60,6 @@ const setupSlotHTML = (card: ConnectorCard): string =>
   (card.guide ? ` data-guide="${esc(JSON.stringify(card.guide))}"` : "") + `></div>`;
 
 const plain = (key: MessageKey): string => (t as (key: MessageKey) => string)(key);
-
-export function clausesHTML(text: string): string {
-  if (!["zh-TW", "zh-CN", "ja"].includes(getLocale())) return esc(text);
-  return text.split(/(?<=[，、])/u).map(clause => `<span class="cc-clause">${esc(clause)}</span>`).join("");
-}
 
 export function appMarkHTML(app: string, logo?: string, icon?: string): string {
   return entryIcon({ name: app, logo, icon }, "md");
@@ -141,6 +136,5 @@ export function resumedLineHTML(turn: AgentTurn): string {
   const apps = turn.resumed_apps ?? [];
   if (!apps.length) return "";
   const names = apps.map((app, index) => turn.resumed_app_names?.[index] ?? APP_NAMES[app] ?? app).join(["zh-TW", "zh-CN", "ja"].includes(getLocale()) ? "、" : ", ");
-  return `<div class="conversation-event-line" data-resumed="${esc(turn.id)}">` +
-    eventLineHTML(t("card.resumed", { p0: NAME }), appMarkHTML(apps[0], turn.resumed_app_logos?.[0]), names) + `</div>`;
+  return eventLineHTML(t("card.resumed", { p0: NAME }), entryMark({ name: apps[0], logo: turn.resumed_app_logos?.[0] }, "md") ?? "", names);
 }

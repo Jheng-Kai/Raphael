@@ -1,5 +1,6 @@
 import json
 from collections import Counter
+from dataclasses import replace
 
 from ..failures import is_retry_notice
 from ..messaging.words import compose, plain_replies
@@ -9,14 +10,21 @@ from ..worker.owner_input import harness_message
 from .quotes import quote_context
 
 CONTINUATION = "continuation"
-RESUME_NOTE = "First check what was already done. Do not redo finished work."
+EDIT_NOTE = ("\nThe latest message revises a follow-up during work. Continue the unfinished request with the revised "
+             "words. Keep what you already sent and do not repeat completed actions.")
+SAME_LANGUAGE = "Write in the language you use with the owner."
+RESUME_NOTE = f"First check what was already done. Do not redo finished work. {SAME_LANGUAGE}"
 CLOSED = '{"unfinished":"closed"}'
 
 
+def continues(turn):
+    return turn.source == CONTINUATION or turn.resumes is not None
+
+
 def cause(turn):
-    if turn.scope != "private" or turn.source in ("worker", "member", "routine", "greeting", "reaction"):
+    if not turn.in_chat or turn.source in ("worker", "member", "routine", "greeting", "reaction"):
         return None
-    if not (turn.question or turn.attachments or turn.source == CONTINUATION):
+    if not (turn.question or turn.attachments or continues(turn)):
         return None
     if turn.closed or turn.status == "interrupted":
         return "closed"
@@ -32,19 +40,31 @@ def cause(turn):
 
 
 def can_continue(turn):
-    return cause(turn) is not None or (turn.scope == "private" and turn.source == CONTINUATION and turn.status == "error")
+    return cause(turn) is not None or (turn.in_chat and continues(turn) and turn.status == "error")
 
 
 def attempts(history, turn):
     chain = [turn]
-    while turn.source == CONTINUATION and turn.source_turn_id:
+    while continues(turn) and turn.source_turn_id:
         parent = history.get(turn.source_turn_id)
-        if not parent or parent.id >= turn.id or parent.scope != "private" or (
-                parent.member_id, parent.conversation_id) != (turn.member_id, turn.conversation_id):
+        if not parent or parent.id >= turn.id or not parent.in_chat or parent.lane != turn.lane:
             break
         chain.append(parent)
         turn = parent
     return chain[::-1]
+
+
+def prepare(conn, history, context, ask):
+    origin = ask.resume_turn_id or ask.edit_origin
+    if not origin:
+        return context, [], set(), None
+    chain = attempts(history, history.get(origin))
+    previous = transcript(conn, chain)
+    resumed = {turn.id for turn in chain}
+    if ask.edit_origin:
+        work = [item for item in previous if item.get("tool_calls") or item["role"] == "tool" or item.get("harness_note")]
+        return context, work, resumed, None
+    return replace(context, turns=[turn for turn in context.turns if turn.id not in resumed]), previous, resumed, chain[-1].model
 
 
 def _tool_exchange(row):

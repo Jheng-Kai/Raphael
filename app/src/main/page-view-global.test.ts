@@ -27,7 +27,7 @@ beforeEach(() => { document.head.innerHTML = ""; });
 afterEach(() => { document.body.innerHTML = ""; document.head.innerHTML = ""; });
 
 for (const room of [false, true]) {
-  for (const kind of ["page", "report"] as const) {
+  for (const kind of ["page", "report", "file"] as const) {
     test(`a ${kind} in a ${room ? "room" : "member's conversation"} takes the same full-window view and the same pill composer`, () => {
       const { pane, stage, pages } = mount(room);
       pages.open({ id: "p1", title: "頁面", kind, leave() { } });
@@ -83,7 +83,8 @@ test("the composer over a page is a small floating pill centred over it, never t
 
 test("the files, a quote and the page's notice stand above the pill as separate surfaces, 8 px apart and none over another", () => {
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock > \.composer \{ row-gap: var\(--sp-2\);/);
-  expect(view).toMatch(/\.composer > :is\(\.cmp-files, \.cmp-quote, \.cmp-page-note, \.quota-chips\) \{ margin: 0; [^}]*border-radius: var\(--r-md\);/);
+  expect(view).toMatch(/\.composer > :is\(\.cmp-files, \.cmp-page-note, \.quota-chips\) \{ margin: 0; [^}]*border-radius: var\(--r-md\);/);
+  expect(view).toContain(".composer > .cmp-quote { margin: 0; background: color-mix(in srgb, var(--text) 8%, var(--rise)); }");
   expect(read("styles.css")).toMatch(/--sp-2: 8px;/);
 });
 
@@ -128,7 +129,7 @@ test("the contents box is never hidden by the stylesheet, at any width or length
 });
 
 test("scrolling a page runs no code of the window's: no scroll listener on a report or a page, and the chart's pointer is read once a frame", () => {
-  for (const name of ["page-view.ts", "report-page.ts", "page-card.ts"]) {
+  for (const name of ["page-view.ts", "report-page.ts", "page-card.ts", "file-page.ts"]) {
     expect(read(name), `${name} has no scroll listener`).not.toMatch(/addEventListener\("scroll"|onscroll/);
   }
   const chart = read("report-chart.ts");
@@ -153,7 +154,7 @@ test("the page in an absolute side thread keeps the entire pane and its header a
   pane.append(stage);
   const style = getComputedStyle(stage);
   expect(style.position).toBe("absolute");
-  expect(style.display).toBe("grid");
+  expect(style.display).toBe("flex");
   expect(style.gridRow).toBe("auto");
   expect(getComputedStyle(stage.querySelector("header")!).display).toBe("flex");
   expect(getComputedStyle(stage.querySelector(".ra-scroll")!).visibility).toBe("hidden");

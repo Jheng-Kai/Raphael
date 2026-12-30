@@ -741,13 +741,6 @@ def _drop_older_native_output(messages: Sequence[dict[str, Any]]) -> None:
         newest = False
 
 
-def shorten_old_rounds(messages: Sequence[dict[str, Any]], keep: int) -> None:
-    _drop_older_native_output(messages)
-    rounds = [index for index, message in enumerate(messages) if _asks_for_calls(message)]
-    if len(rounds) > keep:
-        shorten_results(messages, rounds[-keep])
-
-
 def _align_boundary_backward(messages: Sequence[dict[str, Any]], index: int) -> int:
     if index <= 0 or index >= len(messages) or messages[index].get("role") != "tool":
         return index

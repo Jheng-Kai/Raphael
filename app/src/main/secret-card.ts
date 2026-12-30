@@ -1,5 +1,5 @@
 import { cardSave } from "./api";
-import { cardAttempt, cardFailureReason, holdCard, cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML, waitingOwnerQuestion } from "./card";
+import { cardAttempt, cardFailureReason, holdCard, showDisclosure, cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML, waitingOwnerQuestion } from "./card";
 import { NAME, eventLineHTML } from "./event-line";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
@@ -27,7 +27,7 @@ export function connectionMarkHTML(name: string, inline = false): string {
   }
   const picture = entryMark({ name, logo: appLogo(name) }, "md");
   if (picture) return picture;
-  return inline ? ico("app") : genericMark("md");
+  return inline ? "" : genericMark("md");
 }
 
 export const secretNeedsInput = (card: SecretCard): boolean => card.state === "pending" || (card.state === "failed" && card.error !== "gone");
@@ -40,6 +40,7 @@ export function secretStateText(card: SecretCard): string {
     case "resuming": return plain("card.keyResuming");
     case "resumed": return plain("card.keyResumed");
     case "expired": return plain("card.expired");
+    case "cancelled": return t("ownerQuestion.left");
     default: return plain("card.stopped");
   }
 }
@@ -98,11 +99,9 @@ function keyCardHTML(card: SecretCard, close: string | undefined): string {
 }
 
 export function secretCardHTML(card: SecretCard, canCancelTurn = false, waiting?: OwnerQuestion, stopped = false): string {
-  if (stopped && card.state === "cancelled") return cardHTML({ title: card.name, mark: card.key ? undefined : connectionMarkHTML(card.name), status: "ready", hideStatus: true,
-    cls: `secret-card${card.key ? " key-card" : " service-card"}`, attrs: ` data-secret-card="${esc(card.id)}" data-card-state="cancelled"` });
-  if (card.state === "cancelled" && card.error === "skipped") return cardHTML({ title: card.name, mark: card.key ? undefined : connectionMarkHTML(card.name),
-    status: "ready", statusText: t("ownerQuestion.left"), cls: `secret-card${card.key ? " key-card" : " service-card"}`,
-    attrs: ` data-secret-card="${esc(card.id)}" data-card-state="cancelled" data-card-error="skipped"` });
+  if (card.state === "cancelled") return cardHTML({ title: card.name, mark: card.key ? undefined : connectionMarkHTML(card.name),
+    status: "ready", statusText: secretStateText(card), hideStatus: stopped, cls: `secret-card${card.key ? " key-card" : " service-card"}`,
+    attrs: ` data-secret-card="${esc(card.id)}" data-card-state="cancelled"${card.error ? ` data-card-error="${esc(card.error)}"` : ""}` });
   const close = canCancelTurn && secretNeedsInput(card) ? waitingCloseHTML(' data-act="cancel-secret-turn"')
     : waiting || secretNeedsInput(card) ? cardCloseHTML(card.id) : undefined;
   if (card.platform) return botCardHTML(card as SecretCard & { platform: "telegram" | "slack" | "discord" }, close);
@@ -125,8 +124,7 @@ export function secretCardsHTML(turn: AgentTurn, canCancelTurn = false): string 
 export function secretResumedLineHTML(turn: AgentTurn): string {
   const names = turn.resumed_secrets ?? [];
   if (!names.length) return "";
-  return `<div class="conversation-event-line" data-resumed="${esc(turn.id)}">` +
-    eventLineHTML(t("card.keyResumedLine", { p0: NAME }), connectionMarkHTML(names[0], true), names.join(" · ")) + `</div>`;
+  return eventLineHTML(t("card.keyResumedLine", { p0: NAME }), connectionMarkHTML(names[0], true), names.join(" · "));
 }
 
 const secretFields = "input[data-secret-input], input[data-login-user]";
@@ -175,8 +173,7 @@ export function carryTyped(before: Element, after: Element, active = document.ac
   }
   for (const old of before.querySelectorAll<HTMLButtonElement>("[data-card-disclosure][aria-expanded=true]")) {
     const fresh = [...after.querySelectorAll<HTMLButtonElement>("[data-card-disclosure]")].find(button => button.getAttribute("aria-controls") === old.getAttribute("aria-controls"));
-    const detail = fresh?.parentElement?.querySelector<HTMLElement>(".card-detail");
-    if (fresh && detail) { fresh.setAttribute("aria-expanded", "true"); fresh.dataset.closedLabel = old.dataset.closedLabel; fresh.innerHTML = old.innerHTML; detail.hidden = false; }
+    if (fresh) showDisclosure(fresh, true);
   }
   const kept: { id: string; value: string; readOnly: boolean; focused: boolean; start: number | null; end: number | null }[] = [];
   const focus: { field: HTMLInputElement | HTMLTextAreaElement; start: number | null; end: number | null }[] = [];

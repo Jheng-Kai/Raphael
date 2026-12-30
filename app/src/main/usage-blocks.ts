@@ -4,7 +4,7 @@ import { getLocale, t } from "./i18n";
 import type { ChatGptStatus, Status } from "./types";
 import type { CliAllowanceWindow, CliAllowances, SubscriptionCredits } from "./usage-analytics-types";
 
-export const PERIODS = { fiveHour: "runs.fiveHour", weekly: "runs.weekly", weeklyOpus: "runs.weeklyOpus", weeklySonnet: "runs.weeklySonnet" } as const;
+export const PERIODS = { fiveHour: "runs.fiveHour", weekly: "runs.weekly", weeklyOpus: "runs.weeklyOpus", weeklySonnet: "runs.weeklySonnet", monthly: "runs.monthly" } as const;
 
 export const subscriptionName = (id: string, fallback = id): string => id === "claude" ? "Claude" : CLIS.find((c) => c.id === id)?.name ?? fallback;
 

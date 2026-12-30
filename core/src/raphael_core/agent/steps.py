@@ -31,7 +31,6 @@ REASONS = KINDS | SERVICE_REASONS | frozenset(
         "no_key",
         "password",
         "handoff",
-        "refused_app",
         "interrupted",
         "forbidden",
         "error",
@@ -44,9 +43,6 @@ _ALIASES = {
     "bad_response": "protocol",
     "changed": "blocked",
     "stale": "not_found",
-    "elevated": "handoff",
-    "own_window": "blocked",
-    "keys_not_allowed": "blocked",
     "shows_on_screen": "blocked",
     "failed": "error",
 }

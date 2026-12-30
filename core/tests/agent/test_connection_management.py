@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from harness_kit import cli_send
 
 from raphael_core.agent.owner_questions import OWNER
 from .test_service import make_rig  # noqa: F401
@@ -54,7 +55,8 @@ async def test_connections_list_returns_only_fields_and_names_that_manage_connec
     assert plugins.hub._config.get(server).disabled_tools == set(disabled[1:])
 
 
-async def test_an_api_member_can_read_the_middle_of_a_connected_tool_result_by_id(wired_connections, client, plugins, tmp_path):
+@pytest.mark.parametrize("panel", [False, True])
+async def test_an_api_member_can_read_the_middle_of_a_connected_tool_result_by_id(wired_connections, client, plugins, tmp_path, panel):
     agent, _ = wired_connections
     store = AttachmentStore(tmp_path, agent.conn)
     agent.service._attachment_store = store
@@ -69,10 +71,21 @@ async def test_an_api_member_can_read_the_middle_of_a_connected_tool_result_by_i
         return chat("", ("read_attachment", {"id": key, "offset": 60_001, "limit": 50}))
 
     client.chats = [chat("", use("Notes__big", {})), read_middle, chat("Read.")]
-    result = await typed(agent, "Read the full connected tool result")
-    assert result["text"] == "Read."
+    request = "Read the full connected tool result"
+    if panel:
+        from .test_side_chat import ask, read
+        place = await ask(agent, request)
+        [row] = await read(agent, place)
+        assert row["answer"] == "Read."
+        turn_id = row["turn"]["id"]
+    else:
+        result = await typed(agent, request)
+        assert result["text"] == "Read."
+        turn_id = result["turn_id"]
     key, = calls
-    scope = turn_scope(agent.history.get(result["turn_id"]))
+    scope = turn_scope(agent.history.get(turn_id))
+    if panel:
+        assert scope == "side:" + place
     assert json.loads(store.owned_path(key, scope).read_text(encoding="utf-8"))["content"] == "x" * 120_000
     content = client.chat_calls[-1]["messages"][-1]["content"]
     page = json.loads(content.split("\n", 1)[1].split("\n</tool_result>", 1)[0])
@@ -103,15 +116,14 @@ async def test_background_cannot_manage_connections_or_propose_mcp(wired_connect
 
 async def test_cli_lists_and_calls_use_current_grants(wired_connections, plugins, tmp_path, monkeypatch):
     import httpx
+    from cli_signin_kit import command as signed_cli
     from raphael_core.agent.cli.discovery import CliBrains
     from raphael_core.agent.cli.drivers import Driver, Event
 
     agent, background = wired_connections
     server = await plugins.connect(look="T1")
     agent.settings.set("action_mode", "bypass")
-    (tmp_path / ".codex").mkdir()
-    (tmp_path / ".codex/auth.json").touch()
-    agent.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["fake"]})
+    agent.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex")})
     agent.settings.set("agent_model", "cli:codex:test")
     attempts = []
 
@@ -131,7 +143,8 @@ async def test_cli_lists_and_calls_use_current_grants(wired_connections, plugins
             assert not (await use("manage_connection", {"connection": server, "operation": "enable"}))["result"]["isError"]
             assert not (await use("Notes__look", {"topic": "sample"}))["result"]["isError"]
             assert names(await rpc("tools/list")) == listed
-        yield Event("final", "Sample read.")
+        await cli_send(kwargs, "Sample read.")
+        yield Event("final", "Private.")
 
     monkeypatch.setattr(Driver, "run", run)
     assert (await typed(agent, "Manage sample connection and read"))["status"] == "done"

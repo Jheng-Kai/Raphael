@@ -55,15 +55,6 @@ impl Paster for MacPaster {
                 Selection::Failed
             })
     }
-
-    fn refocus(&self, target: &Target) -> bool {
-        let activated = workspace::activate(target.pid as i32);
-        if let Some(window) = window_of(target) {
-            let _ = window.perform("AXRaise");
-            let _ = window.set_bool("AXMain", true);
-        }
-        activated
-    }
 }
 
 fn paste(text: &str, at_stop: Option<&Target>, tell: &dyn Fn(PasteDelivery)) {
@@ -92,7 +83,7 @@ fn paste(text: &str, at_stop: Option<&Target>, tell: &dyn Fn(PasteDelivery)) {
             log::info!("paste: ⌘V into {program}");
             let mut receipt = PasteReceipt::new();
             let _until_read = receipt.until_read();
-            let chord_sent = keys::chord(&[keys::Modifier::Command], v, || {
+            let chord_sent = keys::command(v, || {
                 thread::sleep(CHORD_HOLD);
             });
             tell(PasteDelivery {
@@ -134,7 +125,7 @@ fn copy(at_key: Option<&Target>) -> Selection {
     };
     let program = at_key.map_or("", |target| target.process_name.as_str());
     log::info!("copy: ⌘C in {program}");
-    if !keys::chord(&[keys::Modifier::Command], c, || thread::sleep(CHORD_HOLD)) {
+    if !keys::command(c, || thread::sleep(CHORD_HOLD)) {
         return Selection::Failed;
     }
     if !changed_within(before, COPY_WAIT, COPY_POLL, count, thread::sleep) {
@@ -161,13 +152,6 @@ fn outcome_of(decision: Decision) -> PasteOutcome {
     }
 }
 
-fn window_of(target: &Target) -> Option<ax::Element> {
-    let app = ax::Element::application(target.pid as i32)?;
-    app.elements("AXWindows")
-        .into_iter()
-        .find(|window| window.window_id().map(i64::from) == Some(target.hwnd as i64))
-}
-
 pub(crate) fn foreground_target() -> Option<Target> {
     let pid = workspace::frontmost_pid()?;
     if pid <= 0 {
@@ -185,7 +169,7 @@ pub(crate) fn foreground_target() -> Option<Target> {
     })
 }
 
-pub(crate) fn describe_process(pid: u32) -> (String, bool) {
+fn describe_process(pid: u32) -> (String, bool) {
     let id = workspace::app(pid as i32)
         .map(|app| app.id)
         .unwrap_or_default();

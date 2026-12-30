@@ -16,25 +16,30 @@ INDEX_CHARS = 8192
 _PRIVATE = re.compile(r"password|passwd|secret|token|authorization|cookie|api.?key|credential|card.?number|cvv", re.I)
 
 
-def private_field(key):
-    return _PRIVATE.search(key) is not None
+def private_field(key, schema=None):
+    return _PRIVATE.search(key) is not None or isinstance(schema, dict) and (
+        schema.get("writeOnly") is True or schema.get("format") == "password")
 
 
-def safe_text(value, limit):
-    def clean(item):
+def safe_text(value, limit, *, schema=None):
+    def clean(item, spec):
+        spec = spec if isinstance(spec, dict) else {}
         if isinstance(item, dict):
-            return {str(key): "[redacted]" if private_field(str(key)) else clean(content) for key, content in item.items()}
+            props = spec.get("properties")
+            props = props if isinstance(props, dict) else {}
+            return {str(key): "[redacted]" if private_field(str(key), props.get(key)) else clean(content, props.get(key))
+                    for key, content in item.items()}
         if isinstance(item, (list, tuple)):
-            return [clean(content) for content in item]
+            return [clean(content, spec.get("items")) for content in item]
         return item if isinstance(item, (str, int, float, bool, type(None))) else str(item)
     if isinstance(value, str):
         try:
             value = json.loads(value)
         except (ValueError, TypeError):
             pass
-    text = value if isinstance(value, str) else json.dumps(clean(value), ensure_ascii=False)
+    text = value if isinstance(value, str) else json.dumps(clean(value, schema), ensure_ascii=False)
     text = redact_secrets(scrub(text))
-    return text if len(text) <= limit else text[:limit - 16] + "\n[truncated]"
+    return text if limit is None or len(text) <= limit else text[:limit - 16] + "\n[truncated]"
 
 
 def _prepare(arguments, result):
@@ -67,6 +72,11 @@ def _write(conn, turn_id, call_id, tool, prepared, ok, kind, external, *, in_tra
                       "ok" if ok else str(kind or "error")[:80], int(bool(external)), wall_clock_ms()))
         from ..agent.history import AgentHistory
         AgentHistory(conn).reindex(turn_id)
+
+
+def unfinished(conn, turn_id):
+    latest = dict(conn.execute("SELECT tool,outcome FROM turn_tool_events WHERE turn_id=? ORDER BY id", (turn_id,)))
+    return any(outcome != "ok" for outcome in latest.values())
 
 
 def read(conn, turn_id):

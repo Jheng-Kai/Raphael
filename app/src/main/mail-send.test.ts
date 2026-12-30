@@ -5,7 +5,7 @@ import { createAgent } from "./pages/agent";
 import type { AppContext, MailDraftCard } from "./types";
 
 const api = vi.hoisted(() => ({
-  agentHistoryList: vi.fn(), agentQuestionOpen: vi.fn(async () => null), agentVoice: vi.fn(),
+  agentHistoryList: vi.fn(), agentQuestionOpen: vi.fn(async () => null),
   membersGreet: vi.fn(async () => ({ turn_id: 1 })), core: vi.fn(async () => null),
   mailSave: vi.fn(), mailSend: vi.fn(),
 }));

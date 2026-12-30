@@ -1,4 +1,4 @@
-from raphael_core.ui_words import ui_word, with_ui_words
+from raphael_core.ui_words import with_ui_words
 import json
 import asyncio
 import re
@@ -19,7 +19,7 @@ _SENSITIVE = re.compile(r"(?:https?://|(?<![\w.+-])[\w.+-]+@[\w.-]+|(?:sk|ghp|gh
 _UNSAID = re.compile(r"\b[a-z][\w+.-]*://|\w=\S", re.I)
 _FOLDER_CHANGE = re.compile(r"^\s*(?:(?:cd|chdir|pushd|push-location|set-location|sl)(?:[ \t]+(?:/d|-literalpath|-path))?[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|]+)[ \t]*(?:&&|;|\r?\n)\s*)+", re.I)
 SAID_CHARS = 200
-SHOWN_AS_CARDS = frozenset({"next_step", "ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret",
+SHOWN_AS_CARDS = frozenset({"ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret",
                             "proposal_create", "task_plan"})
 _APPS = {"googlecalendar":"Google Calendar", "github":"GitHub", "gmail":"Gmail", "notion":"Notion", "slack":"Slack", "googledrive":"Google Drive"}
 _MEDIA_ACTIONS = {
@@ -91,6 +91,23 @@ _ATTACHMENT_COPY = {
     "th": ("กำลังคัดลอกไฟล์แนบไปยังคอมพิวเตอร์", "คัดลอกไฟล์แนบไปยังคอมพิวเตอร์แล้ว"),
     "id": ("Menyalin lampiran ke komputer", "Lampiran disalin ke komputer"),
     "tr": ("Ek bilgisayara kopyalanıyor", "Ek bilgisayara kopyalandı"),
+}
+_STOP_COMMAND = {
+    "zh-TW": ("正在停止背景指令", "已停止背景指令"),
+    "en": ("Stopping a background command", "Stopped a background command"),
+    "ja": ("バックグラウンドのコマンドを停止中", "バックグラウンドのコマンドを停止しました"),
+    "zh-CN": ("正在停止后台命令", "已停止后台命令"),
+    "ko": ("백그라운드 명령 중지 중", "백그라운드 명령을 중지함"),
+    "es": ("Deteniendo un comando en segundo plano", "Comando en segundo plano detenido"),
+    "fr": ("Arrêt d’une commande en arrière-plan", "Commande en arrière-plan arrêtée"),
+    "de": ("Hintergrundbefehl wird gestoppt", "Hintergrundbefehl gestoppt"),
+    "pt-BR": ("Interrompendo um comando em segundo plano", "Comando em segundo plano interrompido"),
+    "it": ("Arresto di un comando in background", "Comando in background arrestato"),
+    "ru": ("Останавливаю фоновую команду", "Фоновая команда остановлена"),
+    "vi": ("Đang dừng lệnh chạy nền", "Đã dừng lệnh chạy nền"),
+    "th": ("กำลังหยุดคำสั่งที่ทำงานอยู่เบื้องหลัง", "หยุดคำสั่งที่ทำงานอยู่เบื้องหลังแล้ว"),
+    "id": ("Menghentikan perintah di latar belakang", "Perintah di latar belakang dihentikan"),
+    "tr": ("Arka plandaki komut durduruluyor", "Arka plandaki komut durduruldu"),
 }
 _WORK_ALARM = {
     "zh-TW": ("正在更新工作提醒", "已更新工作提醒"),
@@ -220,6 +237,10 @@ def _sentence(tool, arguments, language, *, server=None):
         return _MEDIA_ACTIONS[short][language]
     if short == "attachment_to_computer":
         return _ATTACHMENT_COPY.get(language, _ATTACHMENT_COPY["zh-TW"])
+    if (short == "local_job" and args.get("stop") is True) or (short == "stop_work" and args.get("command_job")):
+        return _STOP_COMMAND[language]
+    if short == "stop_work" and args.get("task_id") is None:
+        return _OWN_TOOLS["team_work"][language]
     if short == "set_alarm":
         return _WORK_ALARM[language]
     if short in ACTIVITY and server in (None, "Raphael"):
@@ -286,7 +307,11 @@ def _targets(history, tool, arguments):
     args = dict(arguments or {})
     short = str(tool).rsplit("/", 1)[-1].rsplit("__", 1)[-1]
     target = None
-    if short in ("ask_member", "handoff") and type(args.get("member_id")) is int:
+    if short == "stop_work" and type(args.get("task_id")) is int and 0 < args["task_id"] < 2**63:
+        args["command_job"] = history._conn.execute(
+            "SELECT 1 FROM worker_tasks WHERE id=? AND dispatch_policy='alarm' AND idempotency_key LIKE 'command:%'",
+            (args["task_id"],)).fetchone() is not None
+    elif short in ("ask_member", "handoff") and type(args.get("member_id")) is int:
         target = ("members", "name", args["member_id"], "member_name")
     elif short.startswith("routine_") and type(args.get("id")) is int:
         target = ("routines", "title", args["id"], "title")
@@ -298,13 +323,17 @@ def _targets(history, tool, arguments):
     return args
 
 
-def waiting_step(history, turn_id):
+def latest_action(history, turn_id):
     steps = {}
     for message in history.messages([turn_id]).get(turn_id, []):
-        if is_action(message["text"]):
+        if message["kind"] == "event" and is_action(message["text"]):
             step = json.loads(message["text"])
             steps[step["id"]] = step
-    latest = next(reversed(steps.values()), None)
+    return next(reversed(steps.values()), None)
+
+
+def waiting_step(history, turn_id):
+    latest = latest_action(history, turn_id)
     return latest if latest is not None and latest["state"] == "paused" else None
 
 

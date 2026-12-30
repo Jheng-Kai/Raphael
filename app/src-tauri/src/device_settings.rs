@@ -63,38 +63,6 @@ impl DictationMode {
     }
 }
 
-pub const COMPUTER_APPS_MAX: usize = 200;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ComputerApp {
-    pub exe: String,
-    pub name: String,
-}
-
-impl ComputerApp {
-    pub fn is_valid(&self) -> bool {
-        let exe = &self.exe;
-        let program = exe
-            .strip_suffix(".exe")
-            .is_some_and(|stem| !stem.trim().is_empty());
-        let bundle = cfg!(target_os = "macos")
-            && exe.contains('.')
-            && exe.split('.').all(|part| {
-                !part.is_empty()
-                    && part
-                        .chars()
-                        .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '-' | '_'))
-            });
-        let exe_ok = (program || bundle)
-            && !exe.chars().any(char::is_control)
-            && !exe.contains(['/', '\\', ':', '<', '>', '"', '|', '?', '*']);
-        let name_ok = !self.name.trim().is_empty()
-            && self.name.chars().count() <= 80
-            && !self.name.chars().any(char::is_control);
-        exe_ok && name_ok
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeviceSettings {
@@ -115,7 +83,6 @@ pub struct DeviceSettings {
     pub update_receipt: String,
     pub onboarded: bool,
     pub tour_offered: bool,
-    pub computer_apps: Vec<ComputerApp>,
 }
 
 impl Default for DeviceSettings {
@@ -139,7 +106,6 @@ impl Default for DeviceSettings {
             update_receipt: String::new(),
             onboarded: false,
             tour_offered: false,
-            computer_apps: Vec::new(),
         }
     }
 }
@@ -195,7 +161,6 @@ impl DeviceSettings {
                 "detailed_analysis" => next.detailed_analysis = parse_value(name, value)?,
                 "onboarded" => next.onboarded = parse_value(name, value)?,
                 "tour_offered" => next.tour_offered = parse_value(name, value)?,
-                "computer_apps" => next.computer_apps = parse_value(name, value)?,
                 other => return Err(format!("unknown setting \"{other}\"")),
             }
         }
@@ -243,7 +208,6 @@ impl DeviceSettings {
         if self.microphone.as_deref() == Some("") {
             return Err("microphone must be a name, or null for the default one".to_owned());
         }
-        check_computer_apps(&self.computer_apps)?;
         check_keys("快捷鍵", &self.dictation_keys)?;
         check_keys("貼上上一次聽寫的快捷鍵", &self.paste_last_keys)?;
         check_keys("問拉斐爾的快捷鍵", &self.agent_keys)?;
@@ -279,19 +243,6 @@ impl DeviceSettings {
         }
         if self.microphone.as_deref() == Some("") {
             self.microphone = None;
-        }
-        if let Err(err) = check_computer_apps(&self.computer_apps) {
-            log::warn!("device settings: {err}");
-            let mut kept: Vec<ComputerApp> = Vec::new();
-            for app in std::mem::take(&mut self.computer_apps) {
-                if app.is_valid()
-                    && kept.len() < COMPUTER_APPS_MAX
-                    && !kept.iter().any(|known| known.exe == app.exe)
-                {
-                    kept.push(app);
-                }
-            }
-            self.computer_apps = kept;
         }
         if let Err(err) = check_keys("dictation_keys", &self.dictation_keys) {
             log::warn!("device settings: {err}");
@@ -350,23 +301,6 @@ fn parse_settings(text: &str) -> Result<DeviceSettings, serde_json::Error> {
 
 fn parse_value<T: DeserializeOwned>(name: &str, value: &Value) -> Result<T, String> {
     serde_json::from_value(value.clone()).map_err(|err| format!("bad value for \"{name}\": {err}"))
-}
-
-fn check_computer_apps(apps: &[ComputerApp]) -> Result<(), String> {
-    if apps.len() > COMPUTER_APPS_MAX {
-        return Err(format!(
-            "computer_apps holds at most {COMPUTER_APPS_MAX} apps"
-        ));
-    }
-    for (index, app) in apps.iter().enumerate() {
-        if !app.is_valid() {
-            return Err("computer_apps holds an app that cannot be kept".to_owned());
-        }
-        if apps[..index].iter().any(|known| known.exe == app.exe) {
-            return Err("computer_apps holds the same app twice".to_owned());
-        }
-    }
-    Ok(())
 }
 
 fn set_aside(path: &Path) {
@@ -736,83 +670,27 @@ mod tests {
         assert!(!s.tour_offered);
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
-    fn an_app_of_a_mac_is_always_allowed_by_its_identifier() {
-        for (exe, kept) in [
-            ("com.apple.notes", true),
-            ("im.riot.app", true),
-            ("ru.keepcoder.telegram", true),
-            ("com.apple", true),
-            ("notes", false),
-            ("com..notes", false),
-            ("com.apple.Notes", false),
-            ("com.apple/notes", false),
-            ("com.apple. notes", false),
-        ] {
-            let app = ComputerApp {
-                exe: exe.to_owned(),
-                name: "Notes".to_owned(),
-            };
-            assert_eq!(app.is_valid(), kept, "{exe}");
-        }
-    }
-
-    #[test]
-    fn the_always_allowed_apps_are_kept_by_executable_and_checked() {
-        let mut s = DeviceSettings::default();
-        assert!(s.computer_apps.is_empty());
-        let excel = json!({"exe": "excel.exe", "name": "Microsoft Excel"});
-        s.apply_patch(&json!({"computer_apps": [excel]})).unwrap();
+    fn settings_from_an_older_desktop_keep_all_recording_choices() {
+        let path = tempfile::tempdir().unwrap();
+        let file = path.path().join("device.json");
+        let expected = DeviceSettings {
+            microphone: Some("external".to_owned()),
+            dictation_mode: DictationMode::Toggle,
+            autostart: false,
+            onboarded: true,
+            ..DeviceSettings::default()
+        };
+        let mut old = serde_json::to_value(&expected).unwrap();
+        old["computer_apps"] = json!([{"exe": "test.exe", "name": "Example"}]);
+        std::fs::write(&file, old.to_string()).unwrap();
+        let loaded = DeviceSettings::load(&file);
+        assert_eq!(loaded, expected);
+        loaded.save(&file).unwrap();
         assert_eq!(
-            s.computer_apps,
-            [ComputerApp {
-                exe: "excel.exe".into(),
-                name: "Microsoft Excel".into()
-            }]
+            serde_json::from_str::<Value>(&std::fs::read_to_string(file).unwrap()).unwrap(),
+            serde_json::to_value(expected).unwrap()
         );
-        for bad in [
-            json!([{"exe": "EXCEL.EXE", "name": "x"}]),
-            json!([{"exe": "excel", "name": "x"}]),
-            json!([{"exe": "..\\x.exe", "name": "x"}]),
-            json!([{"exe": "excel.exe", "name": ""}]),
-            json!([{"exe": "excel.exe", "name": "a\nb"}]),
-            json!([{"exe": "excel.exe", "name": "a"}, {"exe": "excel.exe", "name": "b"}]),
-            json!([{"exe": "excel.exe"}]),
-            json!("excel.exe"),
-        ] {
-            assert!(
-                s.apply_patch(&json!({ "computer_apps": bad })).is_err(),
-                "{bad}"
-            );
-        }
-        assert_eq!(s.computer_apps.len(), 1);
-        s.apply_patch(&json!({"computer_apps": [{"exe": "révision+.exe", "name": "Review"}]}))
-            .unwrap();
-        assert_eq!(s.computer_apps[0].exe, "révision+.exe");
-        s.apply_patch(&json!({"computer_apps": []})).unwrap();
-        assert!(s.computer_apps.is_empty());
-    }
-
-    #[test]
-    fn a_file_with_bad_always_allowed_apps_keeps_the_good_ones() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE_NAME);
-        std::fs::write(
-            &path,
-            r#"{"computer_apps": [{"exe": "calc.exe", "name": "Calculator"}, {"exe": "BAD", "name": "x"}, {"exe": "calc.exe", "name": "again"}]}"#,
-        )
-        .unwrap();
-        let loaded = DeviceSettings::load(&path);
-        assert_eq!(
-            loaded.computer_apps,
-            [ComputerApp {
-                exe: "calc.exe".into(),
-                name: "Calculator".into()
-            }]
-        );
-        std::fs::write(&path, r#"{"onboarded": true}"#).unwrap();
-        assert!(DeviceSettings::load(&path).computer_apps.is_empty());
     }
 
     #[test]
@@ -843,7 +721,6 @@ mod tests {
                 "update_receipt": "",
                 "onboarded": false,
                 "tour_offered": false,
-                "computer_apps": [],
             })
         );
         for (value, text) in [(Subtitles::On, "on"), (Subtitles::Off, "off")] {
@@ -1230,7 +1107,6 @@ mod tests {
                 "update_receipt": "2.0.0",
                 "onboarded": true,
                 "tour_offered": true,
-                "computer_apps": [{"exe": "calc.exe", "name": "Calculator"}],
                 "a_setting_of_a_newer_version": {"anything": true},
             });
             stored[field] = unknown.clone();

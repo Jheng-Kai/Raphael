@@ -8,6 +8,7 @@ from urllib.parse import unquote, urlsplit
 
 from ..agent.history import performer_sql
 from ..paths import local_storage_root
+from ..protocol import invalid_params
 from ..services.attachment_store import ID
 from ..services.generated_media import SENT
 
@@ -72,6 +73,17 @@ def _local(link, roots, work_mount):
         except (OSError, ValueError):
             continue
     return None
+
+
+def delivered_path(conn, paths, identifier):
+    if not isinstance(identifier, str) or identifier not in paths:
+        raise invalid_params("delivered file unavailable")
+    path, receipt = paths[identifier]
+    if receipt:
+        from ..background.tasks import TaskStore
+        if TaskStore(conn).artifact_path(*receipt) != path:
+            raise invalid_params("delivered file changed or unavailable")
+    return path
 
 
 def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_mount=None, tz=None, paths=None):
@@ -141,7 +153,7 @@ def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_moun
             "SELECT e.id,e.task_id,e.workspace,e.uri,e.verified_at_ms,w.turn_id,t.conversation_id FROM task_evidence e "
             "JOIN worker_tasks w ON w.id=e.task_id JOIN agent_turns t ON t.id=w.turn_id "
             "WHERE w.member_id=? AND w.scope='private' AND " + TO_OWNER + " "
-            "AND e.kind='artifact' AND e.verdict='verified' AND w.state='done' AND w.announced=1 "
+            "AND e.kind='artifact' AND e.verdict='verified' AND w.state='done' "
             "ORDER BY e.verified_at_ms DESC LIMIT ?", (member, member, SCAN_LIMIT)):
             try:
                 root = local_storage_root(row['workspace'])

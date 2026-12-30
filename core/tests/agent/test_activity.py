@@ -110,13 +110,13 @@ async def test_private_member_uses_the_same_snapshot_as_its_notifications(make_r
         await members.aclose()
 
 
-@pytest.mark.parametrize("card", ["waiting_apps", "waiting_secrets", "waiting_computer"])
+@pytest.mark.parametrize("card", ["waiting_apps", "waiting_secrets"])
 async def test_owner_card_finishes_idle_without_done(make_rig, monkeypatch, card):
     notes = []
     rig = make_rig(notify=lambda method, data: notes.append((method, data)))
 
     async def held(ask, settings, ledger, loop=None):
-        setattr(ask, card, True if card == "waiting_computer" else ["fake card"])
+        setattr(ask, card, ["fake card"])
         return rig.service._finish(ask, "answer", "answer", "Owner input needed.", ledger)
 
     monkeypatch.setattr(rig.service, "_narrated", held)
@@ -144,24 +144,6 @@ async def test_cancelled_tool_releases_search_activity(make_rig, client, monkeyp
     assert states(notes)[-1] == "idle" and not rig.service.activity.running
 
 
-async def test_confirmed_local_command_has_its_own_activity_scope(make_rig, client, monkeypatch):
-    import dataclasses
-    from raphael_core.agent import commands
-    from raphael_core.agent.policy import Tier
-    from .test_service import ask_to_copy
-
-    monkeypatch.setitem(commands.COMMANDS, "copy_text",
-                        dataclasses.replace(commands.COMMANDS["copy_text"], tier=Tier.T2))
-    notes = []
-    rig = make_rig(notify=lambda method, data: notes.append((method, data)))
-    rig.seed("question", "answer")
-    asked = await ask_to_copy(rig, client)
-    assert states(notes)[-1] == "idle"
-    notes.clear()
-    await rig.confirm(asked["confirm"]["id"], True)
-    assert states(notes) == ["thinking", "working", "thinking", "done", "idle"]
-
-
 async def test_confirmed_admin_batch_tracks_the_actual_tool(make_rig, monkeypatch):
     from types import SimpleNamespace
 
@@ -178,8 +160,8 @@ async def test_confirmed_admin_batch_tracks_the_actual_tool(make_rig, monkeypatc
     monkeypatch.setattr(rig.service, "_outcome", lambda *args, **kwargs: {"status": "done"})
     pending = SimpleNamespace(language="en", action=SimpleNamespace(args={"operations": []}))
     ask = SimpleNamespace(speaker=SimpleNamespace(id=0, depth=0), ledger=SimpleNamespace(total=0),
-        admin_pending=[], waiting_apps=[], waiting_secrets=[], waiting_computer=False,
-        scope="private", nested=False, quick=False, exchange_speakers=None, source="app", background_owner=False)
+        admin_pending=[], waiting_apps=[], waiting_secrets=[],
+        scope="private", nested=False, exchange_speakers=None, source="app", background_owner=False)
     followup = SimpleNamespace(ask=ask, admin_batch=True, management_batch=False)
     await rig.service._confirm_plugin(pending, None, followup)
     assert states(notes) == ["thinking", "working", "thinking", "done", "idle"]

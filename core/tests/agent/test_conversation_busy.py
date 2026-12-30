@@ -124,13 +124,13 @@ async def test_a_task_waiting_only_on_a_colleague_leaves_the_conversation_free(w
     assert said["text"] == "Answer to B"
 
 
-async def test_a_quick_question_waits_for_the_background_task_queued_in_its_conversation(wired, client, conn):
+async def test_a_spoken_question_waits_for_the_background_task_queued_in_its_conversation(wired, client, conn):
     agent, background = wired
     first, _, first_task = held_task(agent, background)
     await asyncio.wait_for(first.started.wait(), 5)
-    quick = another_conversation(conn)
+    other = another_conversation(conn)
     origin = agent.history.add(session_id="later", question="Sort the photos", route="delegate", prefix="", text="",
-                               status="running", source="app", conversation_id=quick)
+                               status="running", source="app", conversation_id=other)
     later = background.service.submit(session_id="later", text="Sort the photos", language="en", model="fake/model")
     background.service.attach_turn(later, origin)
     background.client.replies.append(report("The photos are sorted."))
@@ -141,9 +141,9 @@ async def test_a_quick_question_waits_for_the_background_task_queued_in_its_conv
         return answer("Answer to B")
 
     client.chats = [reply]
-    said = await asyncio.wait_for(agent.call("agent.ask", {"session_id": "quick", "text": "Request B", "ui_language": "en",
-                                                            "source": "app", "destination": "quick",
-                                                            "conversation_id": quick}), 2)
+    said = await asyncio.wait_for(agent.call("agent.ask", {"session_id": "other", "text": "Request B", "ui_language": "en",
+                                                            "source": "voice",
+                                                            "conversation_id": other}), 2)
     assert said == {"status": "queued", "turn_id": said["turn_id"]}
     assert not client.chat_calls
     first.release.set()

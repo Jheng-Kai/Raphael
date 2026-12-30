@@ -9,6 +9,7 @@ from raphael_core.agent.cli.discovery import brain_ref, brain_effort
 from raphael_core.brain.model_ref import split_api_ref
 
 import pytest
+from cli_signin_kit import access
 
 
 @pytest.fixture(autouse=True)
@@ -16,7 +17,7 @@ def no_program_read(monkeypatch):
     monkeypatch.setattr("raphael_core.agent.cli.models.claude_registry", lambda command: [])
 
 
-def test_quick_effort_uses_cached_supported_levels_and_driver_mapping(tmp_path):
+def test_cli_effort_uses_cached_supported_levels_and_driver_mapping(tmp_path):
     from raphael_core.agent.cli.discovery import CliBrains
     brains = CliBrains(home=tmp_path, environ={})
     brains._models["codex"] = [
@@ -67,7 +68,11 @@ def test_the_owner_default_in_their_settings_wins_over_the_cli_default():
 
 def _fake_claude(tmp_path, body):
     script = tmp_path / "claude.py"
-    script.write_text(body, encoding="utf-8")
+    script.write_text("""import json, sys
+if sys.argv[1:] == ["--setting-sources", "", "auth", "status", "--json"]:
+    print(json.dumps({"loggedIn": True}))
+    sys.exit(0)
+""" + body, encoding="utf-8")
     return [sys.executable, str(script)]
 
 
@@ -202,7 +207,7 @@ def test_agy_collapses_efforts_and_resolves_display_default(tmp_path, conn):
     assert brains.antigravity_model(models[0]["id"]) == "gemini-4-argon-high"
     assert brains.antigravity_model(models[0]["id"] + "?effort=low") == "gemini-4-argon-low"
     brains._fill_models("gemini")
-    assert brains.settings.get("agent_model") == brains.settings.get("quick_model") == "cli:gemini:gemini-4-argon-high"
+    assert brains.settings.get("agent_model") == "cli:gemini:gemini-4-argon-high"
 
 
 def test_agy_names_a_model_without_the_depth_it_writes_in_brackets(tmp_path):
@@ -223,6 +228,9 @@ def fake_agy(tmp_path, *, signed_in=True, delay=0.0, refuse_code=1, name="agy.py
 args = sys.argv[1:]
 if args == ["--version"]:
     print("agy 1.0")
+elif args == ["login", "--status"]:
+    print("unknown command login", file=sys.stderr)
+    sys.exit(1)
 else:
     assert args[0].startswith("--gemini_dir=") and args[1:] == ["models"], args
     folder = args[0].partition("=")[2]
@@ -249,7 +257,7 @@ async def test_antigravity_says_its_own_sign_in_and_lists_its_models_in_a_privat
     brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": fake_agy(tmp_path)})
     try:
         source = (await brains.list())["clis"][2]
-        assert source["name"] == "Antigravity" and source["logged_in"] is False
+        assert source["name"] == "Antigravity" and source["logged_in"] is True
         assert source["login_command"] == "agy"
         await asyncio.wait_for(brains._model_refresh, 5)
         source = (await brains.list())["clis"][2]
@@ -261,24 +269,22 @@ async def test_antigravity_says_its_own_sign_in_and_lists_its_models_in_a_privat
 
 
 async def test_antigravity_that_says_it_is_signed_out_is_signed_out_until_its_sign_in_changes(tmp_path):
-    from raphael_core.agent.cli.discovery import CliBrains, SIGNED_OUT_ASK_S
+    from raphael_core.agent.cli.discovery import CliBrains
 
     item = ["stamp 1"]
-    brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": fake_agy(tmp_path, signed_in=False)},
+    marker = tmp_path / "signed-in"
+    brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": fake_agy(tmp_path, signed_in=marker)},
                        credentials=lambda: item[0])
     try:
-        assert (await brains.list())["clis"][2]["logged_in"] is True
-        await asyncio.wait_for(brains._model_refresh, 5)
         source = (await brains.list())["clis"][2]
         assert source["logged_in"] is False and not source["available"] and source["models"] == []
-        assert brains._verdict["gemini"] == (False, "stamp 1")
-        assert not brains._needs_models("gemini")
-        brains._last_used += SIGNED_OUT_ASK_S + 1
-        assert brains._needs_models("gemini")
-        brains._last_used -= SIGNED_OUT_ASK_S + 1
+        assert brains.signins.current("gemini").legacy
+        marker.touch()
+        assert (await brains.list())["clis"][2]["logged_in"] is False
         item[0] = "stamp 2"
         brains.invalidate("gemini")
-        assert brains.logged_in("gemini") is True and brains._needs_models("gemini")
+        assert (await brains.list())["clis"][2]["logged_in"] is True
+        assert not brains._needs_models("gemini")
     finally:
         await brains.aclose()
 
@@ -289,7 +295,7 @@ def test_the_retired_gemini_clis_files_are_no_sign_in_of_antigravity(tmp_path):
     (tmp_path / ".gemini").mkdir()
     (tmp_path / ".gemini" / "oauth_creds.json").write_text("{}")
     (tmp_path / ".gemini" / "google_accounts.json").write_text("{}")
-    brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": ["agy"]})
+    brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": fake_agy(tmp_path, signed_in=False)})
     assert brains.logged_in("gemini") is False and not brains.available("gemini")
 
 
@@ -403,7 +409,7 @@ async def test_codex_rows_keep_ultra_last_and_offer_persistent_separately_only_w
         return {"model": name, "supportedReasoningEfforts": [{"reasoningEffort": level} for level in levels]}
 
     listed = [row("large", "ultra", "low", "persistent", "max"), row("small", "ultra", "high"), row("plain", "low")]
-    read = AsyncMock(side_effect=[json.dumps({"id": 1}), json.dumps({"id": 2, "result": {"data": listed}})])
+    read = AsyncMock(side_effect=[json.dumps({"id": 1, "result": {}}), json.dumps({"id": 2, "result": {"data": listed}})])
     child = SimpleNamespace(start=AsyncMock(), send=AsyncMock(), kill=AsyncMock(),
                             process=SimpleNamespace(stdout=SimpleNamespace(readline=read)))
     monkeypatch.setattr("raphael_core.agent.cli.models.Child", lambda *args, **kwargs: child)
@@ -451,12 +457,16 @@ for line in sys.stdin:
     p=json.loads(line)
     if p.get("method")=="initialize":
         print(json.dumps({"id":p["id"],"result":{}}),flush=True)
+    elif p.get("method")=="getAuthStatus":
+        from pathlib import Path
+        signed = (Path(__file__).parent / ".codex" / "auth.json").exists()
+        print(json.dumps({"id":p["id"],"result":{"authMethod":"chatgpt" if signed else None,"authToken":%r}}),flush=True)
     elif p.get("method")=="model/list":
         time.sleep(.15)
         print(json.dumps({"id":p["id"],"result":{"data":[{"id":"small","displayName":"Small","isDefault":True}]}}),flush=True)
     else:
         assert p.get("method")=="initialized"
-''', encoding="utf-8")
+''' % access(), encoding="utf-8")
     refreshed = asyncio.Event()
     brains = CliBrains(home=tmp_path, environ={}, commands={"codex": [sys.executable, str(script)]},
                        notify=lambda *_: refreshed.set())

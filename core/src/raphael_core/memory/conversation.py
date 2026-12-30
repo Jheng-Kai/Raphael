@@ -106,7 +106,9 @@ def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
         dialogue = [*filter(None, dialogue), *([labelled_lines(speaker, said)] if unfinished else [])]
         lines = heading + "\n".join([labelled_lines(requester, turn.question), *dialogue])
     else:
-        lines = heading + labelled_lines(requester, "\n".join([turn.question, *turn.added])) + "\n" + labelled_lines(speaker, said)
+        messages = [labelled_lines(requester, turn.question)]
+        messages.extend(labelled_lines("owner", words) for _, words in turn.additions)
+        lines = heading + "\n".join([*messages, labelled_lines(speaker, said)])
     if turn.stopped:
         lines += f"\n[Tool work stopped after calls that failed ({turn.stopped}). Other ways were not ruled out. {turn.work}]"
     if untrusted:
@@ -393,7 +395,7 @@ class Conversation:
         try:
             rows = self._conn.execute(
                 f"SELECT turn_id FROM worker_tasks WHERE turn_id IN ({marks})"
-                " AND (state IN ('queued', 'running') OR announced = 0)",
+                " AND state IN ('queued', 'running')",
                 ids,
             ).fetchall()
         except sqlite3.Error:

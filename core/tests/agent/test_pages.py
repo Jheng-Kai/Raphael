@@ -1089,6 +1089,23 @@ def test_a_sticky_part_as_tall_as_the_window_runs_on_to_the_foot_when_the_page_i
     assert "\\" not in _HELPER
 
 
+async def test_the_file_frame_has_the_closed_page_policy_and_never_serves_a_file(make_rig):
+    rig = make_rig()
+    host = rig.service.pages.host
+    try:
+        frame = await rig.call("pages.file_frame", {"theme": "light"})
+        url = frame["url"]
+        headers, text = (await fetch(url)).split("\r\n\r\n", 1)
+        assert host.page_at(url) is None
+        assert "Content-Security-Policy: " + page_csp({"source": "mcp", "network": {}}) in headers
+        assert "MessageChannel" in text and "file-ready" in text and "raphaelPage" in text
+        assert "attachment" not in url and "<iframe" not in text
+        with pytest.raises(RpcError):
+            await rig.call("pages.file_frame", {"theme": "invalid"})
+    finally:
+        await host.aclose()
+
+
 async def test_the_page_a_window_gets_carries_the_helper_before_its_own_markup(conn):
     from raphael_core.agent.pages import _HELPER
     page = stored(conn, title="Daily lesson", html=LESSON)

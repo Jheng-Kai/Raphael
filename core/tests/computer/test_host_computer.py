@@ -162,7 +162,7 @@ async def test_docker_is_only_suggested_as_optional_isolation(tmp_path, conn):
     hub = VmTools(EmptyHub(), vm, attachments=None, conn=conn)
     hub.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
     await hub.prepare()
-    prompts = [persona.system_prompt("answer"), persona.cli_system_prompt(),
+    prompts = [persona.system_prompt(), persona.cli_system_prompt(),
                persona.worker_system_prompt(model_calls=5, tool_calls=10)]
     setup = intents.instruction("setup-docker")
     words = [*prompts, self_check.ABOUT, setup, hub.sandbox_guidance, *WORDS.values(), *ENGINE_FAILURES.values(),
