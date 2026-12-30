@@ -209,8 +209,7 @@ DEFINITIONS["task_plan"] = definition(
     "Plan multi-step work as a checklist, each step run in the background by one member: work the owner asked for, or, "
     "offered in one sentence after your answer, work their words show coming (a trip, a deadline, a meeting); one a reply, "
     "never on small talk. It waits as a card the owner starts; the same title replaces it. start: true, once they agreed, "
-    "starts it now. Steps do the work to its end (the change made and checked, the reply written), your choices in the "
-    "notes, never advice for the owner to carry out.",
+    "starts it now. Steps do the work to its end, your choices in the notes, never advice.",
     {"title": {"type": "string"}, "goal": {"type": "string", "description": "In your voice, one sentence: what you would do, why now."},
      "steps": _PLAN_STEPS, "start": {"type": "boolean"}}, [])
 
