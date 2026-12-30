@@ -137,8 +137,9 @@ async def test_private_file_ranges_and_delta_match_real_history(tmp_path):
 async def phone(tmp_path):
     app = App(data_dir=tmp_path / "data", memory_dir=tmp_path / "memory", fake_llm=True)
 
-    async def call(method, *, peer="example", **params):
-        return await app.call("remote.call", {"peer": peer, "method": method, "params": params})
+    async def call(method, *, peer="example", connection=None, **params):
+        request = {"peer": peer, "connection": connection, "method": method, "params": params}
+        return await app.call("remote.call", request)
 
     try:
         yield app, call
@@ -306,6 +307,22 @@ async def test_room_cards_require_a_matching_room_and_hide_computer_only_content
     questions.open(store.get(task), "connect_app", {"question": "private service details"})
     closed, = (await call("background.waiting.list"))["waiting"]
     assert closed["open_computer"] and "question" not in closed and "id" not in closed
+
+
+async def test_a_dropped_connection_gives_back_its_unfinished_uploads(phone):
+    app, call = phone
+    begin = dict(action="begin", name="face.png", mime="image/png", size=72)
+    lost = [(await call("attachments.upload", connection=3, **begin))["token"] for _ in range(19)]
+    kept = (await call("attachments.upload", connection=4, **begin))["token"]
+    with pytest.raises(RpcError):
+        await call("attachments.upload", connection=4, **begin)
+    app.attachment_store.uploads.pop(lost[0])
+    await call("link.closed", connection=3)
+    assert app.attachment_store.uploads.keys() == {kept}
+    assert len(list(app.attachment_store.root.glob("*.part"))) == 2
+    with pytest.raises(RpcError):
+        await call("attachments.upload", connection=3, action="finish", token=kept)
+    await call("attachments.upload", connection=4, **begin)
 
 
 async def test_member_changes_use_only_the_paired_phones_picture_and_private_reactions(phone):

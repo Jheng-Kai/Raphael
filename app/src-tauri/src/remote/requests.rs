@@ -3,6 +3,7 @@ use crate::{
     conversation,
     core_process::CoreApi,
     overlay::{Confirmation, Origin},
+    rpc::{CORE_EXITED, TIMEOUT},
 };
 use raphael_link::{Connection, Error, Request, Result};
 use serde_json::{Value, json};
@@ -23,8 +24,9 @@ pub(super) async fn dispatch(
             return Ok(phone_prompt(prompt));
         }
         "agent_question_answer" => {
-            let shown = conversation::open(remote.desk.as_ref())
-                .filter(|prompt| prompt.id == params["id"])
+            let shown = params["id"]
+                .as_str()
+                .and_then(|id| conversation::find(remote.desk.as_ref(), id))
                 .and_then(|prompt| prompt.phone);
             if shown.is_none_or(|card| card["digest"] != params["digest"]) {
                 return Err(Error::OpenComputer);
@@ -66,7 +68,10 @@ pub(super) async fn dispatch(
             json!({"method":request.method,"params":params,"peer":key,"connection":connection}),
         )
         .await
-        .map_err(|_| Error::Invalid)?;
+        .map_err(|error| match error.code {
+            CORE_EXITED | TIMEOUT => Error::Offline,
+            _ => Error::Invalid,
+        })?;
     if request.method == "viewer.open" {
         let core = remote.core.clone();
         let peer = peer.clone();

@@ -28,18 +28,19 @@ impl From<QuestionNews> for MainEvent {
 }
 
 impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<C, O, P, S> {
-    pub fn open_question(&self) -> Option<AskPrompt> {
+    pub fn open_questions(&self) -> Vec<AskPrompt> {
         let own = lock(&self.state).ask.as_ref().map(PendingAsk::remaining);
-        own.or_else(|| {
-            self.voice
-                .is_none()
-                .then(|| {
-                    self.typed_contexts()
-                        .iter()
-                        .find_map(|turn| turn.open_question())
-                })
-                .flatten()
-        })
+        let mut open: Vec<_> = own.into_iter().collect();
+        if self.voice.is_none() {
+            let turns = self.typed_contexts();
+            open.extend(turns.iter().flat_map(|turn| turn.open_questions()));
+        }
+        open
+    }
+
+    #[cfg(test)]
+    pub fn open_question(&self) -> Option<AskPrompt> {
+        self.open_questions().into_iter().next()
     }
 
     #[cfg(test)]

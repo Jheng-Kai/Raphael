@@ -69,7 +69,12 @@ pub async fn ask(
 }
 
 pub fn open(desk: Option<&DeskHandle>) -> Option<AskPrompt> {
-    desk.and_then(|desk| desk.0.open_question())
+    desk.and_then(|desk| desk.0.open_questions().into_iter().next())
+}
+
+pub fn find(desk: Option<&DeskHandle>, id: &str) -> Option<AskPrompt> {
+    let open = desk?.0.open_questions();
+    open.into_iter().find(|prompt| prompt.id == id)
 }
 
 pub fn answer(desk: Option<&DeskHandle>, answer: Confirmation) -> Result<(), String> {

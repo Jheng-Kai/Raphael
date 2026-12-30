@@ -1,5 +1,5 @@
 use super::{Connection, Endpoint, Error, Event, Pair, Request, Result, wire::*};
-use iroh::endpoint::{RecvStream, SendStream};
+use iroh::endpoint::{Incoming, RecvStream, SendStream};
 use serde_json::Value;
 use std::{
     collections::VecDeque,
@@ -7,7 +7,14 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::{sync::watch, task::JoinSet, time::timeout};
+use tokio::{
+    sync::{oneshot, watch},
+    task::JoinSet,
+    time::timeout,
+};
+
+const STRANGERS: usize = 32;
+pub(crate) const REQUESTS: usize = 8;
 
 pub trait Gate: Send + Sync + 'static {
     fn authorize(
@@ -77,19 +84,22 @@ impl Events {
 
 pub async fn serve(endpoint: Endpoint, gate: Arc<impl Gate>, events: Arc<Events>) {
     let mut sessions = JoinSet::new();
+    let mut strangers = VecDeque::<oneshot::Sender<()>>::new();
     loop {
         tokio::select! {
             Some(_) = sessions.join_next(), if !sessions.is_empty()=>{},
             incoming=endpoint.accept()=>{
                 let Some(incoming)=incoming else {break};
-                if sessions.len()>=32 {incoming.refuse();continue}
+                strangers.retain(|place| !place.is_closed());
+                if strangers.len()==STRANGERS {strangers.pop_front();}
+                let (place,evicted)=oneshot::channel();
+                strangers.push_back(place);
                 let (gate,events)=(gate.clone(),events.clone());
                 sessions.spawn(async move {
-                    if let Ok(Ok(peer))=timeout(Duration::from_secs(10),incoming).await {
-                        tokio::select! {
-                            _=peer.closed()=>{},
-                            _=session(&peer,gate,events)=>peer.close(0u32.into(),b"closed"),
-                        }
+                    let Some((peer,tx,cursor))=admit(incoming,gate.as_ref(),evicted).await else {return};
+                    tokio::select! {
+                        _=peer.closed()=>{},
+                        _=session(&peer,tx,cursor,gate,events)=>peer.close(0u32.into(),b"closed"),
                     }
                 });
             }
@@ -97,7 +107,27 @@ pub async fn serve(endpoint: Endpoint, gate: Arc<impl Gate>, events: Arc<Events>
     }
 }
 
-async fn session(peer: &Connection, gate: Arc<impl Gate>, events: Arc<Events>) -> Result<()> {
+async fn admit(
+    incoming: Incoming,
+    gate: &impl Gate,
+    mut evicted: oneshot::Receiver<()>,
+) -> Option<(Connection, SendStream, u64)> {
+    let peer = tokio::select! {
+        _=&mut evicted=>return None,
+        peer=timeout(Duration::from_secs(10),incoming)=>peer.ok()?.ok()?,
+    };
+    let greeted = tokio::select! {
+        _=&mut evicted=>Err(Error::Offline),
+        _=peer.closed()=>Err(Error::Offline),
+        greeted=greet(&peer,gate)=>greeted,
+    };
+    if greeted.is_err() {
+        peer.close(0u32.into(), b"closed");
+    }
+    greeted.ok().map(|(tx, cursor)| (peer, tx, cursor))
+}
+
+async fn greet(peer: &Connection, gate: &impl Gate) -> Result<(SendStream, u64)> {
     let (mut tx, hello) = timeout(Duration::from_secs(5), async {
         let (tx, mut rx) = peer.accept_bi().await.map_err(|_| Error::Offline)?;
         Ok::<_, Error>((tx, read::<Hello>(&mut rx, HELLO).await?))
@@ -109,12 +139,26 @@ async fn session(peer: &Connection, gate: Arc<impl Gate>, events: Arc<Events>) -
         Ok(()) => gate.authorize(peer, hello.pair).await,
         Err(error) => Err(error),
     };
-    write(&mut tx, &granted.map(|_| Hello::new(cursor, None)), HELLO).await?;
-    if granted.is_err() {
-        let _ = tx.finish();
-        let _ = timeout(Duration::from_secs(2), tx.stopped()).await;
-        return granted;
-    }
+    timeout(Duration::from_secs(2), async {
+        write(&mut tx, &granted.map(|_| Hello::new(cursor, None)), HELLO).await?;
+        if granted.is_err() {
+            let _ = tx.finish();
+            let _ = tx.stopped().await;
+        }
+        Ok::<_, Error>(())
+    })
+    .await
+    .map_err(|_| Error::Offline)??;
+    granted.map(|_| (tx, cursor))
+}
+
+async fn session(
+    peer: &Connection,
+    tx: SendStream,
+    cursor: u64,
+    gate: Arc<impl Gate>,
+    events: Arc<Events>,
+) -> Result<()> {
     let mut jobs = JoinSet::new();
     let stream = events.stream(tx, cursor);
     tokio::pin!(stream);
@@ -122,7 +166,7 @@ async fn session(peer: &Connection, gate: Arc<impl Gate>, events: Arc<Events>) -
         tokio::select! {
             result=&mut stream=>return result,
             Some(_)=jobs.join_next(),if !jobs.is_empty()=>{},
-            streams=peer.accept_bi(),if jobs.len()<8=>{
+            streams=peer.accept_bi(),if jobs.len()<REQUESTS=>{
                 let (tx,rx)=streams.map_err(|_|Error::Offline)?;
                 jobs.spawn(handle(peer.clone(),gate.clone(),tx,rx));
             }

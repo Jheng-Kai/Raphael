@@ -219,6 +219,15 @@ impl<C: CoreApi> Remote<C> {
     }
 }
 
+impl<C> Remote<C> {
+    async fn leave(&self) {
+        let _ = tokio::time::timeout(Duration::from_secs(3), async {
+            self.state.lock().await.stop().await
+        })
+        .await;
+    }
+}
+
 fn changed() {
     commands::tell_main_window(MainEvent::PhoneChanged)
 }
@@ -318,7 +327,7 @@ pub fn start(app: &AppHandle) {
 
 pub fn quit(app: &AppHandle) {
     if let Some(remote) = app.try_state::<Arc<Remote>>() {
-        tauri::async_runtime::block_on(async { remote.state.lock().await.stop().await });
+        tauri::async_runtime::block_on(remote.leave());
     }
 }
 

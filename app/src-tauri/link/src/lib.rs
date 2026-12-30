@@ -20,16 +20,24 @@ fn publication() -> AddrFilter {
     AddrFilter::relay_only()
 }
 
-fn transport() -> QuicTransportConfig {
-    QuicTransportConfig::builder()
+fn transport(computer: bool) -> QuicTransportConfig {
+    let config = QuicTransportConfig::builder()
         .default_path_max_idle_timeout(std::time::Duration::from_secs(4))
-        .default_path_keep_alive_interval(std::time::Duration::from_secs(1))
+        .default_path_keep_alive_interval(std::time::Duration::from_secs(1));
+    if !computer {
+        return config.build();
+    }
+    config
+        .max_concurrent_uni_streams(0u32.into())
+        .max_concurrent_bidi_streams((1 + computer::REQUESTS as u32).into())
+        .receive_window((wire::REQUEST as u32).into())
+        .datagram_receive_buffer_size(None)
         .build()
 }
 
 pub async fn bind(key: SecretKey, computer: bool, offline: bool) -> Result<Endpoint> {
     let mut builder = Endpoint::builder(presets::Minimal)
-        .transport_config(transport())
+        .transport_config(transport(computer))
         .secret_key(key);
     if computer {
         builder = builder.alpns(vec![ALPN.to_vec()]);

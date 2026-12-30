@@ -189,7 +189,7 @@ pub trait Desk: Send + Sync {
         turn_id: Option<u64>,
     ) -> JoinHandle<Result<Value, RpcError>>;
     fn voice_composed(&self, member: u64, conversation: u64, extra: VoiceExtra) -> bool;
-    fn open_question(&self) -> Option<AskPrompt>;
+    fn open_questions(&self) -> Vec<AskPrompt>;
     fn answer(&self, confirmation: Confirmation) -> bool;
 }
 
@@ -1975,8 +1975,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> Desk
         self.accept_answer(confirmation)
     }
 
-    fn open_question(&self) -> Option<AskPrompt> {
-        DictationController::open_question(self)
+    fn open_questions(&self) -> Vec<AskPrompt> {
+        DictationController::open_questions(self)
     }
 }
 

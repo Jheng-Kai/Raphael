@@ -224,6 +224,40 @@ async fn phone_and_window_share_one_armed_answer() {
 }
 
 #[tokio::test]
+async fn a_phone_finds_and_answers_each_of_two_open_questions() {
+    let core = FakeCore::with("agent.confirm", silent());
+    core.script("agent.confirm", Ok(silent()));
+    let (c, _) = listening(core);
+    for (turn, id) in [("one", "c-1"), ("two", "c-2")] {
+        let mut notice = pushed(turn, id, 0);
+        notice.params["confirm"]["facts"] =
+            json!({"area":"files","action":"read","target":"plans.txt"});
+        notice.params["confirm"]["phone"] =
+            json!({"id":id,"state":"pending","digest":id.repeat(8)});
+        hear(&c, notice).await;
+    }
+    let desk = DeskHandle(Arc::new(c.clone()));
+    assert_eq!(crate::conversation::find(Some(&desk), "c-3"), None);
+    for id in ["c-2", "c-1"] {
+        let shown = crate::conversation::find(Some(&desk), id).unwrap();
+        assert_eq!(shown.phone.unwrap()["digest"], id.repeat(8));
+        let answer = Confirmation {
+            origin: Origin::Phone,
+            id: id.into(),
+            approved: true,
+            always: false,
+            typed: None,
+            drafts: None,
+            groups: None,
+        };
+        crate::conversation::answer(Some(&desk), answer).unwrap();
+        settle().await;
+        assert_eq!(crate::conversation::find(Some(&desk), id), None);
+    }
+    assert_eq!(c.core().count("agent.confirm"), 2);
+}
+
+#[tokio::test]
 async fn unclassified_questions_stay_at_the_computer() {
     let (c, _) = listening(FakeCore::with("agent.confirm", silent()));
     hear(&c, pushed("turn", "closed", 0)).await;

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import hashlib
 import json
 import platform
@@ -6,7 +7,7 @@ from pathlib import Path
 
 from . import keychain
 from .agent.phone_questions import PHONE, background_card, contains_secret, draft_allowed
-from .protocol import invalid_params
+from .protocol import RpcError, invalid_params
 from .phone_files import download, library
 from .phone_members import capabilities, edit_member, routines
 from .phone_models import models
@@ -96,6 +97,10 @@ class Remote:
         connection = (peer, request.get("connection"))
         if method == "link.closed":
             await asyncio.gather(self.recordings.close(connection), self.views.close(connection))
+            for token in [key for key, owner in self.uploads.items() if owner == connection]:
+                del self.uploads[token]
+                with contextlib.suppress(RpcError):
+                    await app.call("attachments.upload", {"action": "abort", "token": token})
             return {}
         if method in ("viewer.open", "viewer.renew", "viewer.close", "viewer.frame", "viewer.control", "viewer.input"):
             return await self.views.call(connection, method, params)
@@ -153,11 +158,11 @@ class Remote:
             return await rooms(app, method, params)
         if method == "attachments.upload":
             token = params.get("token")
-            if params["action"] != "begin" and self.uploads.get(token) != peer:
+            if params["action"] != "begin" and self.uploads.get(token) != connection:
                 raise invalid_params("unavailable upload")
             result = await app.call(method, params)
             if params["action"] == "begin":
-                self.uploads[result["token"]] = peer
+                self.uploads[result["token"]] = connection
             elif params["action"] in ("finish", "abort"):
                 del self.uploads[token]
                 if "stored_id" in result:

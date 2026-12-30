@@ -124,7 +124,10 @@ async fn disabled_has_no_endpoint_and_removal_closes_every_stream() {
             Err(Error::Unauthorized)
         );
         remote.core.down.store(true, Ordering::Relaxed);
-        assert!(phone.request("members.list", json!({})).await.is_err());
+        assert_eq!(
+            phone.request("members.list", json!({})).await,
+            Err(Error::Offline)
+        );
         remote.core.down.store(false, Ordering::Relaxed);
         remote.ready().await.unwrap();
         events::core(CORE_RESTARTED, &Value::Null);
@@ -408,6 +411,19 @@ async fn an_answer_given_while_the_phone_sleeps_holds_when_it_returns() {
         .await
         .unwrap();
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn quitting_does_not_wait_for_a_core_that_never_answers() {
+    let remote = Remote {
+        desk: None,
+        core: Arc::new(Core::default()),
+        state: Mutex::default(),
+    };
+    let _reading = remote.state.lock().await;
+    timeout(Duration::from_secs(5), remote.leave())
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

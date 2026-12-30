@@ -170,22 +170,87 @@ async fn only_known_keys_get_streams_and_removal_cancels_pending_work() {
 }
 
 #[tokio::test]
+async fn strangers_that_never_read_keep_no_place_from_a_paired_phone() {
+    timeout(Duration::from_secs(20), async {
+        let host = bind(SecretKey::generate(), true, true).await.unwrap();
+        let endpoint = bind(SecretKey::generate(), false, true).await.unwrap();
+        let hostile = Endpoint::builder(presets::Minimal)
+            .transport_config(
+                QuicTransportConfig::builder()
+                    .stream_receive_window(0u32.into())
+                    .build(),
+            )
+            .relay_mode(RelayMode::Disabled)
+            .clear_ip_transports()
+            .bind_addr("127.0.0.1:0")
+            .unwrap()
+            .bind()
+            .await
+            .unwrap();
+        let gate = Arc::new(TestGate {
+            allowed: endpoint.id(),
+            peer: Mutex::default(),
+            started: Default::default(),
+            finished: Default::default(),
+        });
+        let server = tokio::spawn(serve(host.clone(), gate, Arc::new(Events::default())));
+        let mut held = Vec::new();
+        for _ in 0..40 {
+            let peer = hostile.connect(host.addr(), ALPN).await.unwrap();
+            let (mut tx, rx) = peer.open_bi().await.unwrap();
+            wire::write(&mut tx, &wire::Hello::new(0, None), wire::HELLO)
+                .await
+                .unwrap();
+            held.push((peer, tx, rx));
+        }
+        let (last, ..) = held.last().unwrap();
+        let brief = Duration::from_millis(200);
+        assert!(timeout(brief, last.open_uni()).await.is_err());
+        let mut streams = Vec::new();
+        while let Ok(stream) = timeout(brief, last.open_bi()).await {
+            streams.push(stream.unwrap());
+        }
+        assert_eq!(streams.len(), computer::REQUESTS);
+        assert_eq!(last.max_datagram_size(), None);
+        let phone = Phone::start(endpoint.clone(), host.addr(), None, 0);
+        timeout(Duration::from_secs(5), phone.connected())
+            .await
+            .unwrap()
+            .unwrap();
+        for (peer, ..) in &held {
+            peer.closed().await;
+        }
+        for n in 0..30 {
+            assert_eq!(phone.request("list", json!(n)).await.unwrap(), n);
+        }
+        let large = json!("a".repeat(1_398_104));
+        assert_eq!(phone.request("list", large.clone()).await.unwrap(), large);
+        host.close().await;
+        server.await.unwrap();
+        endpoint.close().await;
+        hostile.close().await;
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn a_dead_direct_path_falls_back_to_the_relay_in_the_same_session() {
     timeout(Duration::from_secs(20), async {
         let (map, _, _server) = iroh::test_utils::run_relay_server_with(false)
             .await
             .unwrap();
-        let build = |ip: &str| {
+        let build = |ip: &str, computer| {
             Endpoint::builder(presets::Minimal)
-                .transport_config(transport())
+                .transport_config(transport(computer))
                 .clear_ip_transports()
                 .bind_addr(ip)
                 .unwrap()
                 .relay_mode(RelayMode::Custom(map.clone()))
                 .ca_tls_config(iroh::tls::CaTlsConfig::insecure_skip_verify())
         };
-        let host = build("127.0.0.1:0").alpns(vec![ALPN.to_vec()]).bind().await.unwrap();
-        let client = build("[::1]:0").bind().await.unwrap();
+        let host = build("127.0.0.1:0", true).alpns(vec![ALPN.to_vec()]).bind().await.unwrap();
+        let client = build("[::1]:0", false).bind().await.unwrap();
         host.online().await;
         client.online().await;
         let gate = Arc::new(TestGate {
