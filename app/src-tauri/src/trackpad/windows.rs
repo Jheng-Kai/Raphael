@@ -194,7 +194,7 @@ fn under_pointer(hwnd: HWND) -> bool {
     unsafe { GetCursorPos(&mut at).is_ok() && GetAncestor(WindowFromPoint(at), GA_ROOT) == hwnd }
 }
 
-pub(super) fn watch(window: &tauri::WebviewWindow) {
+pub fn watch(window: &tauri::WebviewWindow) {
     if let Err(error) = window.hwnd().map_err(|e| e.to_string()).and_then(attach) {
         log::warn!("trackpad: no finger reports, a swipe ends by its pause: {error}");
     }
