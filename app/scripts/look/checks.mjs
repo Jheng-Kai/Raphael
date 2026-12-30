@@ -6608,10 +6608,10 @@ export function checkRendered(name, context = {}) {
       const find = document.querySelector('.ob-find input#ob-tools-find');
       require(find && visible(find) && find.getAttribute('aria-label'), "a search box is above the tools");
       const groups = [...document.querySelectorAll('[data-ob-group]')].map(group => group.dataset.obGroup);
-      require(groups[0] === "popular" && groups.includes("accounts"), `熱門 comes first, then the kinds (${groups.join(", ")})`);
-      const popular = [...document.querySelectorAll('[data-ob-group="popular"] .ob-tile')].map(item => item.dataset.item);
-      require(popular.slice(0, 3).join() === "chatgpt,claude,codex", `熱門 is ChatGPT, Claude Code and Codex first (${popular.join(", ")})`);
-      require(!popular.includes("openrouter") && !document.querySelector('#ob-key-input, [data-ob="key-replace"], [data-item="openrouter"]'), "the guide asks for no OpenRouter key of its own");
+      require(groups[0] === "agents" && groups[1] === "official", `the AI agents come first, then the kinds (${groups.join(", ")})`);
+      const agents = [...document.querySelectorAll('[data-ob-group="agents"] .ob-tile')].map(item => item.dataset.item);
+      require(agents.slice(0, 3).join() === "chatgpt,claude,codex", `the agents are ChatGPT, Claude Code and Codex first (${agents.join(", ")})`);
+      require(!document.querySelector('#ob-key-input, [data-ob="key-replace"], [data-item="openrouter"]'), "the guide asks for no OpenRouter key of its own");
       require(!document.querySelector('.ob-tile.wide'), "no tile is wider than the others while nothing is being typed");
     }
     if (expected) require(JSON.stringify(items.map(item => item.dataset.item)) === JSON.stringify(expected), `the items are ${expected.join(", ")}: ${items.map(item => item.dataset.item).join(", ")}`);
@@ -6766,14 +6766,21 @@ export function checkRendered(name, context = {}) {
     require(box.bottom <= grid.getBoundingClientRect().top, "its card comes before the apps");
     require(box.top >= document.querySelector('#ob-find').getBoundingClientRect().bottom, "its card is under the search box");
     const title = document.querySelector('[data-ob-services-title]');
+    if (card.classList.contains('on')) {
+      require(visible(card.querySelector('.ob-tick')) && !card.querySelector('button, input'), "once connected its card stays with a check and nothing to press");
+      return { check: name, connected: true };
+    }
     require(title?.textContent.trim() === "不用 Composio 也能連接", `the apps under it are named as needing no Composio: ${title?.textContent}`);
     const field = card.querySelector('#ob-composio-input');
     if (field) {
       require(field.type === "password" && visible(card.querySelector('[data-ob="composio-paste"]')) && visible(card.querySelector('[data-ob="composio-cancel"]')), "its key is typed in the card, masked, with 貼上 and 取消");
       require(card.querySelector('.ds').textContent.includes("API Keys"), "while the key is typed the card says where to find it");
+      const site = card.querySelector('.ob-aside-act [data-act="open-url"]');
+      require(visible(site) && site.getBoundingClientRect().bottom <= field.getBoundingClientRect().top, "a button above the field opens Composio's key page");
     } else {
       const open = card.querySelector('[data-ob="composio-open"]');
-      require(visible(open) && open.textContent.trim() === "連接", "its card has 連接 on its right");
+      require(visible(open) && open.textContent.trim() === "連線", "its card has 連線 on its right");
+      require(card.querySelectorAll('.ob-marks .mono').length === 4, "its card shows the marks of apps it brings");
     }
     return { check: name, entering: !!field };
   }

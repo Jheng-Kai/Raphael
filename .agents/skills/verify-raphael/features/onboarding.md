@@ -14,7 +14,7 @@ R-GUIDE-02. In `onboarding-services` compare expired sign-in, missing key, failu
 
 While the guide is up the window is the card itself: guide-window.ts
 sizes it to 1080 x 720 under the control strip (on a screen
-whose free area is smaller it takes that area less a 32 px edge, never below the app's 512 x 520), centres it,
+whose free area is smaller it takes that area less a 32 px edge, never below 720 x 480), centres it,
 turns off resizing and maximizing (no maximize
 button, no resize edges, a double-click on the strip does nothing) and, when the guide ends, gives back only the resizing and
 maximizing: the window keeps the size and place the guide had, so the step into the app is a step into a page and not a new
@@ -62,9 +62,9 @@ Settings has no tour entry;
    slimes on this step: the slime being made is the picture.
 2. **AI tools** (`onboarding-tools`): a store (every
    tool equal, never ordered by what one owner set up). A search box (typos forgiven, R-FIND-01),
-   then `onboarding.popular` ("Popular"), the same for everyone (`POPULAR_TOOLS`: ChatGPT, Claude Code, Codex, OpenAI,
-   Anthropic, Google Gemini), then every other tool under its kind (subscription accounts, official,
-   gateways and clouds, this computer), each kind by name. OpenRouter is a gateway among the others. The two store steps use a 900 px column.
+   then `onboarding.agents` ("AI agents"), all six in one order for everyone (ChatGPT, Claude Code, Codex, Antigravity,
+   Cursor, GitHub Copilot), then every provider under its kind (official, gateways and clouds, this computer), each kind
+   by name except that the official ones start with OpenAI, Anthropic and Google Gemini (`LEADING_PROVIDERS`). OpenRouter is a gateway among the others. The two store steps use a 900 px column.
    CLI tiles share the Settings sign-in status. An unconfirmed account has its own wording. A metered
    Claude or Codex key discloses billing before Connect and stays labelled after connection (R-CLI-SIGNIN-12,
    `app/src/main/onboarding/screens.test.ts`).
@@ -79,11 +79,14 @@ Settings has no tour entry;
    Settings > Models (`createCliBrains`).
 3. **Services** (`onboarding-services`, `onboarding-service-waiting`, `onboarding-services-composio`,
    `onboarding-composio-key`, `onboarding-composio-saved`, `onboarding-services-n8n`): a search box,
-   then, when Composio has no key, Composio's card across the step (Composio is connected first, and only
-   without it are the connectors that need no Composio shown): `providers.connect` opens its
-   masked key field with `common.cancel` ("Cancel") and `common.paste` ("Paste") in the card, and its line says where the project key is; a
-   refused key is told beside it in the store's own words, a saved one reads the store again with
-   Composio's apps and the card goes. Under it `onboarding.connBuiltin` ("Works without Composio"; `onboarding.popular` once Composio is set up)
+   then Composio's card across the step (Composio is connected first, and only
+   without it are the connectors that need no Composio shown). Without a key it recommends connecting it first, names apps it
+   brings and shows the marks of four of them; `providers.connect` opens its
+   masked key field with `common.cancel` ("Cancel") and `common.paste` ("Paste") in the card, its line says where the project key is, and
+   `onboarding.composioSite` ("Open Composio") at the card's top right opens that page in the browser (`COMPOSIO_KEYS_URL`; without a sign-in
+   Composio asks for it first and then goes on to the page); a
+   refused key is told beside the field in the store's own words, a saved one reads the store again with
+   Composio's apps. Once it has a key the card stays with a check and says how to use its apps; until the core has said which it is there is no card. Under it `onboarding.connBuiltin` ("Works without Composio"; `onboarding.popular` once Composio is set up)
    and up to eighteen popular apps that ask only a sign-in, from the built-in catalog plus the
    Composio-managed apps once it has a key. A search looks through every app the guide knows,
    whatever it asks (typed letters first, near spellings only when nothing matches, at most thirty):
@@ -146,7 +149,7 @@ real Next button from the welcome and names the first slime 小藍 in the red ho
 checks `first-slime-named`: one `members.create` kept both in a new member, the chief of staff, Raphael is unchanged, and the sidebar's first row wears them); `onboarding-services` signs in to Gmail through the managed
 connector and `onboarding-abilities` switches reading web pages off, so the rendered checks see a
 changed state. The Composio scenes start without a key: `onboarding-composio-key` types a consumer
-key (refused beside its field), `onboarding-composio-saved` a project key (the card goes and
+key (refused beside its field), `onboarding-composio-saved` a project key (the card keeps a check and
 Composio's apps join); `onboarding-services-n8n` searches n8n and opens its address field (check
 `onboarding-composio` for the card). Check that each tile is one row with its mark in its square,
 its name, one line and its control on the right inside it, that the tiles stand in three columns

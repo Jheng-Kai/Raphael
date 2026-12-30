@@ -774,8 +774,9 @@ button.ob-tile:disabled { opacity: 0.55; cursor: default; }
 .ob-tick { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: var(--r-pill); background: var(--tg-on); color: var(--tg-knob); }
 .ob-tick svg.i { width: 16px; height: 16px; }
 .ob-ic { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); }
-.ob-ic .mono.md { width: 20px; height: 20px; font-size: var(--fs-md); }
-.ob-ic .mono .i, .ob-ic .mono svg { width: 20px; height: 20px; }
+:is(.ob-ic, .ob-marks) .mono.md { width: 20px; height: 20px; font-size: var(--fs-md); }
+:is(.ob-ic, .ob-marks) .mono :is(.i, svg) { width: 20px; height: 20px; }
+.ob-marks { display: inline-flex; flex: none; align-items: center; gap: 10px; margin-inline: var(--sp-3) 4px; }
 .ob-tx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; }
 .ob-tx .nm { font-size: var(--fs-sm); line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ob-tx .ds { color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -789,7 +790,8 @@ button.ob-tile:disabled { opacity: 0.55; cursor: default; }
 .ob-ctl { display: inline-flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; }
 .ob-ctl:empty { display: none; }
 .ob-tile.entry { grid-template-columns: 36px minmax(0, 1fr); align-items: start; row-gap: var(--sp-3); padding-block: var(--sp-3); }
-.ob-tile.entry > .ob-ctl { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; }
+.ob-tile.entry > .ob-ctl { grid-column: 2 / -1; justify-content: flex-start; flex-wrap: wrap; }
+.ob-tile.entry:has(> .ob-aside-act) { grid-template-columns: 36px minmax(0, 1fr) auto; }
 .ob-tile.entry .field { flex: 1 1 200px; min-width: 0; max-width: 360px; }
 .ob-tile.entry > .ob-ctl:has(> .field) > .btn { min-height: var(--h-field); }
 .ob-get { white-space: nowrap; }

@@ -552,7 +552,7 @@ describe("step 2: the services", () => {
 
   test("offers the popular apps of the store, managed ones first among the popular", async () => {
     await toServices();
-    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion", "github"]);
+    expect([...root.querySelectorAll("[data-ob-services] .ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion", "github"]);
   });
 
   test("a managed app signs in through the managed connector and says connected", async () => {
@@ -646,7 +646,7 @@ describe("step 2: the services", () => {
     const commit = startComposition(find, "git");
     expect(root.querySelector("#ob-find")).toBe(find);
     commit();
-    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["github"]);
+    expect([...root.querySelectorAll("[data-ob-services] .ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["github"]);
     expect(root.querySelector("#ob-find")).toBe(find);
     await press('[data-item="github"][data-ob="conn-login"]');
     expect(root.querySelector<HTMLInputElement>("#ob-find")!.value).toBe("git");
@@ -655,7 +655,7 @@ describe("step 2: the services", () => {
     const again = root.querySelector<HTMLInputElement>("#ob-find")!;
     again.value = "zzz";
     again.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(root.querySelector(".ob-tile")).toBeNull();
+    expect(root.querySelector("[data-ob-services] .ob-tile")).toBeNull();
     expect(text("[data-ob-services] .ob-state")).toBe("No service matches");
   });
 
@@ -679,7 +679,7 @@ describe("step 2: the services", () => {
     await press('[data-ob="next"]');
     expect(root.dataset.step).toBe("services");
     expect(root.querySelector(".spin")).toBeNull();
-    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion", "github"]);
+    expect([...root.querySelectorAll("[data-ob-services] .ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion", "github"]);
     expect(api.integrationsCatalog).toHaveBeenCalledTimes(1);
   });
 
@@ -692,7 +692,7 @@ describe("step 2: the services", () => {
     answer({ services: [entry("notion", "Notion")] });
     await flush();
     expect(root.querySelector(".spin")).toBeNull();
-    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion"]);
+    expect([...root.querySelectorAll("[data-ob-services] .ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion"]);
     expect(api.integrationsCatalog).toHaveBeenCalledTimes(1);
   });
 
@@ -718,7 +718,7 @@ describe("step 2: the services", () => {
     expect(root.querySelector('[data-item="notion"]')).not.toBeNull();
     answer({ services: [entry("notion", "Notion"), entry("github", "GitHub")] });
     await flush();
-    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion", "github"]);
+    expect([...root.querySelectorAll("[data-ob-services] .ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion", "github"]);
   });
 
   test("a store that never answers offers another try instead of spinning on", async () => {
@@ -782,7 +782,7 @@ describe("step 2: the services", () => {
     expect(api.connectorsCatalog).not.toHaveBeenCalled();
   });
 
-  test("Composio's key is typed in its card; once saved its apps join the list and the card goes", async () => {
+  test("Composio's key is typed in its card; once saved its apps join the list and the card keeps a check", async () => {
     api.connectorsStatus.mockResolvedValueOnce({ composio_configured: false, connectors: [] });
     api.connectorsSetKey.mockResolvedValue({ configured: true });
     await toServices();
@@ -793,8 +793,9 @@ describe("step 2: the services", () => {
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await flush();
     expect(api.connectorsSetKey).toHaveBeenCalledWith("ak_synthetic");
-    expect(root.querySelector(".ob-composio")).toBeNull();
-    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion", "github"]);
+    expect(root.querySelector(".ob-composio .ob-tick")).not.toBeNull();
+    expect(root.querySelector("#ob-composio-input")).toBeNull();
+    expect([...root.querySelectorAll("[data-ob-services] .ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["gmail", "notion", "github"]);
   });
 
   test("a refused Composio key is told beside its field, which stays open", async () => {
@@ -866,7 +867,7 @@ describe("step 2: the services", () => {
     const find = root.querySelector<HTMLInputElement>("#ob-find")!;
     find.value = "n8n";
     find.dispatchEvent(new Event("input", { bubbles: true }));
-    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["n8n"]);
+    expect([...root.querySelectorAll("[data-ob-services] .ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["n8n"]);
     await press('[data-ob="server-open"][data-service="n8n"]');
     await press('[data-ob="server-add"]');
     expect(api.integrationsAdd).not.toHaveBeenCalled();
