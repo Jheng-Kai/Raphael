@@ -95,9 +95,10 @@ async def test_a_message_from_the_paired_phone_opens_nothing_on_the_computers_sc
     hub, host = local_hub(conn)
     rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
     rig.settings.set("action_mode", "bypass")
-    client.chats = [chat("Opening it.", ("local__local_exec", {"command": OPENS})), chat("Nobody is there to see it.")]
+    client.chats = [chat("Opening it.", ("local__local_exec", {"command": OPENS})), chat("Nobody is there to see it."),
+                    chat("I left it closed.")]
     await phone_of(rig)(method, request_id="open", **{words: "Open it on my computer"})
-    await until(lambda: len(client.chat_calls) == 2)
+    await until(lambda: len(client.chat_calls) == 3)
     host.execute.assert_not_awaited()
-    [told] = [message["content"] for message in client.chat_calls[-1]["messages"] if message["role"] == "tool"]
+    [told] = [message["content"] for message in client.chat_calls[1]["messages"] if message["role"] == "tool"]
     assert f"`{OPENS}` was not run" in told
