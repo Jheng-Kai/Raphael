@@ -1,3 +1,6 @@
+#[cfg(windows)]
+mod touchpad;
+
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -5,8 +8,17 @@ pub struct Fingers {
     pub down: bool,
 }
 
+fn tell(down: bool) {
+    crate::commands::tell_main_window(crate::commands::MainEvent::Trackpad(Fingers { down }));
+}
+
+#[cfg(windows)]
+pub fn watch(window: &tauri::WebviewWindow) {
+    touchpad::watch(window);
+}
+
 #[cfg(target_os = "macos")]
-pub fn watch() {
+pub fn watch(_window: &tauri::WebviewWindow) {
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
@@ -17,8 +29,7 @@ pub fn watch() {
         if !event.is_null() {
             let phase: usize = unsafe { msg_send![&*event, phase] };
             if let Some(down) = resting(phase) {
-                let fingers = Fingers { down };
-                crate::commands::tell_main_window(crate::commands::MainEvent::Trackpad(fingers));
+                tell(down);
             }
         }
         event

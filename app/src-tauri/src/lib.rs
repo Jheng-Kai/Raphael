@@ -293,8 +293,9 @@ pub fn run() {
             let device = commands::load_device_settings(app.handle());
 
             create_main_window(app.handle(), &device)?;
-            #[cfg(target_os = "macos")]
-            trackpad::watch();
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                trackpad::watch(&window);
+            }
             log::info!(
                 "start-up: main window created {} ms after launch",
                 launched_at.elapsed().as_millis()

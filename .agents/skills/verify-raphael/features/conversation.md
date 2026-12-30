@@ -2000,7 +2000,8 @@ column), under 1120 px (it lies over the conversation), with a second press and 
 ## Times of messages
 
 R-UI-217, R-UI-219: `message-swipe.ts` on every conversation's scroller hands a swipe to the left to `message-times.ts` and one to
-the right to the reply under the pointer. `trackpad.rs` tells the page when fingers rest on the trackpad and when they lift, and
+the right to the reply under the pointer. `trackpad.rs` tells the page when fingers rest on the trackpad and when they lift
+(macOS from the scroll's phases, Windows in `trackpad/touchpad.rs` from the precision touchpad's own reports), and
 `trackpad.ts` keeps it with the glide that leaves at the fingers' speed. Left: the owner's bubbles follow, the times come in at the
 right and leave 1.5 s after the lift, or with the fingers. Right: an arrow shows, and past 56 px the lift quotes the reply. Rest the
 fingers for some seconds in both while a member speaks: nothing may go back or jump. Try both in the main conversation, a
