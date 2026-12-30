@@ -93,6 +93,13 @@ describe("the page's responsive sizes", () => {
     expect(css).toMatch(/\.thread \.day \{[^}]*align-self: stretch; text-align: center;/);
   });
 
+  test("the date line and the times of a swipe are written in the same small letters", () => {
+    const css = strip(agent);
+    expect(css).toContain(".message-times, .thread .day { color: var(--text-2); font: var(--weight-medium) var(--pa-day)/1.6 var(--ui); }");
+    expect(css).toContain("--pa-day: var(--fs-2xs);");
+    for (const own of css.matchAll(/^(?:\.message-times|\.thread \.day) \{([^}]*)\}/gm)) expect(own[1]).not.toMatch(/font|color|line-height/);
+  });
+
   test("every token a rule reads is set, and every token set is read", () => {
     const set = new Set([...block![2].matchAll(/--(pa-[\w-]+):/g)].map((m) => m[1]));
     const used = new Set([...both.matchAll(/var\(--(pa-[\w-]+)\)/g)].map((m) => m[1]));
