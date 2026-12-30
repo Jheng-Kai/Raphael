@@ -30,20 +30,23 @@ const moverOf = (message: HTMLElement): HTMLElement => message.querySelector<HTM
 
 interface ReplySlide extends Slide { readonly message: HTMLElement; leave(): number }
 
-function replySlide(scroller: HTMLElement, message: HTMLElement, reply: SwipeReply, from: number): ReplySlide {
-  let mover = moverOf(message);
-  const base = scroller.getBoundingClientRect(), { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
-  const bubble = (message.querySelector(".ans, .rich-block") ?? mover).getBoundingClientRect(), box = mover.getBoundingClientRect();
-  const first = base.top + (parseFloat(scrollPaddingTop) || 0), last = base.bottom - (parseFloat(scrollPaddingBottom) || 0);
+function replyMark(scroller: HTMLElement): HTMLElement {
   const mark = document.createElement("span");
   mark.className = "message-swipe-reply";
   mark.setAttribute("aria-hidden", "true");
   mark.innerHTML = ico("reply");
+  scroller.append(mark);
+  return mark;
+}
+
+function replySlide(scroller: HTMLElement, mark: HTMLElement, message: HTMLElement, reply: SwipeReply, from: number): ReplySlide {
+  let mover = moverOf(message);
+  const base = scroller.getBoundingClientRect(), { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
+  const bubble = (message.querySelector(".ans, .rich-block") ?? mover).getBoundingClientRect(), box = mover.getBoundingClientRect();
+  const first = base.top + (parseFloat(scrollPaddingTop) || 0), last = base.bottom - (parseFloat(scrollPaddingBottom) || 0);
   mark.style.left = `${Math.round(bubble.left - base.left)}px`;
   mark.style.top = `${Math.round((Math.max(box.top, first) + Math.min(box.bottom, last)) / 2 - base.top + scroller.scrollTop)}px`;
-  scroller.classList.add("has-swipe");
-  scroller.append(mark);
-  let travel = from, x = from, done = false, timer = 0;
+  let travel = from, x = from, done = false, gone = false, timer = 0;
 
   const put = (to: number, by?: Glide): void => {
     x = to;
@@ -52,7 +55,7 @@ function replySlide(scroller: HTMLElement, message: HTMLElement, reply: SwipeRep
     mark.style.opacity = String(Math.min(1, x / PULL));
     mark.classList.toggle("is-ready", x >= PULL);
   };
-  const clear = (): void => { clearTimeout(timer); unwatch(); release(mover); mark.remove(); scroller.classList.remove("has-swipe"); };
+  const clear = (): void => { clearTimeout(timer); unwatch(); release(mover); mark.removeAttribute("style"); gone = true; };
   const home = (from: number, speed = 0): void => {
     const by = glide(from, 0, speed);
     put(0, by);
@@ -86,15 +89,15 @@ function replySlide(scroller: HTMLElement, message: HTMLElement, reply: SwipeRep
     },
     letGo,
     leave() {
-      const stands = mark.isConnected ? standsAt(mover) : 0;
-      if (mark.isConnected) clear();
+      const stands = gone ? 0 : standsAt(mover);
+      if (!gone) clear();
       return Math.max(0, Math.min(PULL, stands));
     },
   };
 }
 
 export function messageSwipe(scroller: HTMLElement, reply?: SwipeReply): void {
-  const times = messageTimes(scroller), pull = speedometer();
+  const times = messageTimes(scroller), mark = reply && replyMark(scroller), pull = speedometer();
   let way: "unsure" | "across" | "along" | "mouse" = "unsure", slide: Slide | null = null, answer: ReplySlide | null = null;
   let x = 0, y = 0, last = -Infinity, pace = 0, timer = 0, touch = trackpad.touch;
   let unhear = (): void => {};
@@ -105,9 +108,9 @@ export function messageSwipe(scroller: HTMLElement, reply?: SwipeReply): void {
     if (slidesItself(target, scroller)) return null;
     if (x > 0) return times;
     const message = reply && replyUnder(target, event.clientY);
-    if (!message || !reply.can(message)) return null;
+    if (!mark || !message || !reply.can(message)) return null;
     const stands = answer?.leave() ?? 0;
-    return answer = replySlide(scroller, message, reply, answer?.message === message ? stands : 0);
+    return answer = replySlide(scroller, mark, message, reply, answer?.message === message ? stands : 0);
   }
 
   function letGo(): void {

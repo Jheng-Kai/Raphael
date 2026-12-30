@@ -2006,7 +2006,7 @@ the right to the reply under the pointer. `trackpad.rs` tells the page when fing
 right and leave 1.5 s after the lift, or with the fingers. Right: an arrow shows, and past 56 px the lift quotes the reply. Rest the
 fingers for some seconds in both while a member speaks: nothing may go back or jump. Try both in the main conversation, a
 side chat at 300 and 720 px, a group and its thread, over a wide table (it slides instead) and with a mouse wheel (nothing moves). Only
-real wheel events with momentum show whether it lags. R-UI-220: look at a new day, a 15 minute pause and a late reply.
+real wheel events with momentum in a long conversation show whether it lags: any element added to it or class changed on it restyles all of it. R-UI-220: look at a new day, a 15 minute pause and a late reply.
 
 ## What's new after an update
 

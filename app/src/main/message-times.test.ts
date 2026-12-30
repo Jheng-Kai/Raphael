@@ -39,8 +39,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
-const layer = (): HTMLElement | null => scroller.querySelector<HTMLElement>(".message-times");
-const labels = (): string[] | null => layer() && [...layer()!.children].map(label => label.textContent!);
+const layer = (): HTMLElement | null => scroller.querySelector<HTMLElement>(".message-times[style]");
+const labels = (): string[] | null => layer() && [...layer()!.shadowRoot!.children].map(label => label.textContent!);
 const wheel = (target: Element, deltaX: number, deltaY = 0, clientY = 120): void => {
   const event = new WheelEvent("wheel", { deltaX, deltaY, bubbles: true });
   Object.defineProperties(event, { timeStamp: { value: Date.now() }, clientY: { value: clientY } });
@@ -116,7 +116,7 @@ test("a short pull that is let go goes back at once", () => {
 });
 
 test("each time stands at the middle of its bubble, once for things side by side and only for what is in view", () => {
-  const tops = (): string[] => [...scroller.querySelectorAll<HTMLElement>(".message-times > span")].map(label => label.style.top);
+  const tops = (): string[] => [...layer()!.shadowRoot!.querySelectorAll<HTMLElement>("span")].map(label => label.style.top);
   const again = (): void => { vi.advanceTimersByTime(STILL_MS + TIMES_HOLD_MS + GLIDE_MS); wheel(mine, 5); };
   scroller.querySelector(".thread")!.insertAdjacentHTML("beforeend", [200, 200, 900].map(top => `<li class="late" data-top="${top}"${timeMark(at(15, 1))}></li>`).join(""));
   scroller.querySelectorAll<HTMLElement>(".late").forEach(late => { late.getBoundingClientRect = () => new DOMRect(0, Number(late.dataset.top), 300, 40); });
@@ -256,7 +256,7 @@ test("a message half under the header moves with the others, and one wholly unde
   expect([labels(), mine.style.translate]).toEqual([[formatTime(at(14, 36))], "-5px 0"]);
 });
 
-const arrow = (): HTMLElement | null => scroller.querySelector<HTMLElement>(".message-swipe-reply");
+const arrow = (): HTMLElement | null => scroller.querySelector<HTMLElement>(".message-swipe-reply[style]");
 
 test("a reply swiped to the right moves with an arrow at its left, and letting go answers it", () => {
   swipe(answer, -10, 4);
@@ -268,6 +268,19 @@ test("a reply swiped to the right moves with an arrow at its left, and letting g
   expect([replied, answer.style.translate]).toEqual([["1:answer"], "0px 0"]);
   vi.advanceTimersByTime(GLIDE_MS);
   expect([arrow(), answer.style.translate, answer.style.willChange, scroller.className]).toEqual([null, "", "", "ra-scroll"]);
+});
+
+test("a swipe either way adds nothing to the conversation and changes no class of it, so a long one starts at once", () => {
+  const seen = new MutationObserver(() => {});
+  seen.observe(scroller, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  const inConversation = (): unknown[] => seen.takeRecords().filter(({ type, target }) => type === "childList" || !(target as Element).closest(".message-swipe-reply"));
+  swipe(mine, 20, 6);
+  expect([labels()?.length, inConversation()]).toEqual([2, []]);
+  vi.advanceTimersByTime(STILL_MS + TIMES_HOLD_MS + 2 * GLIDE_MS);
+  swipe(answer, -10, 6);
+  expect([labels(), arrow()!.classList.contains("is-ready"), inConversation()]).toEqual([null, true, []]);
+  vi.advanceTimersByTime(REST_MS + GLIDE_MS);
+  expect([arrow(), inConversation()]).toEqual([null, []]);
 });
 
 test("a long swipe answers once, and one slid back or let go early answers nothing", () => {
@@ -319,7 +332,7 @@ test("the owner's own message, what cannot be answered and a page without a mess
   messageSwipe(page);
   vi.advanceTimersByTime(500);
   swipe(page.querySelector(".ans")!, -10, 8);
-  expect(document.querySelector(".message-swipe-reply")).toBeNull();
+  expect(document.querySelector(".message-swipe-reply[style]")).toBeNull();
 });
 
 const redraw = async (part: HTMLElement): Promise<HTMLElement> => {
@@ -359,5 +372,5 @@ test("a reply drawn anew under resting fingers stays pulled, and the lift answer
   followTrackpad({ type: "Trackpad", down: false });
   expect(replied).toEqual(["1:answer"]);
   vi.advanceTimersByTime(GLIDE_MS);
-  expect([again.style.translate, scroller.querySelector(".message-swipe-reply")]).toEqual(["", null]);
+  expect([again.style.translate, arrow()]).toEqual(["", null]);
 });
