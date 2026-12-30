@@ -4,6 +4,7 @@ pub mod events;
 mod pairing;
 mod picture;
 mod requests;
+mod stores;
 #[cfg(test)]
 mod tests;
 
@@ -20,6 +21,7 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+use stores::Stores;
 use tauri::{AppHandle, Manager, Webview};
 use tokio::sync::Mutex;
 
@@ -67,18 +69,11 @@ impl State {
 pub struct Remote<C = CoreProcess> {
     desk: Option<crate::dictation::DeskHandle>,
     core: Arc<C>,
-    state: Mutex<State>,
+    state: Arc<Mutex<State>>,
+    stores: Arc<Stores>,
 }
 
 impl<C: CoreApi> Remote<C> {
-    async fn save(&self, doc: &Document) -> Result<()> {
-        self.core
-            .call("remote.write", json!(doc))
-            .await
-            .map_err(|_| Error::Offline)?;
-        Ok(())
-    }
-
     async fn load(self: &Arc<Self>, state: &mut State) -> Result<()> {
         if state.document.is_none() {
             let value = self
@@ -253,19 +248,17 @@ impl<C: CoreApi> Gate for Remote<C> {
             }
             state = self.state.lock().await;
         }
-        let mut doc = state.document.clone().ok_or(Error::Unauthorized)?;
-        let device = doc
-            .phones
-            .iter_mut()
-            .find(|p| p.key == key)
-            .ok_or(Error::Unauthorized)?;
         if state.endpoint.is_none() || peer.close_reason().is_some() {
             return Err(Error::Unauthorized);
         }
-        device.seen = now();
-        self.save(&doc).await?;
-        state.document = Some(doc);
+        state
+            .document
+            .as_mut()
+            .and_then(|doc| doc.phones.iter_mut().find(|p| p.key == key))
+            .ok_or(Error::Unauthorized)?
+            .seen = now();
         state.connections.attach(peer);
+        self.store_seen();
         let connection = peer.clone();
         let core = self.core.clone();
         tokio::spawn(async move {
@@ -302,7 +295,8 @@ pub fn start(app: &AppHandle) {
         desk: app
             .try_state::<crate::dictation::DeskHandle>()
             .map(|d| d.inner().clone()),
-        state: Mutex::default(),
+        state: Arc::default(),
+        stores: Arc::default(),
     });
     app.manage(remote.clone());
     tauri::async_runtime::spawn(async move {
