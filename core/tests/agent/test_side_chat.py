@@ -700,6 +700,7 @@ async def test_a_handed_over_request_starts_in_main_at_once_and_never_holds_the_
     assert any(params.get("chat_id") == key for params in told) and any("chat_id" not in params for params in told)
     [asked] = [str(call["messages"]) for call in client.chat_calls if "handed this over" in str(call["messages"])]
     assert "Is the draft reliable?" not in asked and "grants no approval" in asked
+    assert "Do only this" in asked and "never start it again" in asked
     assert "Source verified." not in "".join(map(tool_lines, client.chat_calls))
     [turn] = await rig.turns()
     assert (turn["source"], turn["scope"], turn["question"]) == ("side", "exchange", "Check the source")

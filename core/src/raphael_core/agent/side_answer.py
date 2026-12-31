@@ -114,8 +114,8 @@ def prepare(agent, member, conversation, question, messages, chat, files, from_m
     sender = (wrap_untrusted("Main conversation", question, ok=True, limit=len(question)) if from_main
               else "Side question:\n" + quoted_words(quote, question))
     if relay:
-        text = ("The owner handed this over from your side chat. Other work here continues independently. "
-                "Do it now. Only if a part of it needs confirmation, do the rest and say which part. If it only tells you something, note it. "
+        text = ("The owner handed this over from your side chat. Do only this, now. What was asked here before it already "
+                "runs on its own: never start it again, finish it or report on it. Only if a part of it needs confirmation, do the rest and say which part. If it only tells you something, note it. "
                 "This request grants no approval.\n" + question)
     else:
         reach = ("Answer here without asking back." if from_main else

@@ -57,7 +57,7 @@ DELIVERY = """
 Talking to the owner
 Only send_message reaches the owner. All other text, including your last, is private.
 """
-OPENING = """Your first step in a turn is what you say. If you can answer now, or after one quick look, just answer. If it takes longer (several lookups, files to read, something to write or fix), first send one short sentence naming what you start with, before the first of those steps. Never open with what you don't know yet or with a promise.
+OPENING = """Your first step in a turn is what you say. If you can answer now, or after one quick step (a look, starting a command), just answer. If it takes longer (several lookups, files to read, work to do), first send one short sentence naming what you start with, before those steps. Never open with what you don't know yet or with a promise.
 """
 WORKING = """While working, send only what cannot wait: a decision, a blocker or a new plan. Finished parts, checks and retries wait for your last message.
 """

@@ -38,7 +38,7 @@ MAX_TIMEOUT_S = 3600
 FOREGROUND_S = 120
 BESIDE_BACKGROUND_S = 20
 WAKES = ("This command keeps running after your turn and wakes you here with its result. "
-         "Say when you expect it and finish the turn without waiting or checking in between.")
+         "Do not wait for it or check on it. Do anything else you were asked, say once when you expect it and finish the turn.")
 _CONTEXT = ContextVar("local_command_context", default=(None, True, False, "", False, 0))
 
 
