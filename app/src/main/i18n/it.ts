@@ -792,7 +792,7 @@ export const it = {
   "brains.welcomeBody": "Le richieste idonee usano il tuo piano ChatGPT; puoi gestire l’utilizzo nelle impostazioni ChatGPT.",
   "brains.welcomeDone": "Capito",
   "learnHint.dismiss": "Capito",
-  "news.title": "Novità di Raphael {p0}", "news.reply": "Scorri a destra per rispondere", "news.replyText": "Scorri una risposta a destra sul trackpad per rispondere.",
+  "news.fingers": "Il gesto segue le dita", "news.fingersText": "Se ti fermi a metà, la conversazione resta lì. Torna indietro quando sollevi le dita dal trackpad.", "news.smooth": "Conversazioni lunghe più fluide", "news.smoothText": "Scrivere, inviare e scorrere non vanno più a scatti in una conversazione lunga.", "news.title": "Novità di Raphael {p0}", "news.reply": "Scorri a destra per rispondere", "news.replyText": "Scorri una risposta a destra sul trackpad per rispondere.",
   "news.times": "Scorri a sinistra per vedere l’ora", "news.timesText": "Scorri a sinistra sul trackpad per vedere l'ora di ogni messaggio.", "news.days": "Si vede quando è stato detto", "news.daysText": "Dopo una pausa, la conversazione mostra una riga con data e ora.",
   "news.corner": "La scorciatoia risponde in una frase", "news.cornerText": "Quando finisce ciò che hai chiesto con la scorciatoia, senti solo il risultato. La risposta completa resta nella conversazione.", "news.unread": "Nessun messaggio non letto perso", "news.unreadText": "Se un membro con messaggi non letti è fuori vista, un pulsante nella barra laterale ti ci porta.",
   "news.side": "Le chat a parte fanno di più", "news.sideText": "Modifica o ritira un messaggio e usa le competenze.",

@@ -965,7 +965,7 @@ export const en = {
   "dictionary.undo": "Undo",
   "dictionary.learned": "Added {p0} to the dictionary.",
   "learnHint.dismiss": "Got it",
-  "news.title": "What’s new in Raphael {p0}", "news.reply": "Swipe right to reply", "news.replyText": "Swipe a reply to the right on the trackpad to answer it.",
+  "news.fingers": "Swipes follow your fingers", "news.fingersText": "Rest halfway and the conversation stays there. It goes back when your fingers leave the trackpad.", "news.smooth": "Long conversations run smoother", "news.smoothText": "Typing, sending and swiping no longer stutter in a long conversation.", "news.title": "What’s new in Raphael {p0}", "news.reply": "Swipe right to reply", "news.replyText": "Swipe a reply to the right on the trackpad to answer it.",
   "news.times": "Swipe left to see times", "news.timesText": "Swipe left on the trackpad to see when each message was sent.", "news.days": "See when it was said", "news.daysText": "After a pause, the conversation shows a line with the date and time.",
   "news.corner": "The shortcut says one line", "news.cornerText": "When something you asked for with the shortcut is done, you hear only the result. The full answer stays in the conversation.", "news.unread": "No unread message missed", "news.unreadText": "When a member with unread messages is scrolled out of view, a button in the sidebar takes you there.",
   "news.side": "Side chats do more", "news.sideText": "Edit or take back a message, and use skills.",

@@ -792,7 +792,7 @@ export const ko = {
   "brains.welcomeBody": "해당되는 요청은 ChatGPT 요금제를 사용합니다. ChatGPT 설정에서 사용량을 관리할 수 있습니다.",
   "brains.welcomeDone": "확인",
   "learnHint.dismiss": "확인",
-  "news.title": "Raphael {p0}의 새로운 기능", "news.reply": "오른쪽으로 밀어 답장", "news.replyText": "트랙패드에서 답변을 오른쪽으로 밀면 바로 답장할 수 있습니다.",
+  "news.fingers": "손가락을 따라 움직여요", "news.fingersText": "밀다가 멈추면 화면도 그 자리에 머물고, 트랙패드에서 손가락을 떼면 돌아갑니다.", "news.smooth": "긴 대화도 부드럽게", "news.smoothText": "대화가 길어져도 입력하고 보내고 밀 때 더 이상 끊기지 않습니다.", "news.title": "Raphael {p0}의 새로운 기능", "news.reply": "오른쪽으로 밀어 답장", "news.replyText": "트랙패드에서 답변을 오른쪽으로 밀면 바로 답장할 수 있습니다.",
   "news.times": "왼쪽으로 밀어 시간 보기", "news.timesText": "트랙패드에서 왼쪽으로 밀면 각 메시지의 시간이 보입니다.", "news.days": "언제 한 말인지 보여요", "news.daysText": "한동안 쉬었다가 대화하면 날짜와 시간이 한 줄로 표시됩니다.",
   "news.corner": "단축키는 한마디만", "news.cornerText": "단축키로 부탁한 일이 끝나면 결과만 알려 줍니다. 전체 내용은 대화에 남습니다.", "news.unread": "읽지 않은 메시지를 놓치지 않아요", "news.unreadText": "읽지 않은 메시지가 있는 멤버가 화면 밖에 있으면 사이드바에 버튼이 나타나 바로 이동합니다.",
   "news.side": "더 많은 일을 하는 사이드 채팅", "news.sideText": "메시지를 수정하거나 취소하고 스킬도 사용할 수 있습니다.",
