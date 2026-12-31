@@ -499,8 +499,8 @@ async def prompt_page(tmp_path):
         assert await host_page.navigate(browser, tab, base + "/")
         yield browser, tab, base
     finally:
-        await browser.aclose()
         site.close()
+        await browser.aclose()
 
 
 async def page_value(browser, tab, expression, *, await_promise=False):
