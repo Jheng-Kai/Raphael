@@ -163,14 +163,14 @@ async def test_a_queued_side_message_is_withdrawn_and_a_read_one_cannot_be_taken
     first = await start(rig, "First")
     key = first["chat_id"]
     await started.wait()
-    queued = await start(rig, "Later", chat_id=key, attachments=wires(SHEET))
+    queued = await start(rig, "Withdrawn words", chat_id=key, attachments=wires(SHEET))
     assert await take_back(rig, queued) == {"deleted": 1}
     assert [entry["question"] for entry in await read(rig, key)] == ["First"]
     joined = await start(rig, "Also this", chat_id=key)
     release.set()
     await settled(rig, key)
     assert await take_back(rig, joined) == {"deleted": 0, "read": True}
-    assert "Later" not in words(client.chat_calls[-1])
+    assert "Withdrawn words" not in words(client.chat_calls[-1])
 
 
 async def test_stopping_a_side_answer_returns_the_unread_words_of_that_chat_only(make_rig, client, conn, tmp_path):

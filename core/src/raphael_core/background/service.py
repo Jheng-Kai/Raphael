@@ -160,7 +160,7 @@ HANDED_WORK_BACK = (
     "only when it failed or was not made, and say what is unfinished."
 )
 HANDLES_REQUEST = (
-    "\nName what you made or changed with one handle anyone can check: a link, otherwise its id or absolute path. No hashes and no command output. "
+    "\nName what you made or changed with one handle anyone can check: its URL, otherwise its id or absolute path. No hashes and no command output. "
     "Your summary is your own claim, and whoever asked will verify it."
 )
 
