@@ -3266,7 +3266,8 @@ third person, and what the owner reads stays in the worker's own conversation:
   member who asked (for its own work, to the place the work came from). background/handback.py takes the block out of
   everything the owner reads, a block spread over two messages and a stray tag included, and keeps it on
   `worker_tasks.handback` (migration 75). The view's answer, the asker's side, a room's report line and a parent task read
-  only that; a report without the block falls back to its first sentence without a greeting to the owner.
+  only that; a report without the block falls back to its first sentence without a greeting to the owner. The block holds at
+  most 1,000 characters and keeps its paragraphs, so a short letter or a few figures reach the asker as they were written.
 - The brief tells a peer hand-off which colleague sent it and to name the owner in the third person; work a member handed
   itself (`own_work` in `handoff_views`) is told it is no colleague's request.
 - A group chat takes nobody's side: its line names both members, `handoff.between` ("N messages between A and B"), and only the same pair in a

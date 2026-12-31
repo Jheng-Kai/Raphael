@@ -1004,7 +1004,7 @@
           "question": {
             "type": "string",
             "maxLength": 100,
-            "description": "A short question above the buttons."
+            "description": "A short question above the buttons, not asked in the message too."
           },
           "options": {
             "type": "array",

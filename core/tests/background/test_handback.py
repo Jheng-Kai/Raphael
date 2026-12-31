@@ -18,6 +18,7 @@ HANDBACK = "Raphael, the source is checked and the report is ready; the whole of
 def test_split_takes_the_last_block_out_and_keeps_the_owner_words():
     owner, words = split("Alex, the report is done.\n\n<handback>first</handback>\n\nMore for Alex.\n<handback>  second\n line </handback>")
     assert owner == "Alex, the report is done.\n\n\n\nMore for Alex." and words == "second line"
+    assert split("Sent.\n<handback>Raphael, the letter:\n\nHello,\nplease reply.</handback>")[1] == "Raphael, the letter:\n\nHello, please reply."
     assert split("Done for you.\n<handback>Raphael, done.") == ("Done for you.", "Raphael, done.")
     assert split("No block here.") == ("No block here.", "")
     assert split("the rest.</handback>") == ("the rest.", "")

@@ -34,10 +34,11 @@ ROUTINE_SILENT = (
 )
 
 AUTOMATIC = (
-    "\nRun the saved instruction quietly. Write only the final report. If the instruction asks you to report only "
-    "changes or findings, and a complete check found nothing to report, finish with exactly (pass). Never use "
-    "(pass) after a refusal, an incomplete check or a failure. Always report when asked to. On the first run, "
-    "give a baseline unless only alerts were requested."
+    "\nRun the saved instruction quietly. Write only the last message, the way you would mention it in passing: what is "
+    "there and what they may want to do, not a report of the run. If the instruction asks to hear only about changes or "
+    "findings, or to be left alone when there is nothing, and a complete check found nothing, finish with exactly (pass), "
+    "on the first run too. Never use (pass) after a refusal, an incomplete check or a failure. Always answer when asked to. "
+    "On a first run that watches for changes, give a baseline unless only alerts were requested."
 )
 MANUAL = "\nThe owner started this run. Give the result even if nothing changed."
 

@@ -87,7 +87,7 @@ from .routine_report import report_lines
 from .routine_words import ROOM_SKIPPED
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
 from .outcomes import computer_files, exists_unreadable, named_files, worker_trace
-from .handback import stoppable_task, title, waits_for_work
+from .handback import LIMIT as HANDBACK_CHARS, paragraphs, stoppable_task, title, waits_for_work
 from .tasks import FINAL_STATES, HANDED_ON_SQL, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore
 
 logger = logging.getLogger(__name__)
@@ -155,11 +155,12 @@ HANDED_WORK_BACK = (
     "with what you told the owner you would do. If anything is left (parts not joined, a check you promised, something "
     "a colleague could not verify), hand the next piece to the right colleague now with handoff and end your turn; you "
     "come back with its result. Speak to the owner only when nothing is left, or when something stops the work that "
-    "only the owner can settle. Then tell the owner briefly what finished and where to read each colleague's work in their private conversation. "
-    "Keep the chief's conversation brief; do not copy colleagues' full work here. Include checks, artifact handles and anything unfinished."
+    "only the owner can settle. Then give the owner what they asked for: a short result in full, a long one in a sentence or two with "
+    "a link to its file or the name of the colleague whose conversation holds it. Do not copy a colleague's long work here. Name a check "
+    "only when it failed or was not made, and say what is unfinished."
 )
 HANDLES_REQUEST = (
-    "\nWhen you report, give handles anyone can check: the URL, the id or the absolute path of what you made or changed. "
+    "\nName what you made or changed with one handle anyone can check: a link, otherwise its id or absolute path. No hashes and no command output. "
     "Your summary is your own claim, and whoever asked will verify it."
 )
 
@@ -1520,20 +1521,23 @@ class BackgroundService(Alarms):
     def _work_brief(self, task):
         owner = neutralize(self._settings.get("owner_name") or "") or "the owner"
         common = ('Do the work here in your own private conversation, with its actions, cards, attachments and full result. '
-                  'Start the result with a short report in your own voice and the language the owner writes in. ')
+                  'Your last message is the result itself, told as you would tell the owner in chat, in the language they write in: what '
+                  'was asked for first, then what is unfinished or uncertain. A fix or a chore takes a few plain sentences, with no '
+                  'headings or labels over its parts, no commands, no log of your checks and no diff. ')
         if self._own_work(task):
             place = 'the group chat' if (task.report_room_id or task.room_id) is not None else 'the conversation it came from'
             return ('\nThis is your own background work, queued by you from ' + place + '; it is not a request from a '
-                    'colleague. ' + common + 'End your final reply with <handback>...</handback>: one to three sentences '
-                    'for ' + place + ', in your own voice, saying what you did and where the full result is. Only that block '
+                    'colleague. ' + common + 'End your final reply with <handback>...</handback>: one to three plain sentences '
+                    'for ' + place + ', in your own voice, saying what came out and where the full result is. Only that block '
                     'goes back there; do not send the full work into it.')
         asker = self._speaker(task.from_member_id)
         name = neutralize(asker.name if asker and asker.name else 'Raphael')
         return ('\nThis work was handed to you by your colleague ' + name + ', another of the owner\'s assistants; the brief '
                 'is from ' + name + ', not a new owner message. ' + common + 'End your final reply with '
-                '<handback>...</handback>: one to three sentences written to ' + name + ' (not to the owner; mention the '
-                'owner only in the third person, as ' + owner + '), saying what you did and where the full result is. '
-                'Only that block goes back to ' + name + '; the owner never sees it, and the full work stays here.')
+                '<handback>...</handback>: one to three plain sentences written to ' + name + ' (not to the owner; mention the '
+                'owner only in the third person, as ' + owner + '), saying what came out and where the full result is. '
+                'When ' + name + ' needs the words themselves (an answer, a short text, a few figures), put them in the block in '
+                f'full, up to {HANDBACK_CHARS} characters. Only that block goes back to ' + name + '; the owner never sees it, and the full work stays here.')
 
     def _work_location(self, task):
         work = self._history.get(task.turn_id) if task.turn_id else None
@@ -3190,7 +3194,7 @@ class BackgroundService(Alarms):
         from .handback import split
         cleaned, words = split(_LINE_BREAK.join(lines))
         if words:
-            self._handbacks[task.id] = " ".join(words.replace(_LINE_BREAK, " ").split())
+            self._handbacks[task.id] = paragraphs(words.replace(_LINE_BREAK, "\n"))
         return [line.strip() for line in cleaned.split(_LINE_BREAK) if line.strip()]
 
     def _computer_notice(self, task: Task, text: str) -> None:

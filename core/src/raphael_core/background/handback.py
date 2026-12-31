@@ -4,7 +4,11 @@ import re
 _BLOCK = re.compile(r"<handback>\s*(.*?)\s*</handback>", re.S | re.I)
 _OPEN = re.compile(r"<handback>\s*(.*)\Z", re.S | re.I)
 _STRAY = re.compile(r"</?handback>", re.I)
-LIMIT = 600
+LIMIT = 1000
+
+
+def paragraphs(text: str) -> str:
+    return "\n\n".join(" ".join(part.split()) for part in re.split(r"\n\s*\n", text) if part.strip())
 
 
 def split(text: str) -> tuple[str, str]:
@@ -16,7 +20,7 @@ def split(text: str) -> tuple[str, str]:
         found.append(tail.group(1))
         cleaned = cleaned[:tail.start()]
     cleaned = _STRAY.sub("", cleaned)
-    words = " ".join(found[-1].split()) if found else ""
+    words = paragraphs(found[-1]) if found else ""
     return cleaned.strip(), words if len(words) <= LIMIT else words[:LIMIT - 3] + "..."
 
 

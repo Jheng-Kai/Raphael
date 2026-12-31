@@ -5,7 +5,6 @@ from harness_kit import message_args
 
 from raphael_core.agent.chat_messages import RULES
 from raphael_core.agent.cli.loop import CliLoop
-from raphael_core.agent.persona import _CONVERSATION
 from raphael_core.worker.loop import Outcome
 from .test_answering import client, live_said, setup, typed  # noqa: F401
 
@@ -36,8 +35,8 @@ async def test_owner_turns_offer_one_tool_for_the_result_and_a_separate_decision
     answered = await typed(rig, "Explain your abilities.", member_id, language="en")
     assert answered["status"] == "done"
     system = seen[0] if brain == "cli" else client.chat_calls[0]["messages"][0]["content"]
-    assert RULES in system
-    assert system.count(_CONVERSATION) == (who == "member")
+    assert system.count(RULES) == 1
+    assert "Reply style" not in system
     stored = rig.service._history.messages([answered["turn_id"]])[answered["turn_id"]]
     said = [message["text"] for message in stored if message["kind"] == "reply"]
     assert said == PARTS

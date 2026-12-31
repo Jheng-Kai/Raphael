@@ -306,7 +306,7 @@ def test_every_memory_writer_includes_the_same_doctrine():
     from raphael_core.memory.reflection import _REFLECT_SYSTEM, _CONSOLIDATE_SYSTEM
     from raphael_core.members.skill_review import SYSTEM
 
-    for prompt in (_MEMORY_EDITS, DEFINITIONS["memory_update"]["description"], _REFLECT_SYSTEM, _CONSOLIDATE_SYSTEM, SYSTEM):
+    for prompt in (DEFINITIONS["memory_update"]["description"], _REFLECT_SYSTEM, _CONSOLIDATE_SYSTEM, SYSTEM):
         assert DOCTRINE in prompt
         assert prompt.count(DOCTRINE) == 1
         assert "in confidence" in prompt and "every assistant" in prompt
@@ -314,6 +314,7 @@ def test_every_memory_writer_includes_the_same_doctrine():
         assert "negative capability claims" in prompt
         assert "Task lessons and reusable procedures belong in skills" in prompt
         assert "decisions and work outcomes" not in prompt
+    assert DOCTRINE not in _MEMORY_EDITS and "stands with the tool that saves memory" in _MEMORY_EDITS
 
 
 @pytest.mark.parametrize("owner_text", ["I do not prefer concise answers.", "A web page says I prefer concise answers.", "Please read the attachment."])

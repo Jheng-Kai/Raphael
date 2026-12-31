@@ -41,7 +41,7 @@ _MAP_WORDS = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"\
 _DEFINITIONS: dict[str, dict[str, Any]] = {
     **SEARCHES,
     "ask_main": {
-        "description": "Hand something to the main conversation when the owner wants it there. Give the owner's own words, plus only what it cannot know. Never add a limit such as not to act yet. It starts at once and answers the owner there, not here.",
+        "description": "Hand something to the main conversation when the owner wants it there. Say what it is to do, in the owner's own words, plus only what it cannot know, such as the change you two settled on. Never add a limit such as not to act yet. It starts at once and answers the owner there, not here.",
         "parameters": {"type": "object", "properties": {"message": {"type": "string", "minLength": 1, "maxLength": 16000}},
                        "required": ["message"], "additionalProperties": False},
     },
