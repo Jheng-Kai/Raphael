@@ -792,7 +792,7 @@ export const fr = {
   "brains.welcomeBody": "Les demandes éligibles utilisent votre forfait ChatGPT ; vous pouvez gérer l’utilisation dans les réglages ChatGPT.",
   "brains.welcomeDone": "Compris",
   "learnHint.dismiss": "Compris",
-  "news.fingers": "Le geste suit vos doigts", "news.fingersText": "Arrêtez-vous à mi-chemin et la conversation reste en place. Elle revient quand vos doigts quittent le trackpad.", "news.smooth": "Longues conversations plus fluides", "news.smoothText": "Écrire, envoyer et balayer ne saccadent plus dans une longue conversation.", "news.title": "Nouveautés de Raphael {p0}", "news.reply": "Balayer vers la droite pour répondre", "news.replyText": "Balayez une réponse vers la droite sur le trackpad pour y répondre.",
+  "news.title": "Nouveautés de Raphael {p0}", "news.reply": "Balayer vers la droite pour répondre", "news.replyText": "Balayez une réponse vers la droite sur le trackpad pour y répondre.",
   "news.times": "Glissez à gauche pour voir l’heure", "news.timesText": "Balayez vers la gauche sur le trackpad pour voir l'heure de chaque message.", "news.days": "Savoir quand c'était dit", "news.daysText": "Après une pause, la conversation affiche une ligne avec la date et l'heure.",
   "news.corner": "Le raccourci répond en une phrase", "news.cornerText": "Quand une demande faite avec le raccourci est terminée, vous n’entendez que le résultat. La réponse complète reste dans la conversation.", "news.unread": "Aucun message non lu oublié", "news.unreadText": "Quand un membre avec des messages non lus est hors de vue, un bouton de la barre latérale vous y mène.",
   "news.side": "Les discussions à part font plus", "news.sideText": "Modifiez ou reprenez un message, et utilisez des compétences.",

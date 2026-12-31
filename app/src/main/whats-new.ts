@@ -15,15 +15,7 @@ export interface News {
 }
 
 export const NEWS: readonly News[] = [{
-  version: "3.3.2",
-  picture: timesPicture,
-  items: [
-    { icon: "hand", title: "news.fingers", text: "news.fingersText" },
-    { icon: "gauge", title: "news.smooth", text: "news.smoothText" },
-  ],
-}, {
   version: "3.3.1",
-  picture: timesPicture,
   items: [
     { icon: "reply", title: "news.reply", text: "news.replyText" },
     { icon: "clock", title: "news.days", text: "news.daysText" },

@@ -963,7 +963,7 @@ export const zhTW = {
   "dictionary.undo": "撤銷",
   "dictionary.learned": "已將「{p0}」加入字典。",
   "learnHint.dismiss": "知道了",
-  "news.fingers": "滑動跟著手指走", "news.fingersText": "滑到一半停住，畫面就停在那裡，手指離開觸控板才回去。", "news.smooth": "長對話更順", "news.smoothText": "對話很長時，打字、傳訊息和滑動都不再卡頓。", "news.title": "Raphael {p0} 的新功能", "news.reply": "往右滑直接回覆", "news.replyText": "在觸控板上把一則回覆往右滑，就能接著回它。",
+  "news.title": "Raphael {p0} 的新功能", "news.reply": "往右滑直接回覆", "news.replyText": "在觸控板上把一則回覆往右滑，就能接著回它。",
   "news.times": "往左滑看時間", "news.timesText": "在觸控板上往左滑，就會看到每一句的時間。", "news.days": "看得出什麼時候說的", "news.daysText": "隔了一段時間再聊，對話裡會多一行日期和時間。",
   "news.corner": "快捷鍵做完只說一句", "news.cornerText": "用快捷鍵交代的事，做完只說結果，完整內容留在對話裡。", "news.unread": "不漏掉未讀訊息", "news.unreadText": "有未讀訊息的成員捲到看不見時，側邊欄會出現按鈕，按一下就到。",
   "news.side": "側邊對話更完整", "news.sideText": "可以編輯、收回訊息，也能使用技能。",

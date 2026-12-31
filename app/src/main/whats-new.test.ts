@@ -42,9 +42,16 @@ test("an updated app tells its news once: they stay until they are closed and ne
 });
 
 test("the news of several versions are told in one dialog, newest first and at most five", () => {
-  openNews(["3.4.0", "3.3.1", "3.3.0"].map(version => ({ ...NEWS[0]!, version })), () => {});
+  const told = NEWS.find(news => news.picture)!;
+  openNews(["3.4.0", "3.3.1", "3.3.0"].map(version => ({ ...told, version })), () => {});
   expect(dialog()!.querySelector("h2")!.textContent).toBe(t("news.title", { p0: "3.4.0" }));
   expect([dialog()!.querySelectorAll(".nw-list > li").length, dialog()!.querySelectorAll(".nw-pic").length]).toEqual([5, 1]);
+});
+
+test("repairs alone open nothing, and a moving picture is shown with one version only", () => {
+  expect(unseenNews("3.3.1", "3.3.3")).toEqual([]);
+  const pictures = NEWS.flatMap(news => news.picture ?? []);
+  expect(new Set(pictures).size).toBe(pictures.length);
 });
 
 test("a first run and a version without news show nothing and are remembered", async () => {

@@ -2010,7 +2010,8 @@ real wheel events with momentum in a long conversation show whether it lags: any
 
 ## What's new after an update
 
-R-UI-218: `whats-new.ts` opens one dialog at the first start of a version that has an entry in `NEWS`. The version last
+R-UI-218: `whats-new.ts` opens one dialog at the first start of a version that has an entry in `NEWS`; a
+version of repairs alone has none. The version last
 seen is kept in the window's storage under `raphael.news.seen`; remove it and start again to see the dialog. The look
 fixture reports version 0.2.0, so no scene opens it.
 

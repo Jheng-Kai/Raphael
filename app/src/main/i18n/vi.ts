@@ -792,7 +792,7 @@ export const vi = {
   "brains.welcomeBody": "Yêu cầu đủ điều kiện dùng gói ChatGPT; quản lý mức dùng trong cài đặt ChatGPT.",
   "brains.welcomeDone": "Đã hiểu",
   "learnHint.dismiss": "Đã hiểu",
-  "news.fingers": "Vuốt đi theo ngón tay", "news.fingersText": "Dừng giữa chừng thì cuộc trò chuyện đứng yên ở đó, và trở lại khi bạn nhấc ngón tay khỏi bàn di chuột.", "news.smooth": "Trò chuyện dài mượt hơn", "news.smoothText": "Gõ, gửi và vuốt không còn giật trong cuộc trò chuyện dài.", "news.title": "Có gì mới trong Raphael {p0}", "news.reply": "Vuốt sang phải để trả lời", "news.replyText": "Vuốt một câu trả lời sang phải trên bàn di chuột để trả lời nó.",
+  "news.title": "Có gì mới trong Raphael {p0}", "news.reply": "Vuốt sang phải để trả lời", "news.replyText": "Vuốt một câu trả lời sang phải trên bàn di chuột để trả lời nó.",
   "news.times": "Vuốt sang trái để xem giờ", "news.timesText": "Vuốt sang trái trên bàn di chuột để xem giờ của từng tin nhắn.", "news.days": "Biết được nói lúc nào", "news.daysText": "Sau một khoảng nghỉ, cuộc trò chuyện hiện một dòng ngày và giờ.",
   "news.corner": "Phím tắt chỉ trả lời một câu", "news.cornerText": "Khi việc bạn nhờ qua phím tắt đã xong, bạn chỉ nghe kết quả. Câu trả lời đầy đủ nằm trong cuộc trò chuyện.", "news.unread": "Không bỏ sót tin chưa đọc", "news.unreadText": "Khi thành viên có tin chưa đọc nằm ngoài màn hình, một nút ở thanh bên sẽ đưa bạn tới đó.",
   "news.side": "Trò chuyện riêng làm được nhiều hơn", "news.sideText": "Sửa hoặc thu hồi tin nhắn, và dùng kỹ năng.",
