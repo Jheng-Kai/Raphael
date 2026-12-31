@@ -648,7 +648,7 @@ test("Raphael's stored replies and progress read plainly in the window", () => {
     { seq: 2, kind: "reply", text: "《答。下午兩點有專案會議，", at_ms: T0 + 1 },
     { seq: 3, kind: "reply", text: "記得帶《三體》。》", at_ms: T0 + 2 },
   ] }), emptyTimelineState(), false, { face: () => "" });
-  const answers = [...html.matchAll(/<div class="ans"><div class="message-text">([\s\S]*?)<\/div>/g)].map(([, inner]) => visible(inner));
+  const answers = [...html.matchAll(/<div class="ans"><div class="message-text">([\s\S]*?)<\/div>/g)].map(([, inner]) => visible(inner.replace(/<\/?span[^>]*>/g, "")));
   expect(answers).toEqual(["下午兩點有專案會議，", "記得帶《三體》。"]);
   expect(visible(html)).toContain("正在查看今天下午的行程。");
   expect(visible(html)).not.toMatch(/《[答告]/);
