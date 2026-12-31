@@ -62,8 +62,10 @@ impl Pairing {
     pub fn show(&self, view: &mut Value) -> Result<()> {
         if let Some(code) = &self.code {
             let bytes = serde_json::to_vec(code).map_err(|_| Error::Invalid)?;
-            let qr = qrcode::QrCode::new(bytes).map_err(|_| Error::Invalid)?;
+            let qr = picture(&bytes)?;
             view["qr"] = Value::String(qr.render::<qrcode::render::svg::Color>().build());
+            view["code"] = Value::String(String::from_utf8(bytes).map_err(|_| Error::Invalid)?);
+            view["expires"] = json!(code.expires_ms);
         }
         if let Some(pending) = &self.pending {
             view["pending"] =
@@ -71,4 +73,9 @@ impl Pairing {
         }
         Ok(())
     }
+}
+
+pub(super) fn picture(code: &[u8]) -> Result<qrcode::QrCode> {
+    qrcode::QrCode::with_error_correction_level(code, qrcode::EcLevel::Q)
+        .map_err(|_| Error::Invalid)
 }

@@ -1,0 +1,47 @@
+.sgroup-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+.sgroup-head > h2 { min-width: 0; margin: 0 0 0 var(--card-pad); font: 400 var(--fs-xs)/18px var(--ui); color: var(--text-2); }
+.phone-add { display: flex; flex: none; border-radius: var(--r-pill); background: var(--fill); }
+.slist > .row.phone-row { flex-wrap: nowrap; gap: var(--sp-3); }
+.slist > .row.phone-row > .i { flex: none; width: 20px; height: 20px; }
+.slist > .row.phone-row > .lbl { min-width: 0; }
+.phone-row .t, .phone-row .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-on { display: inline-flex; align-items: center; gap: 6px; }
+
+.mb-dialog.pp-dialog { width: min(380px, 100%); height: 440px; }
+.pp-dialog > .mb-dlg-head { justify-content: center; padding: var(--sp-5) 56px 0; }
+.pp-dialog > .mb-dlg-head > h2 { font-size: var(--fs-xl); font-weight: var(--weight-medium); line-height: 28px; text-align: center; }
+.pp-dialog > .mb-dlg-body { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: space-between; gap: 0; padding: 0 28px var(--sp-5); }
+.pp-dialog > .mb-dlg-body::before { content: ""; }
+
+.pp-stage { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 248px; height: 248px; }
+.pp-plate { position: absolute; display: flex; align-items: center; justify-content: center; width: 232px; height: 232px; border-radius: var(--phone-plate-r); background: var(--phone-plate); transition: scale 0.42s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.21s; }
+.pp-stage[data-asked] .pp-plate { scale: 0.2; opacity: 0; transition: scale 0.32s cubic-bezier(0.5, 0, 0.75, 0.4), opacity 0.12s 0.2s; }
+.pp-qr { width: 216px; height: 216px; transition: filter 0.21s, opacity 0.21s; }
+.pp-qr.is-renewing { filter: blur(7px); opacity: 0.2; }
+.pp-badge { position: absolute; width: 46px; height: 46px; border-radius: var(--r-md); background: var(--phone-plate); }
+.pp-slime { --av: 128px; position: absolute; width: 128px; height: 128px; scale: 0.305; pointer-events: none; transition: scale 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pp-stage[data-asked] .pp-slime { scale: 1; transition: scale 0.56s 0.24s linear(0, 0.3 6%, 0.8 14%, 1.1 24%, 1.14 31%, 1.07 40%, 0.99 50%, 0.97 58%, 1.01 74%, 1); }
+.pp-stage[data-phase="failed"] :is(.pp-plate, .pp-ring, .pp-slime) { display: none; }
+
+.pp-ring { position: absolute; inset: 0; width: 248px; height: 248px; pointer-events: none; }
+.pp-ring > path { fill: none; stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 926; }
+.pp-ring > path.is-running { animation: pp-ring 180s linear forwards; }
+.pp-stage:not([data-phase="code"]) .pp-ring { visibility: hidden; }
+@keyframes pp-ring { to { stroke-dashoffset: 926; } }
+
+.pp-failed { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); color: var(--text); text-align: center; }
+.pp-copy { display: flex; flex: none; align-items: center; justify-content: center; min-height: var(--h-ctl-lg); max-width: 100%; }
+.btn.pp-copy-btn { min-height: var(--h-ctl-lg); padding: 0 var(--sp-3); border-color: transparent; background: transparent; color: var(--text-2); }
+.pp-request { display: flex; flex: none; flex-direction: column; align-items: center; gap: 14px; width: 100%; height: 76px; }
+.pp-name { max-width: 100%; overflow: hidden; font-size: var(--fs-lg); font-weight: var(--weight-medium); line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+.pp-choice { display: flex; gap: 10px; width: 100%; }
+.pp-choice > .btn { flex: 1; min-width: 0; min-height: var(--h-ctl-lg); }
+.pp-done { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--h-ctl-lg); color: var(--text-2); font-size: var(--fs-sm); }
+.pp-tick { display: flex; flex: none; align-items: center; justify-content: center; width: 17px; height: 17px; border-radius: var(--r-pill); background: var(--ok); color: var(--float); }
+.pp-tick > .i { width: 16px; height: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-qr.is-renewing { filter: none; }
+  .pp-plate, .pp-stage[data-asked] .pp-plate { scale: 1; transition: opacity 0.15s; }
+  .pp-slime, .pp-stage[data-asked] .pp-slime { transition: none; }
+}

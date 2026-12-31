@@ -6,11 +6,11 @@ R-REMOTE-01 through R-REMOTE-12 cover pairing, removal, sleep prevention, privat
 
 ## How to get to it (user POV)
 
-Open Settings and select Phone between Safety and About. Enable the connection. Pair a phone shows a QR code. After scanning, verify the name and choose Deny or Allow. Remove asks again. Leaving the pane cancels any pending pairing. The sleep switch applies while phone access is on.
+Open Settings and select Phone between Safety and About. Enable the connection; the sleep switch and the paired phones appear only while it is on. With no phone paired, Pair a phone is the card's button; afterwards it is the + beside the section title, and each phone says Connected or when it was last seen. The ⋯ of a phone removes it after asking again. Pair a phone opens one dialog: the QR code with a ring over its remaining time and Copy pairing code, then the asking phone's name with Deny and Allow, then Connected, after which it closes onto the new row. Closing it, leaving the pane or closing the window cancels the pairing. An expired code renews itself while the window is visible.
 
 ## Verification
 
-The settings tests exercise both decisions and the QR view. Run the link crate and shell remote module tests offline. The path test cuts its loopback datagram forwarder while a local relay remains available. Check the private history projection, question marks, receipt persistence and seal with the core tests named in the rules. On a test build check the QR with an independent scanner, focus gating, a phone locked while its pairing question is open, last seen time, and revocation during a picture request.
+`app/src/main/phone-settings.test.ts` exercises the page states, removal, both decisions, expiry, every way of closing and reduced motion; `app/src-tauri/src/remote/tests.rs` covers the online state and the copied code. Run the link crate and shell remote module tests offline. The path test cuts its loopback datagram forwarder while a local relay remains available. Check the private history projection, question marks, receipt persistence and seal with the core tests named in the rules. On a test build check the QR with an independent scanner, focus gating, a phone locked while its pairing question is open, last seen time, and revocation during a picture request.
 
 ## Gotchas
 

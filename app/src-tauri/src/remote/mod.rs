@@ -32,6 +32,11 @@ fn now() -> u64 {
         .as_millis() as u64
 }
 
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct PhoneNews {
+    pub closed: bool,
+}
+
 #[derive(Default)]
 struct State {
     document: Option<Document>,
@@ -61,6 +66,14 @@ impl State {
     fn view(&self) -> Result<Value> {
         let document = self.document.as_ref().ok_or(Error::Offline)?;
         let mut view = json!({"enabled":self.endpoint.is_some(),"awake":document.awake,"phones":document.phones});
+        for (phone, device) in view["phones"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .zip(&document.phones)
+        {
+            phone["online"] = json!(self.connections.online(&device.key));
+        }
         self.pairing.show(&mut view)?;
         Ok(view)
     }
@@ -224,7 +237,7 @@ impl<C> Remote<C> {
 }
 
 fn changed() {
-    commands::tell_main_window(MainEvent::PhoneChanged)
+    commands::tell_main_window(MainEvent::PhoneChanged(PhoneNews { closed: false }))
 }
 
 impl<C: CoreApi> Gate for Remote<C> {
@@ -261,15 +274,20 @@ impl<C: CoreApi> Gate for Remote<C> {
         self.store_seen();
         let connection = peer.clone();
         let core = self.core.clone();
+        let shared = self.state.clone();
         tokio::spawn(async move {
             connection.closed().await;
-            let _ = core
-                .call(
-                    "remote.call",
-                    json!({"peer":key, "connection":connection.stable_id(),
-                "method":"link.closed","params":{}}),
-                )
-                .await;
+            let params = json!({"peer":key, "connection":connection.stable_id(),
+                "method":"link.closed","params":{}});
+            tokio::join!(
+                async {
+                    let _ = core.call("remote.call", params).await;
+                },
+                async {
+                    shared.lock().await.connections.forget(&connection);
+                    changed();
+                }
+            );
         });
         changed();
         Ok(())
@@ -322,6 +340,16 @@ pub fn start(app: &AppHandle) {
 pub fn quit(app: &AppHandle) {
     if let Some(remote) = app.try_state::<Arc<Remote>>() {
         tauri::async_runtime::block_on(remote.leave());
+    }
+}
+
+pub fn window_closed(app: &AppHandle) {
+    if let Some(remote) = app.try_state::<Arc<Remote>>() {
+        let remote = remote.inner().clone();
+        tauri::async_runtime::spawn(async move {
+            remote.state.lock().await.cancel();
+            commands::tell_main_window(MainEvent::PhoneChanged(PhoneNews { closed: true }));
+        });
     }
 }
 

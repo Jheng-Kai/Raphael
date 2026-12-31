@@ -71,7 +71,7 @@ pub enum DictationPhase {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type")]
 pub enum MainEvent {
-    PhoneChanged,
+    PhoneChanged(crate::remote::PhoneNews),
     CoreReady,
     SetupMissing {
         missing: Value,

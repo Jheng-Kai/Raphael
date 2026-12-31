@@ -681,3 +681,75 @@ async fn a_store_given_up_on_still_reaches_the_core_before_a_later_one() {
         [json!(older), json!(newer)]
     );
 }
+
+#[tokio::test]
+async fn the_copied_code_is_the_text_the_picture_holds_and_says_when_it_ends() {
+    let remote = Arc::new(Remote {
+        desk: None,
+        core: Arc::new(Core::default()),
+        state: Arc::default(),
+        stores: Arc::default(),
+    });
+    remote.control("enable", "").await.unwrap();
+    let before = now();
+    let view = remote.control("pair", "").await.unwrap();
+    let after = now();
+    let state = remote.state.lock().await;
+    let code = state.pairing.code.as_ref().unwrap();
+    let text = view["code"].as_str().unwrap();
+    assert_eq!(text.as_bytes(), serde_json::to_vec(code).unwrap());
+    let picture = crate::remote::pairing::picture(text.as_bytes()).unwrap();
+    assert_eq!(picture.error_correction_level(), qrcode::EcLevel::Q);
+    assert_eq!(
+        view["qr"],
+        picture.render::<qrcode::render::svg::Color>().build()
+    );
+    assert_eq!(view["expires"], code.expires_ms);
+    assert!((before + 180_000..=after + 180_000).contains(&code.expires_ms));
+    drop(state);
+    let view = remote.control("cancel", "").await.unwrap();
+    assert!(view.get("code").is_none() && view.get("expires").is_none());
+    remote.control("disable", "").await.unwrap();
+}
+
+#[tokio::test]
+async fn a_phone_is_online_only_while_its_newest_connection_lives_and_that_is_never_stored() {
+    timeout(Duration::from_secs(15), async {
+        let (remote, device, address) = paired_phone().await;
+        let online = || async {
+            remote.control("status", "").await.unwrap()["phones"][0]["online"] == json!(true)
+        };
+        let held =
+            |remote: Arc<Remote<Core>>| async move { remote.state.lock().await.connections.len() };
+        assert!(!online().await);
+        let first = answered(&device, &address).await;
+        assert!(online().await);
+        let old = first.connected().await.unwrap();
+        let second_device = raphael_link::bind(
+            SecretKey::from_bytes(&device.secret_key().to_bytes()),
+            false,
+            true,
+        )
+        .await
+        .unwrap();
+        let second = answered(&second_device, &address).await;
+        old.closed().await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(online().await);
+        assert_eq!(held(remote.clone()).await, 1);
+        drop(first);
+        drop(second);
+        second_device.close().await;
+        while held(remote.clone()).await != 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(!online().await);
+        remote.control("disable", "").await.unwrap();
+        for write in remote.core.writes.lock().await.iter() {
+            assert!(!write.to_string().contains("online"));
+        }
+        device.close().await;
+    })
+    .await
+    .unwrap();
+}

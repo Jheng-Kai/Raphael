@@ -797,7 +797,7 @@ export interface DeviceSettings {
 
 export type MainEvent =
   | { type: "CoreReady" }
-  | { type: "PhoneChanged" }
+  | { type: "PhoneChanged"; closed?: boolean }
   | { type: "SetupMissing"; missing: import("./missing").Missing }
   | { type: "DictationPasted"; text: string }
   | { type: "ConversationsChanged"; member_id: number }

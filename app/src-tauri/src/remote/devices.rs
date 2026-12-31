@@ -47,6 +47,25 @@ impl Connections {
         self.remove(&key);
         self.0.insert(key, peer.clone());
     }
+    pub fn forget(&mut self, peer: &Connection) {
+        let key = peer.remote_id().to_string();
+        if self
+            .0
+            .get(&key)
+            .is_some_and(|live| live.stable_id() == peer.stable_id())
+        {
+            self.0.remove(&key);
+        }
+    }
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    pub fn online(&self, key: &str) -> bool {
+        self.0
+            .get(key)
+            .is_some_and(|live| live.close_reason().is_none())
+    }
     pub fn current(&self, peer: &Connection) -> bool {
         self.0
             .get(&peer.remote_id().to_string())

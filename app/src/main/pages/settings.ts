@@ -237,7 +237,7 @@ export function createSettings(app: AppContext): SettingsPage {
   bindLegendRow(el);
   const cap = createUsageCap({ limit: () => limitOf(view()), save: async (limit) => { let why = ""; await changeBrain("monthly_limit_usd", limit, message => { why = message; }); return why; } });
   app.onEvent((event) => {
-    if (event.type === "PhoneChanged") phone.refresh();
+    if (event.type === "PhoneChanged") event.closed ? phone.closePairing() : phone.refresh();
     providers.followEvent(event);
     skillLibrary.follow(event);
     if (event.type === "SettingsChanged") {

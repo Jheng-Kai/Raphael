@@ -164,6 +164,7 @@ pub fn run() {
                 if let Err(err) = window.hide() {
                     log::warn!("could not hide the main window: {err}");
                 } else if let Some(webview) = window.app_handle().get_webview_window(MAIN_WINDOW) {
+                    remote::window_closed(window.app_handle());
                     webview_power::main_active(&webview, false);
                     dock_icon(window.app_handle(), false);
                 }

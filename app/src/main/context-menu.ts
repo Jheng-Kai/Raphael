@@ -19,6 +19,7 @@ export const OVERFLOW_ROWS: readonly OverflowRow[] = [
   { more: '[data-act="more-message"]', row: ".chat-message" },
   { more: '[data-dlg="more"]', row: ".rz-preview" },
   { more: '[data-rz="idea-more"]', row: '.rz-row[data-rz="idea"]' },
+  { more: "[data-phone-more]", row: ".phone-row" },
 ];
 
 export function overflowAt(target: EventTarget | null): { button: HTMLButtonElement; row: Element } | null {

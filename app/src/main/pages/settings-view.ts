@@ -65,7 +65,7 @@ export const PANES: { id: SettingsPane; icon: IconName; title: () => string }[] 
   { id: "skills", icon: "sparkle", title: () => t("settings.paneSkills") },
   { id: "dictation", icon: "mic", title: () => t("settings.paneDictation") },
   { id: "safety", icon: "lock", title: () => t("settings.paneSafety") },
-  { id: "phone", icon: "link", title: () => t("settings.panePhone") },
+  { id: "phone", icon: "phone", title: () => t("settings.panePhone") },
   { id: "about", icon: "info", title: () => t("common.about") },
   { id: "connections", icon: "plug", title: () => t("nav.apps") },
 ];

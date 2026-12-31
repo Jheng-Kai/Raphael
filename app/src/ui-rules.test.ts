@@ -162,6 +162,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'member-column.ts: confirmDelete("")',
     "members-shell.ts: confirmDelete(group.name)",
     "phone-settings.ts: confirmDelete(item.name)",
+    'phone-settings.ts: danger for t("account.remove") = true',
     "side-chat.ts: confirmDelete(item.question)",
     'side-chat.ts: danger for iconButton("trash", t("rules.delete", { p0: question }), ` data-side-delete="${esc(chat_id)}"`, "side-chat-delete", { danger: true }) = true',
     "message-rewind.ts: danger for t(\"chat.rewind\") = true",
@@ -203,7 +204,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\" data-k=\"vault-remove\"' + disabled + removing.attrs, \"\", { danger: true }) = true",
   ];
   const redMarkup = [
-    'phone-settings.ts: btn(t("account.remove"), "danger", action("remove", device.key))',
     "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
     "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${menuWords(\"trash\", t(\"account.remove\"))}</button>`",
     "connections.ts: danger ? ' class=\"danger\"' : \"\"",
