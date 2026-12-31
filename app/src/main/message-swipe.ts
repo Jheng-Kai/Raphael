@@ -1,5 +1,5 @@
 import { messageTimes, place, release, type Slide } from "./message-times";
-import { glide, onceLifted, onRedrawn, speedometer, standsAt, stretched, trackpad, type Glide } from "./trackpad";
+import { glide, onceLifted, onRedrawn, speedometer, stretched, trackpad } from "./trackpad";
 import { ico } from "./ui";
 
 const SURE = 4, SURER = 12, NOTCH = 40, FADES = 0.8, PULL = 56, FAR = 112, GIVE = 60;
@@ -46,38 +46,28 @@ function replySlide(scroller: HTMLElement, mark: HTMLElement, message: HTMLEleme
   const first = base.top + (parseFloat(scrollPaddingTop) || 0), last = base.bottom - (parseFloat(scrollPaddingBottom) || 0);
   mark.style.left = `${Math.round(bubble.left - base.left)}px`;
   mark.style.top = `${Math.round((Math.max(box.top, first) + Math.min(box.bottom, last)) / 2 - base.top + scroller.scrollTop)}px`;
-  let travel = from, x = from, done = false, gone = false, timer = 0;
+  let travel = from, x = from, done = false, gone = false, stop = (): void => {};
 
-  const put = (to: number, by?: Glide): void => {
+  const put = (to: number): void => {
     x = to;
-    place(mover, x, by);
-    place(mark, x / 2, by);
-    mark.style.opacity = String(Math.min(1, x / PULL));
+    place(mover, x);
+    place(mark, x / 2);
+    mark.style.opacity = String(Math.max(0, Math.min(1, x / PULL)));
     mark.classList.toggle("is-ready", x >= PULL);
   };
-  const clear = (): void => { clearTimeout(timer); unwatch(); release(mover); mark.removeAttribute("style"); gone = true; };
-  const home = (from: number, speed = 0): void => {
-    const by = glide(from, 0, speed);
-    put(0, by);
-    clearTimeout(timer);
-    timer = window.setTimeout(clear, by.ms);
-  };
+  const clear = (): void => { stop(); unwatch(); release(mover); mark.removeAttribute("style"); gone = true; };
   const unwatch = onRedrawn(scroller, REPLY, () => {
     const again = message.isConnected ? undefined : sameReply(scroller, message);
     if (!again) return;
     message = again;
     mover = moverOf(again);
-    if (!done) { put(x); return; }
-    const stands = standsAt(mark) * 2;
-    put(stands);
-    void mark.offsetWidth;
-    home(stands);
+    put(x);
   });
   const letGo = (speed: number): void => {
     if (done) return;
     done = true;
     if (travel >= PULL && message.isConnected) reply.to(message);
-    home(x, -speed);
+    stop = glide(x, 0, -speed, put, clear);
   };
   return {
     get message() { return message; },
@@ -89,9 +79,9 @@ function replySlide(scroller: HTMLElement, mark: HTMLElement, message: HTMLEleme
     },
     letGo,
     leave() {
-      const stands = gone ? 0 : standsAt(mover);
-      if (!gone) clear();
-      return Math.max(0, Math.min(PULL, stands));
+      if (gone) return 0;
+      clear();
+      return Math.max(0, Math.min(PULL, x));
     },
   };
 }

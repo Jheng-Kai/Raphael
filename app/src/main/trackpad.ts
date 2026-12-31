@@ -1,7 +1,7 @@
 import type { MainEvent } from "./types";
 import { reducedMotion } from "./ui";
 
-const LIFTED = "raphael:fingers-lifted", RESTS_MS = 60, STEEPEST = 4, CARRY = 1, LEAVES = 0.3;
+const LIFTED = "raphael:fingers-lifted", RESTS_MS = 60, STEEPEST = 4, CARRY = 1, LEAVES = 0.3, SETTLES = 0.2, LONGEST_STEP_MS = 32;
 export const GLIDE_MS = 340;
 
 export const trackpad: { down: boolean | null; touch: number } = { down: null, touch: 0 };
@@ -19,11 +19,27 @@ export function onceLifted(act: () => void): () => void {
   return () => heard.abort();
 }
 
-export interface Glide { ms: number; curve: string }
+function bezier(time: number, pace: number): number {
+  let low = 0, high = 1;
+  for (let i = 0; i < 20; i++) {
+    const at = (low + high) / 2;
+    if (3 * at * (1 - at) * (LEAVES * (1 - at) + SETTLES * at) + at ** 3 < time) low = at; else high = at;
+  }
+  return 3 * low * (1 - low) * (pace * LEAVES * (1 - low) + low) + low ** 3;
+}
 
-export function glide(from: number, to: number, speed = 0): Glide {
+export function glide(from: number, to: number, speed: number, put: (x: number) => void, done: () => void): () => void {
   const pace = to === from ? 0 : Math.max(-CARRY, Math.min(STEEPEST, speed * GLIDE_MS / (to - from)));
-  return { ms: reducedMotion() ? 0 : GLIDE_MS, curve: `cubic-bezier(${LEAVES}, ${Number((pace * LEAVES).toFixed(3))}, 0.2, 1)` };
+  let frame = 0, last = performance.now(), time = reducedMotion() ? 1 : 0;
+  const step = (now: number): void => {
+    time += Math.max(0, Math.min(now - last, LONGEST_STEP_MS)) / GLIDE_MS;
+    last = now;
+    if (time >= 1) { put(to); done(); return; }
+    put(from + (to - from) * bezier(time, pace));
+    frame = requestAnimationFrame(step);
+  };
+  step(last);
+  return () => cancelAnimationFrame(frame);
 }
 
 const SPRING = 0.55;
@@ -32,8 +48,6 @@ export function unstretched(seen: number, give: number): number {
   const by = Math.max(0, Math.min(seen, give * 0.98));
   return by * give / (SPRING * (give - by));
 }
-
-export const standsAt = (part: HTMLElement): number => parseFloat(getComputedStyle(part).translate) || 0;
 
 export function onRedrawn(root: HTMLElement, what: string, act: () => void): () => void {
   const seen = new MutationObserver(records => {
