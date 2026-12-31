@@ -490,6 +490,13 @@ test("a date, a version and a case number are one word each, in a reply and in t
     expect([...el.querySelectorAll(".whole-word")].map(word => word.textContent)).toEqual(["v1.12.0-0", "2026-12-18", "AB-133"]);
 });
 
+test("a phone number with its area code in brackets is one word", () => {
+  const owner = document.createElement("div"), words = "電話 (02) 2345-6789，或 (555) 010-9999。上午(3) 場 (2026) 12 人";
+  owner.innerHTML = ownerMessageHTML(words, "", []);
+  for (const el of [drawn(words), owner])
+    expect([...el.querySelectorAll(".whole-word")].map(word => word.textContent)).toEqual(["(02) 2345-6789", "(555) 010-9999"]);
+});
+
 test("words, a table and code are one bubble and one copy, a picture parts them, and only a piece that shares its reply offers the whole", () => {
   const table = "| Gym | Fee |\n| --- | --- |\n| A | 988 |", code = "```sh\nls\n```", picture = "![map](https://images.example/map.png)", row = '<div class="message-actions"></div>';
   const reply = (text: string): HTMLElement => { const message = document.createElement("div"); message.className = "chat-message"; message.innerHTML = replyContentHTML(text, "", undefined, undefined, row, row); return message; };

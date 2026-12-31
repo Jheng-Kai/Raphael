@@ -26,6 +26,7 @@ function followingNode(node: Node): Node | null {
   let at = node;
   while (!at.nextSibling && holdsTogether(at.parentNode)) at = at.parentNode!;
   let next: Node | null = at.nextSibling;
+  while (next?.nodeName === "WBR") next = next.nextSibling;
   while (holdsTogether(next)) next = next!.firstChild;
   return next;
 }

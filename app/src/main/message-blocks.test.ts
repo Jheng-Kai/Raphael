@@ -506,13 +506,21 @@ test.each([
   expect(el.textContent).toContain("請開啟設定檔（disk.raw）然後，打開 config.toml，再看。");
 });
 
-test("a long code in a nested list keeps its marks in one piece that is never wider than its line", () => {
+test("a long code in a nested list keeps its marks and flows on from the words before it", () => {
   const held = "（" + "設定檔的名稱非常長".repeat(3) + "），";
   const el = document.createElement("div"); el.innerHTML = replyContentHTML(`- one\n  - 請開啟（\`${"設定檔的名稱非常長".repeat(3)}\`），然後儲存。`);
   expect([...el.querySelectorAll(".with-marks")].map(span => span.textContent)).toEqual([held]);
   expect(el.querySelector(".whole-word, .link-hold")).toBeNull();
   const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
-  expect(css).toContain(".with-marks { display: inline-block; max-width: 100%; }");
+  expect(css).toContain(".with-marks { white-space: nowrap; }\n.with-marks > code { white-space: normal; }");
+});
+
+test("a bare address breaks after a slash and before a question mark or an at sign, and copies as it was", () => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML("信箱是 reading.club@example.com，網址是 https://example.com/reading-club/venues");
+  expect([...el.querySelectorAll(".link-name")].map(name => name.innerHTML)).toEqual(["reading.club<wbr>@example.com", "example.com/<wbr>reading-club/<wbr>venues"]);
+  el.innerHTML = '<div class="message-text">' + replyContentHTML("先看 https://example.com/reading-club/venues 再說") + "</div>";
+  expect(findTexts(el.innerHTML).join("|")).toContain("example.com/reading-club/venues");
 });
 
 test("a link's marks hold to its icon and last word, and its name flows on as words", () => {

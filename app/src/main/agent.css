@@ -195,7 +195,8 @@
 .owner-question .question-text { overflow-wrap: anywhere; }
 .message-text .whole-word { white-space: nowrap; }
 .message-text .mark-pair { letter-spacing: -0.5em; }
-.with-marks { display: inline-block; max-width: 100%; }
+.with-marks { white-space: nowrap; }
+.with-marks > code { white-space: normal; }
 .link-hold { white-space: nowrap; }
 .link-hold .link-name { white-space: normal; }
 .message-table :is(.short, [data-brief]) .link-hold .link-name { white-space: nowrap; }

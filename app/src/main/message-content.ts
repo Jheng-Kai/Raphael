@@ -113,10 +113,12 @@ export function linkedText(text: string): string {
   return out + esc(text.slice(from));
 }
 
-const WHOLE_WORD = /<[^>]*>|(?<![\w.-])(?=[\w.-]{1,24}(?![\w.-]))(?=[\w.-]*\d)\w[\w.]*(?:-[\w.]+)+/g;
+const WHOLE_WORD = /<[^>]*>|\(\+?\d{1,4}\) ?\d[\d-]{4,13}(?![\w-])|(?<![\w.-])(?=[\w.-]{1,24}(?![\w.-]))(?=[\w.-]*\d)\w[\w.]*(?:-[\w.]+)+/g;
 function plainHTML(text: string, query: string): string {
   return highlightHTML(text, query).replace(WHOLE_WORD, part => part.startsWith("<") ? part : `<span class="whole-word">${part}</span>`);
 }
+
+const addressBreaks = (html: string): string => html.replace(/<[^>]*>|\/+|&amp;|[?@#]/g, part => part.startsWith("<") ? part : part.startsWith("/") ? `${part}<wbr>` : `<wbr>${part}`);
 
 const ownerLinkHTML = (address: string, words: string, typed = false): string =>
   `<a class="message-link${typed ? " typed-address" : ""}" href="${esc(address)}" data-act="open-url" data-url="${esc(address)}"` +
@@ -157,7 +159,7 @@ export function shortAddress(url: string): string {
 
 function linkChipHTML(url: string, labelHTML: string | null, query: string): string {
   const web = messageUrl(url);
-  const name = labelHTML ?? highlightHTML(web ? shortAddress(web) : new URL(url).pathname, query);
+  const name = labelHTML ?? addressBreaks(highlightHTML(web ? shortAddress(web) : new URL(url).pathname, query));
   return `<a class="message-link link-chip" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}"` +
     `${web ? ` data-link-url="${esc(url)}"` : ""}${labelHTML === null ? " data-link-bare" : ""} rel="noreferrer noopener">${web ? linkMarkHTML(web) : ""}<span class="link-name">${name}</span></a>`;
 }
