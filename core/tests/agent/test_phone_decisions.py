@@ -139,6 +139,16 @@ async def test_phone_sends_only_the_current_draft_and_cannot_approve_a_descripto
     assert len(sent) == 1
 
 
+@pytest.mark.parametrize("error, shown", [("", None), ("no_sender", "no_sender"), ("http_500", "other")])
+async def test_phone_learns_why_a_draft_was_not_sent(desk, error, shown):
+    from raphael_core.phone_views import draft_view
+    draft, _, turn = desk.write(to="reader@example.com", subject="Visits", body="Friday")
+    await desk.drafts._refused(draft, error)
+    card, = desk.drafts.views([turn])[turn]
+    view = draft_view(card)
+    assert view.get("error") == shown and view["state"] == "draft"
+
+
 async def test_secret_drafts_cannot_be_read_or_sent(desk, sent):
     from raphael_core.phone_views import draft_view
     draft, _, turn = desk.write(body="4111 1111 1111 1111")

@@ -181,12 +181,17 @@ def owner_view(item):
     return view
 
 
+DRAFT_ERRORS = ("no_sender", "invalid_recipient", "cc_unsupported", "empty", "forbidden", "descriptor_changed", "outcome_unknown")
+
+
 def draft_view(item):
     if (item.get("mode") != "card" or item.get("offer") or item.get("kind") not in ("email", "slack")
             or phone_questions.contains_secret([item.get(key) for key in ("subject", "body", "to", "cc")])):
         return desktop("mail.title")
     view = pick(item, "kind id state version digest to cc subject body author_name")
     view["from"] = pick(item["from"], "key name")
+    if item.get("error"):
+        view["error"] = item["error"] if item["error"] in DRAFT_ERRORS else "other"
     return view
 
 
