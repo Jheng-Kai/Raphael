@@ -1,6 +1,5 @@
 import asyncio
 import json
-from contextvars import Context
 
 from ..protocol import BUSY, RpcError
 from ..worker.loop import ToolOutcome
@@ -25,21 +24,36 @@ def failed(state):
     return ToolOutcome(False, kind, f"The other conversation {kind}. There is no answer.")
 
 
+def state_of(view, waiting):
+    if waiting:
+        return "waiting"
+    task = view.get("task") or {}
+    state = task.get("state") or view["status"]
+    if state in ("running", "queued", "resuming"):
+        return "running"
+    if state in ("cancelled", "expired", "interrupted", "stopped"):
+        return "stopped"
+    return "done" if state == "done" else "failed"
+
+
 def _key(chat, row=""):
     return f"side:{chat}:{row}"
 
 
-def asked_main(conn, history, conversation, chat):
-    found = {}
+def asked_main(agent, conversation, chat):
+    from .side_waiting import turn_cards
+
+    found, conn = {}, agent._conn
     start = _key(chat)
     ids = [row[0] for row in conn.execute(
         "SELECT id FROM agent_turns WHERE conversation_id=? AND scope='exchange' AND route='exchange'"
         " AND session_id>=? AND session_id<? ORDER BY id", (conversation, start, start[:-1] + ";"))]
-    turns = history.get_many(ids)
-    for key in ids:
-        turn = turns[key]
+    turns = agent._history.get_many(ids)
+    for view in agent._turn_views([turns[key] for key in ids]) if ids else ():
+        turn = turns[key := view["id"]]
+        state = state_of(view, turn_cards(conn, agent._now_ms(), key).fetchone())
         found.setdefault(int(turn.session_id.split(":")[2]), []).append(
-            consulted(0, key, MAIN_CHAT, "", SIDE_CHAT, turn.status, turn.created_at_ms, turn.question, turn.detail or turn.text))
+            consulted(0, key, MAIN_CHAT, "", SIDE_CHAT, "confirm" if state == "waiting" else state, turn.created_at_ms, turn.question, turn.detail or turn.text))
     return found
 
 
@@ -55,24 +69,8 @@ async def ask_main(chats, ask, args):
         return ToolOutcome(False, "bad_arguments")
     request, _ = prepare(chats.agent, ask.speaker.id, ask.conversation_id, message.strip(), [], ask.side.chat, [], False, None, relay=True)
     request.row = ask.side.row
-    task = asyncio.create_task(chats.execute(request), context=Context())
-    try:
-        result = await task
-    except asyncio.CancelledError:
-        if asyncio.current_task().cancelling():
-            raise
-        return failed("stopped")
-    finally:
-        chats.exchanged(request.row)
-    if result.get("status") == "confirm":
-        return reply("Main conversation", waiting="approval")
-    if result.get("status") == "done" and result.get("turn_id"):
-        turn = chats.agent.turn(result["turn_id"])
-        if turn and turn.status == "done":
-            if turn.route == "delegate":
-                return reply("Main conversation", waiting="question")
-            return reply("Main conversation", answer=turn.detail or turn.text)
-    return failed("failed" if result.get("turn_id") else "stopped")
+    chats.hand_over(request)
+    return reply("Main conversation", state="started", answer="It is on it and answers the owner there, not here.")
 
 
 async def consult(chats, ask, args):

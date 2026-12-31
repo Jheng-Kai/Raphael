@@ -13,7 +13,7 @@ from .asked import tell_asked
 from .attachment_inputs import composer_files
 from .quotes import quote_from_wire
 from .side_answer import prepare
-from .side_exchange import asked_main, asked_side, consult
+from .side_exchange import asked_main, asked_side, consult, state_of
 from .side_place import SidePlace, continue_side, typed_here
 from .tools import ToolResult
 
@@ -22,23 +22,12 @@ logger = logging.getLogger(__name__)
 TYPED_MAX_CHARS = 100_000
 
 
-def state_of(view, waiting):
-    if waiting:
-        return "waiting"
-    task = view.get("task") or {}
-    state = task.get("state") or view["status"]
-    if state in ("running", "queued", "resuming"):
-        return "running"
-    if state in ("cancelled", "expired", "interrupted", "stopped"):
-        return "stopped"
-    return "done" if state == "done" else "failed"
-
-
 class SideChats:
     def __init__(self, agent):
         self.agent = agent
         self.conn = agent._conn
         self.running = {}
+        self.handed = {}
         self.activity_events = WeakValueDictionary()
         self.requests = {}
         self.emptied = set()
@@ -135,6 +124,17 @@ class SideChats:
         with self.conn:
             self.conn.execute("UPDATE agent_side_chat SET through_turn=max(through_turn,?) WHERE id=?", (turn, row))
         self._wake(row)
+
+    def takes(self, turn):
+        if turn.source == "panel":
+            self.changed(turn.id)
+            return True
+        if turn.source == "side":
+            _, chat, row, _ = turn.session_id.split(":", 3)
+            self._wake(int(row))
+            if found := self.conn.execute("SELECT turn_id FROM agent_side_chat WHERE id=?", (int(row),)).fetchone():
+                self.tell(found["turn_id"] or 0, turn.member_id, turn.conversation_id, chat)
+        return False
 
     def _wake(self, row):
         if event := self.activity_events.get(row):
@@ -309,7 +309,7 @@ class SideChats:
         return answer
 
     def _shown(self, scope, chat):
-        messages, asked = self._messages(scope, chat), asked_main(self.conn, self.agent._history, scope[1], chat)
+        messages, asked = self._messages(scope, chat), asked_main(self.agent, scope[1], chat)
         for item in messages:
             item["handoffs"] = asked.get(item["id"], [])
         commands = getattr(self.agent._background, "command_lines", None)
@@ -442,6 +442,25 @@ class SideChats:
         tell_asked(agent._notify, key, ask.speaker.id, ask.conversation_id, result)
         return result
 
+    def hand_over(self, request):
+        task = asyncio.create_task(self._handed(request), context=Context())
+        self.handed[task] = request
+        task.add_done_callback(self.handed.pop)
+
+    async def _handed(self, request):
+        try:
+            await self.execute(request)
+        except Exception as error:
+            logger.warning("Work handed over by a side chat failed (%s)", type(error).__name__)
+
+    async def stop_handed(self, session):
+        await self.agent._stop_work(None, [session])
+        return {"stopped": True}
+
+    def _handed_here(self, member=None, conversation=None):
+        return [task for task, request in self.handed.items()
+                if member in (None, request.speaker.id) and conversation in (None, request.conversation_id)]
+
     async def _run(self, request):
         state, text = "stopped", ""
         try:
@@ -505,6 +524,9 @@ class SideChats:
             for scope in list(self.requests):
                 if member in (None, scope[0]) and conversation in (None, scope[1]):
                     self.requests.pop(scope)
+            if since is None:
+                for task in self._handed_here(member, conversation):
+                    task.cancel()
         self.emptied = {place for place in self.emptied if not (
             member in (None, place[0]) and conversation in (None, place[1]) and chat in (None, place[2]))}
         where = []
@@ -527,6 +549,7 @@ class SideChats:
         if member is not None:
             rows = self.conn.execute("SELECT id FROM agent_side_chat WHERE member_id=? AND state='running'", (member,))
             active = [self.running[row[0]] for row in rows if row[0] in self.running]
+        active += self._handed_here(member)
         for task in active:
             task.cancel()
         await asyncio.gather(*active, return_exceptions=True)

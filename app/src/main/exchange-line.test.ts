@@ -64,6 +64,9 @@ test("a side chat and its main conversation use the line and page two members us
   expect(visible(receivedLineHTML(wanted, look))).toBe("與 主對話 的 2 則訊息");
   const stopped = exchangeView({ ...asked, status: "cancelled", text: "" });
   expect(visible(peerChatHTML(SIDE_CHAT, [stopped], id => ({ name: partyName(id), face: "", accent: "" }), 6000))).toContain("已停止");
+  const question = { id: "q", state: "asked" } as unknown as NonNullable<AgentTurn["owner_questions"]>[number];
+  expect(exchangeView({ ...asked, owner_questions: [question] }).state).toBe("waiting");
+  expect(exchangeView({ ...asked, task: { id: 1, state: "running" } as AgentTurn["task"] }).state).toBe("running");
   const people = (id: number) => ({ name: partyName(id), face: "", accent: "" });
   expect(visible(peerChatHTML(SIDE_CHAT, [exchangeView(asked)], people, 6000))).toContain("側邊對話 主對話");
   expect(peerLines(exchangesOf([wanted, asked])).map(line => [line.from, line.text])).toEqual([

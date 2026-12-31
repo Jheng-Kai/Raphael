@@ -3,7 +3,7 @@ import { COUNT, eventPeopleHTML } from "./event-line";
 import { peerCountLink } from "./handoff-line";
 import { t } from "./i18n";
 import { peerCount, peerKey, peerStateWords } from "./peer-chat";
-import type { TurnLook } from "./timeline";
+import { isLive, waitsAtCard, type TurnLook } from "./timeline";
 import type { AgentTurn, HandoffView } from "./types";
 import { esc } from "./ui";
 
@@ -17,9 +17,10 @@ const partiesOf = (turn: AgentTurn): [from: number, to: number] =>
 export function exchangeView(turn: AgentTurn): HandoffView {
   const replies = (turn.messages ?? []).filter((message) => message.kind === "reply" && message.text.trim()).map((message) => message.text.trim());
   const answer = replies.length ? replies.join("\n\n") : turn.text.trim();
-  const running = turn.status === "running" || turn.status === "queued";
+  const waiting = turn.status === "confirm" || waitsAtCard(turn);
+  const running = !waiting && (turn.status === "running" || turn.status === "queued" || isLive(turn.task));
   const inform_only = turn.route === "note" || turn.route === "note_read";
-  const state = inform_only ? "done" : running ? "running" : turn.status === "confirm" ? "waiting" : answer ? "done" : "failed";
+  const state = inform_only ? "done" : waiting ? "waiting" : running ? "running" : answer ? "done" : "failed";
   const [from, to] = partiesOf(turn);
   const last = turn.messages?.length ? turn.messages[turn.messages.length - 1]!.at_ms : turn.created_at_ms;
   return {

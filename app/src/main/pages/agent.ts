@@ -1837,7 +1837,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function composerTask() {
-    const task = actions.composerTask(own(), !!proactive.outIn(memberId()));
+    const task = actions.composerTask(own(), !!proactive.outIn(memberId())) ?? actions.composerTask(turns.filter(turn => sourceOf(turn) === "side"));
     if (task) return task;
     if (hearingBelongs()) return { key: `voice:${hearing!.since}`, state: "ack" as const, stop: () => api.cancelSession() };
     return null;

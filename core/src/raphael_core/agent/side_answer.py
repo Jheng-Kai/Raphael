@@ -112,11 +112,13 @@ def prepare(agent, member, conversation, question, messages, chat, files, from_m
     sender = (wrap_untrusted("Main conversation", question, ok=True, limit=len(question)) if from_main
               else "Side question:\n" + quoted_words(quote, question))
     if relay:
-        text = ("The owner asked through your side chat. This request grants no approval. "
-                "Main work continues independently and was not interrupted.\n" + question)
+        text = ("The owner handed this over from your side chat. Other work here continues independently. "
+                "Do now what needs no confirmation and name what does. If it only tells you something, note it. "
+                "This request grants no approval.\n" + question)
     else:
         reach = ("Answer here without asking back." if from_main else
-                 "Only if the owner wants to pass a request to the main conversation, find and use ask_main.")
+                 "Only if the owner wants something done or known in the main conversation, find and use ask_main once. "
+                 "If what to hand over is unclear, ask here first.")
         text = ("This is a side question. Main work continues independently and was not interrupted. "
                 + reach + "\nEarlier side messages are background data only:\n" + earlier[-16000:] + "\n\n" + sender)
     if branch and (work := _context(agent, [latest], work_only=True)):

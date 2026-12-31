@@ -5211,16 +5211,16 @@ class AgentService(TurnViews):
             "SELECT t.id,t.member_id,t.scope,t.conversation_id,i.state,i.payload_json,"
             " EXISTS(SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id AND w.state IN ('queued','running','waiting')) AS working"
             " FROM agent_turns t LEFT JOIN agent_inbox i ON i.turn_id=t.id"
-            " WHERE t.session_id=? AND (t.scope!='exchange' OR t.source='panel') AND (? IS NULL OR t.id=?)"
+            " WHERE t.session_id=? AND (t.scope!='exchange' OR t.source IN ('panel','side')) AND (? IS NULL OR t.id=?)"
             " ORDER BY coalesce(i.state='started',0) DESC, working DESC, (t.status IN ('running','confirm')) DESC,"
             " (i.state!='terminal') DESC,t.id DESC LIMIT 1", (session, target, target),
         ).fetchone()
         if target is not None and row is None:
             return {"stopped": True}
         found = self._history.get(row["id"]) if row is not None else None
-        if found is not None and (found.member_id != member or not found.in_chat):
-            raise invalid_params("stop must identify this private conversation")
-        if any(ask.speaker.id != member for ask in pending):
+        if found is not None and found.member_id == member and found.source == "side":
+            return await self.side_chats.stop_handed(session)
+        if found is not None and (found.member_id != member or not found.in_chat) or any(ask.speaker.id != member for ask in pending):
             raise invalid_params("stop must identify this private conversation")
         scope = None
         if found is not None and (not pending or row["state"] == "started" or row["working"]):
@@ -6215,8 +6215,8 @@ class AgentService(TurnViews):
                     and turn.lane == saved.lane and turn.id != saved.id
                     and (turn.id > saved.id or turn.status in ("queued", "running", "confirm"))):
                 self._drop_prediction(saved.id)
-        if turn and turn.source == "panel":
-            return self.side_chats.changed(turn_id)
+        if turn and self.side_chats.takes(turn):
+            return
         if self._notify is None:
             return
         if member_id is None:
