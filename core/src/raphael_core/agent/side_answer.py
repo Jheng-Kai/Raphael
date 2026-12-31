@@ -62,6 +62,8 @@ def _context(agent, turns, *, work_only=False):
     steps = agent._history.steps(active)
     lines = []
     for turn in turns:
+        if turn.status == "queued" and turn.question:
+            lines.append("Waiting to start: " + json.dumps(turn.question[:600], ensure_ascii=False))
         if turn.id not in active and not is_readable(turn):
             continue
         if not work_only:

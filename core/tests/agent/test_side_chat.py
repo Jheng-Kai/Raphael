@@ -1,6 +1,7 @@
 import asyncio
 import json
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -102,6 +103,15 @@ async def test_private_side_question_sees_live_work_and_stays_out_of_the_main_tu
     assert "What is delta?" not in str(client.chat_calls[-1]["messages"])
     assert "It means change." not in str(await rig.call("agent.history.list", {}))
     assert "It means change." not in str(await rig.call("agent.history.search", {"query": "change"}))
+
+
+async def test_a_side_question_sees_what_still_waits_to_start_in_main(make_rig, client):
+    from raphael_core.agent.side_answer import _context
+    rig = make_rig()
+    rig.seed("Compare plans", "The second one.")
+    [turn] = rig.history.after(0, limit=9, member_id=0, conversation_id=rig.service.conversations.main())
+    assert _context(rig.service, [replace(turn, status="queued", text="")]) == 'Waiting to start: "Compare plans"'
+    assert "Waiting to start" not in _context(rig.service, [turn])
 
 
 async def test_side_chat_uses_member_identity_and_model_and_delivers_only_here(make_rig, client, conn, tmp_path):
