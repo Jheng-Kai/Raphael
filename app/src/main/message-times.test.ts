@@ -40,6 +40,10 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 const layer = (): HTMLElement | null => scroller.querySelector<HTMLElement>(".message-times[style]");
+const GONE = GLIDE_MS + 16;
+const touch = (down: boolean): void => followTrackpad({ type: "Trackpad", down });
+const slidLeft = (part: HTMLElement): number => -parseFloat(part.style.translate || "0");
+const shade = (): number => Number(layer()!.style.opacity);
 const labels = (): string[] | null => layer() && [...layer()!.children].map(label => label.textContent!);
 const wheel = (target: Element, deltaX: number, deltaY = 0, clientY = 120): void => {
   const event = new WheelEvent("wheel", { deltaX, deltaY, bubbles: true });
@@ -72,14 +76,39 @@ test("a reply that reaches under the times gives way by what it covers", () => {
 
 test("let go after a swipe, the times stay a moment and leave by themselves, with nothing left behind", () => {
   swipe(mine, 5, 2);
-  vi.advanceTimersByTime(STILL_MS);
-  expect([layer()!.style.opacity, mine.style.transition.includes(`${GLIDE_MS}ms`)]).toEqual(["1", true]);
-  vi.advanceTimersByTime(TIMES_HOLD_MS - 20);
-  expect(layer()!.style.opacity).toBe("1");
-  vi.advanceTimersByTime(20);
-  expect(layer()!.style.opacity).toBe("0");
-  vi.advanceTimersByTime(GLIDE_MS);
+  vi.advanceTimersByTime(STILL_MS + GONE);
+  expect(shade()).toBe(1);
+  vi.advanceTimersByTime(TIMES_HOLD_MS - GONE - 20);
+  expect(shade()).toBe(1);
+  vi.advanceTimersByTime(20 + GLIDE_MS / 2);
+  expect([shade() > 0, shade() < 1]).toEqual([true, true]);
+  vi.advanceTimersByTime(GONE);
   expect([labels(), mine.style.translate, mine.style.willChange, scroller.className]).toEqual([null, "", "", "ra-scroll"]);
+});
+
+test("after the lift the bubbles and the times glide on together at every frame, there and back, and no animation is left to the system", () => {
+  touch(true);
+  swipe(mine, 6, 3);
+  touch(false);
+  const seen: [number, number][] = [];
+  const watch = (ms: number): [number, number][] => {
+    seen.length = 0;
+    for (let waited = 0; waited < ms; waited += 16) {
+      vi.advanceTimersByTime(16);
+      if (!layer()) break;
+      expect([mine.style.transition, layer()!.style.transition]).toEqual(["none", "none"]);
+      seen.push([slidLeft(mine), shade()]);
+    }
+    return [...seen];
+  };
+  const there = watch(GLIDE_MS), room = there[there.length - 1]![0];
+  expect(new Set(there.map(([x]) => x)).size).toBeGreaterThan(10);
+  expect(there.every(([x, light]) => Math.abs(light - Math.min(1, x / room)) < 0.01)).toBe(true);
+  vi.advanceTimersByTime(TIMES_HOLD_MS - GLIDE_MS - 32);
+  const back = watch(GLIDE_MS + 64);
+  expect(back.filter(([x]) => x > 1 && x < room - 1).length).toBeGreaterThan(10);
+  expect(back.every(([x, light]) => Math.abs(light - Math.min(1, x / room)) < 0.01)).toBe(true);
+  expect(layer()).toBeNull();
 });
 
 test("the tail of a swipe neither keeps the times longer nor opens them again", () => {
@@ -99,9 +128,7 @@ test("slid back by hand, the bubbles follow at once and nothing waits", () => {
   wheel(mine, -5);
   expect([mine.style.translate, mine.style.transition]).toEqual([`${5 - room}px 0`, "none"]);
   wheel(mine, -5);
-  vi.advanceTimersByTime(STILL_MS);
-  expect(layer()!.style.opacity).toBe("0");
-  vi.advanceTimersByTime(GLIDE_MS);
+  vi.advanceTimersByTime(STILL_MS + GONE);
   expect(labels()).toBeNull();
   vi.advanceTimersByTime(NEW_SWIPE_MS);
   swipe(mine, 30, 4);
@@ -111,13 +138,13 @@ test("slid back by hand, the bubbles follow at once and nothing waits", () => {
 
 test("a short pull that is let go goes back at once", () => {
   wheel(mine, 5);
-  vi.advanceTimersByTime(STILL_MS);
-  expect(layer()!.style.opacity).toBe("0");
+  vi.advanceTimersByTime(STILL_MS + GONE);
+  expect(labels()).toBeNull();
 });
 
 test("each time stands at the middle of its bubble, once for things side by side and only for what is in view", () => {
   const tops = (): string[] => [...layer()!.querySelectorAll<HTMLElement>("span")].map(label => label.style.top);
-  const again = (): void => { vi.advanceTimersByTime(STILL_MS + TIMES_HOLD_MS + GLIDE_MS); wheel(mine, 5); };
+  const again = (): void => { vi.advanceTimersByTime(STILL_MS + TIMES_HOLD_MS + GONE); wheel(mine, 5); };
   scroller.querySelector(".thread")!.insertAdjacentHTML("beforeend", [200, 200, 900].map(top => `<li class="late" data-top="${top}"${timeMark(at(15, 1))}></li>`).join(""));
   scroller.querySelectorAll<HTMLElement>(".late").forEach(late => { late.getBoundingClientRect = () => new DOMRect(0, Number(late.dataset.top), 300, 40); });
   wheel(mine, 5);
@@ -159,7 +186,7 @@ test("scrolling, a mouse wheel and a table that slides itself show no time, and 
   wheel(mine, 5);
   expect(labels()).not.toBeNull();
   for (let i = 0; i < 6; i++) wheel(mine, 0, 30);
-  vi.advanceTimersByTime(GLIDE_MS);
+  vi.advanceTimersByTime(GONE);
   expect(labels()).toBeNull();
 });
 
@@ -178,9 +205,6 @@ test("with reduced motion the times come and go without a glide", () => {
   expect(labels()).toBeNull();
 });
 
-const touch = (down: boolean): void => followTrackpad({ type: "Trackpad", down });
-const slidLeft = (part: HTMLElement): number => -parseFloat(part.style.translate || "0");
-
 test("while the fingers rest on the trackpad the times stay, and a slow lift lets them stay a moment before they leave", () => {
   touch(true);
   swipe(mine, 30, 3);
@@ -190,7 +214,7 @@ test("while the fingers rest on the trackpad the times stay, and a slow lift let
   touch(false);
   vi.advanceTimersByTime(TIMES_HOLD_MS - 20);
   expect(layer()!.style.opacity).toBe("1");
-  vi.advanceTimersByTime(20 + GLIDE_MS);
+  vi.advanceTimersByTime(20 + GONE);
   expect([labels(), mine.style.translate, scroller.className]).toEqual([null, "", "ra-scroll"]);
 });
 
@@ -200,11 +224,12 @@ test("a flick opens the times whatever its length, and its inertia neither moves
   vi.advanceTimersByTime(8);
   wheel(mine, 9);
   touch(false);
-  expect([layer()!.style.opacity, mine.style.transition.includes(`${GLIDE_MS}ms`)]).toEqual(["1", true]);
+  vi.advanceTimersByTime(GONE);
+  expect(shade()).toBe(1);
   const open = mine.style.translate;
-  for (let waited = 0; waited < TIMES_HOLD_MS - 16; waited += 16) { wheel(mine, 30); vi.advanceTimersByTime(16); }
+  for (let waited = GONE; waited < TIMES_HOLD_MS - 16; waited += 16) { wheel(mine, 30); vi.advanceTimersByTime(16); }
   expect(mine.style.translate).toBe(open);
-  vi.advanceTimersByTime(32 + GLIDE_MS);
+  vi.advanceTimersByTime(32 + GONE);
   expect(labels()).toBeNull();
 });
 
@@ -215,13 +240,15 @@ test("pushed back under the fingers or lifted after a short pull, the times go b
   vi.advanceTimersByTime(5000);
   expect(slidLeft(mine)).toBeGreaterThan(0);
   touch(false);
-  expect(layer()!.style.opacity).toBe("0");
-  vi.advanceTimersByTime(GLIDE_MS);
+  vi.advanceTimersByTime(GONE);
+  expect(labels()).toBeNull();
   touch(true);
   wheel(mine, 5);
   vi.advanceTimersByTime(400);
+  expect(labels()).not.toBeNull();
   touch(false);
-  expect(layer()!.style.opacity).toBe("0");
+  vi.advanceTimersByTime(GONE);
+  expect(labels()).toBeNull();
 });
 
 test("fingers that come back while the times stand keep them, and scrolling still sends them away", () => {
@@ -232,13 +259,14 @@ test("fingers that come back while the times stand keep them, and scrolling stil
   vi.advanceTimersByTime(TIMES_HOLD_MS * 3);
   expect(layer()!.style.opacity).toBe("1");
   touch(false);
-  expect(layer()!.style.opacity).toBe("0");
-  vi.advanceTimersByTime(GLIDE_MS);
+  vi.advanceTimersByTime(GONE);
+  expect(labels()).toBeNull();
   touch(true);
   swipe(mine, 30, 3);
   touch(false);
   wheel(mine, 0, 30);
-  expect(layer()!.style.opacity).toBe("0");
+  vi.advanceTimersByTime(GONE);
+  expect(labels()).toBeNull();
 });
 
 test("past its full opening the slide only gives a little more", () => {
@@ -265,8 +293,10 @@ test("a reply swiped to the right moves with an arrow at its left, and letting g
   swipe(answer, -10, 2);
   expect([arrow()!.classList.contains("is-ready"), replied]).toEqual([true, []]);
   vi.advanceTimersByTime(REST_MS);
-  expect([replied, answer.style.translate]).toEqual([["1:answer"], "0px 0"]);
-  vi.advanceTimersByTime(GLIDE_MS);
+  expect(replied).toEqual(["1:answer"]);
+  vi.advanceTimersByTime(GLIDE_MS / 2);
+  expect([parseFloat(answer.style.translate) > 0, parseFloat(answer.style.translate) < 56, answer.style.transition]).toEqual([true, true, "none"]);
+  vi.advanceTimersByTime(GONE);
   expect([arrow(), answer.style.translate, answer.style.willChange, scroller.className]).toEqual([null, "", "", "ra-scroll"]);
 });
 
@@ -279,7 +309,7 @@ test("a swipe either way changes nothing in the conversation but its own times a
   vi.advanceTimersByTime(STILL_MS + TIMES_HOLD_MS + 2 * GLIDE_MS);
   swipe(answer, -10, 6);
   expect([labels(), arrow()!.classList.contains("is-ready"), inConversation()]).toEqual([null, true, []]);
-  vi.advanceTimersByTime(REST_MS + GLIDE_MS);
+  vi.advanceTimersByTime(REST_MS + GONE);
   expect([arrow(), inConversation()]).toEqual([null, []]);
 });
 
@@ -291,9 +321,9 @@ test("a long swipe answers once, and one slid back or let go early answers nothi
   vi.advanceTimersByTime(STILL_MS + 10);
   swipe(answer, 10, 5);
   expect([answer.style.translate, layer()]).toEqual(["20px 0", null]);
-  vi.advanceTimersByTime(REST_MS + GLIDE_MS);
+  vi.advanceTimersByTime(REST_MS + GONE);
   swipe(answer, -10, 2);
-  vi.advanceTimersByTime(REST_MS + GLIDE_MS);
+  vi.advanceTimersByTime(REST_MS + GONE);
   expect([replied, arrow()]).toEqual([["1:answer"], null]);
 });
 
@@ -305,8 +335,8 @@ test("a reply under resting fingers stays where it is however far or long, and o
   vi.advanceTimersByTime(60_000);
   expect([parseFloat(answer.style.translate), arrow()!.classList.contains("is-ready"), replied]).toEqual([far, true, []]);
   touch(false);
-  expect([replied, answer.style.translate]).toEqual([["1:answer"], "0px 0"]);
-  for (let waited = 0; waited <= GLIDE_MS; waited += 16) { wheel(answer, -20); vi.advanceTimersByTime(16); }
+  expect(replied).toEqual(["1:answer"]);
+  for (let waited = 0; waited <= GONE; waited += 16) { wheel(answer, -20); vi.advanceTimersByTime(16); }
   expect([replied, arrow(), answer.style.translate]).toEqual([["1:answer"], null, ""]);
 });
 
@@ -315,11 +345,11 @@ test("a reply slid back under the fingers or pulled a little and lifted answers 
   swipe(answer, -20, 5);
   swipe(answer, 12, 5);
   touch(false);
-  vi.advanceTimersByTime(GLIDE_MS);
+  vi.advanceTimersByTime(GONE);
   touch(true);
   swipe(answer, -10, 3);
   touch(false);
-  vi.advanceTimersByTime(GLIDE_MS);
+  vi.advanceTimersByTime(GONE);
   expect([replied, arrow()]).toEqual([[], null]);
 });
 
@@ -371,6 +401,6 @@ test("a reply drawn anew under resting fingers stays pulled, and the lift answer
   expect([answer.isConnected, again.style.translate]).toEqual([false, pulled]);
   followTrackpad({ type: "Trackpad", down: false });
   expect(replied).toEqual(["1:answer"]);
-  vi.advanceTimersByTime(GLIDE_MS);
+  vi.advanceTimersByTime(GONE);
   expect([again.style.translate, arrow()]).toEqual(["", null]);
 });

@@ -1,5 +1,5 @@
 import { formatTime } from "./format";
-import { glide, onceLifted, onRedrawn, standsAt, stretched, trackpad, unstretched, type Glide } from "./trackpad";
+import { glide, onceLifted, onRedrawn, stretched, trackpad, unstretched } from "./trackpad";
 import { esc } from "./ui";
 
 const LINE = 16, OPENS = 0.3, TURN = 8, GAP_SHARE = 0.055, NARROW_GAP = 14, WIDE_GAP = 42, GIVE = 24, FLICK = 0.15;
@@ -11,8 +11,8 @@ export const timeMark = (ms: number): string => ms ? ` data-at="${ms}"` : "";
 
 export interface Slide { move(dx: number): boolean; letGo(speed: number): void }
 
-export function place(part: HTMLElement, x: number, by?: Glide): void {
-  part.style.transition = by?.ms ? `translate ${by.ms}ms ${by.curve}, opacity ${by.ms}ms ${by.curve}` : "none";
+export function place(part: HTMLElement, x: number): void {
+  part.style.transition = "none";
   part.style.willChange = "translate";
   part.style.translate = `${x}px 0`;
 }
@@ -32,31 +32,19 @@ export function messageTimes(scroller: HTMLElement): Times {
   layer.setAttribute("aria-hidden", "true");
   scroller.append(layer);
   let room = 0, edge = 0, out = 0, timer = 0;
-  let shown = false, gliding = false, holding = false, closing = false, watched = false, leftward = true, pivot = 0;
+  let shown = false, holding = false, closing = false, watched = false, leftward = true, pivot = 0;
   const movers = new Map<HTMLElement, number>();
   const grown = new ResizeObserver(() => {
     if (watched) refit();
     watched = true;
   });
-  let unwatch = (): void => {};
-
-  function standing(): number {
-    const stands = room - standsAt(layer);
-    return stands > room ? room + unstretched(stands - room, GIVE) : Math.max(0, stands);
-  }
+  let unwatch = (): void => {}, stop = (): void => {};
 
   function refit(): void {
     if (!shown || closing) return;
-    const to = out;
-    if (gliding) out = standing();
     for (const part of movers.keys()) if (!part.isConnected) movers.delete(part);
     measure();
-    put();
-    if (Math.abs(out - to) < 1) { out = to; return; }
-    void layer.offsetWidth;
-    const by = glide(out, to);
-    out = to;
-    put(by);
+    draw(seen());
   }
 
   function measure(): void {
@@ -105,16 +93,27 @@ export function messageTimes(scroller: HTMLElement): Times {
     return true;
   }
 
-  function put(by?: Glide): void {
-    const stands = out > room ? room + stretched(out - room, GIVE) : out, share = room ? stands / room : 0;
-    for (const [part, far] of movers) place(part, -far * share, by);
-    place(layer, room - stands, by);
-    layer.style.opacity = String(Math.min(1, share));
-    gliding = !!by?.ms;
+  const seen = (): number => out > room ? room + stretched(out - room, GIVE) : out;
+
+  function draw(stands: number): void {
+    const share = room ? stands / room : 0;
+    for (const [part, far] of movers) place(part, -far * share);
+    place(layer, room - stands);
+    layer.style.opacity = String(Math.max(0, Math.min(1, share)));
+  }
+
+  function glideTo(to: number, speed: number, done: () => void): void {
+    stop();
+    const from = seen();
+    stop = glide(from, to, out === to ? 0 : speed * (from - to) / (out - to), stands => {
+      out = stands > room ? room + unstretched(stands - room, GIVE) : Math.max(0, stands);
+      draw(stands);
+    }, done);
   }
 
   function close(): void {
     clearTimeout(timer);
+    stop();
     grown.disconnect();
     unwatch();
     movers.forEach((_, part) => release(part));
@@ -122,18 +121,15 @@ export function messageTimes(scroller: HTMLElement): Times {
     layer.innerHTML = "";
     layer.removeAttribute("style");
     room = out = 0;
-    shown = gliding = holding = closing = false;
+    shown = holding = closing = false;
   }
 
   function back(speed = 0): void {
     if (!shown || closing) return;
     clearTimeout(timer);
-    const by = glide(out, 0, speed);
     closing = true;
     holding = false;
-    out = 0;
-    put(by);
-    timer = window.setTimeout(close, by.ms);
+    glideTo(0, speed, close);
   }
 
   function hold(): void {
@@ -158,21 +154,21 @@ export function messageTimes(scroller: HTMLElement): Times {
 
   return {
     shown: () => shown,
-    take() { closing = holding = false; clearTimeout(timer); },
+    take() { closing = holding = false; clearTimeout(timer); stop(); },
     back,
     move(dx) {
       if (closing) return false;
       if (!shown && dx <= 0) return true;
       if (!open()) return false;
-      if (gliding) out = standing();
       const next = Math.max(0, Math.min(trackpad.down ? Infinity : room, out + dx));
       if (next === out && holding) return true;
+      stop();
       out = next;
       holding = false;
       clearTimeout(timer);
       turned();
       if (!out) { close(); return true; }
-      put();
+      draw(seen());
       if (!trackpad.down && out === room) hold();
       return true;
     },
@@ -180,9 +176,7 @@ export function messageTimes(scroller: HTMLElement): Times {
       if (!shown || holding) return;
       const opens = Math.abs(speed) > FLICK ? speed > 0 : leftward && out >= room * OPENS;
       if (!opens) { back(speed); return; }
-      const by = glide(out, room, speed);
-      out = room;
-      put(by);
+      glideTo(room, speed, () => {});
       hold();
     },
   };
