@@ -21,7 +21,7 @@ RUNNER = (
 
 
 PLATFORM = sys.platform
-ZSH_RUNNER = 'raphael_text=$RAPHAEL_LOCAL_COMMAND; unset RAPHAEL_LOCAL_COMMAND; eval "$raphael_text"'
+ZSH_RUNNER = 'read -r raphael_text || exit; raphael_text=$RAPHAEL_LOCAL_COMMAND; unset RAPHAEL_LOCAL_COMMAND; eval "$raphael_text"'
 GUARD = 'read -r ended || kill -KILL -- "-$1"'
 
 
@@ -92,6 +92,7 @@ class CommandChild(Child):
             self.guard = await asyncio.create_subprocess_exec(
                 "/bin/sh", "-c", GUARD, "guard", str(self.process.pid), env={}, stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+            self.process.stdin.write(b"\n")
         return self
 
     async def _drain(self):

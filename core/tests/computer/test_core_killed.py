@@ -31,6 +31,22 @@ async def main(folder, command):
 
 asyncio.run(main(Path(sys.argv[1]), sys.argv[2]))
 """
+KILLED_BEFORE_GUARD = """
+import asyncio, os, signal, sys
+from raphael_core.computer.local_host import LocalHost
+
+spawn = asyncio.create_subprocess_exec
+
+async def start(*argv, **kwargs):
+    if argv[0] == "/bin/sh":
+        os.kill(os.getpid(), signal.SIGKILL)
+    process = await spawn(*argv, **kwargs)
+    print(process.pid, flush=True)
+    return process
+
+asyncio.create_subprocess_exec = start
+asyncio.run(LocalHost().execute(sys.argv[2], cwd=sys.argv[1]))
+"""
 COMMAND = "echo $$ > pid; mv pid started; read line < go; printf done > result.txt"
 
 
@@ -73,6 +89,45 @@ async def file_written_after(tmp_path, end):
 
 async def test_a_command_ends_with_a_core_that_is_killed(tmp_path):
     assert not await file_written_after(tmp_path, lambda core: core.send_signal(signal.SIGKILL))
+
+
+async def test_a_command_does_no_work_if_the_core_dies_before_its_guard_starts(tmp_path):
+    started = tmp_path / "started"
+    os.mkfifo(tmp_path / "go")
+    core = subprocess.run([sys.executable, "-B", "-c", KILLED_BEFORE_GUARD, str(tmp_path), COMMAND],
+                          stdout=subprocess.PIPE, env={**os.environ, "HOME": str(tmp_path)}, timeout=20)
+    command = int(core.stdout)
+    try:
+        assert core.returncode == -signal.SIGKILL
+        await until(lambda: started.exists() or not alive(command), 3)
+        assert (started.exists(), alive(command)) == (False, False)
+    finally:
+        if alive(command):
+            os.killpg(command, signal.SIGKILL)
+            await until(lambda: not alive(command), 3)
+
+
+async def test_a_command_does_no_work_if_its_guard_cannot_start(tmp_path, monkeypatch):
+    spawn = asyncio.create_subprocess_exec
+    shell = None
+
+    async def start(*argv, **kwargs):
+        nonlocal shell
+        if argv[0] == "/bin/sh":
+            raise OSError("guard unavailable")
+        shell = await spawn(*argv, **kwargs)
+        return shell
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", start)
+    try:
+        with pytest.raises(OSError, match="guard unavailable"):
+            await asyncio.wait_for(LocalHost().execute("echo ran > started", cwd=str(tmp_path)), 5)
+        assert not (tmp_path / "started").exists()
+        assert shell.stdin.is_closing() and shell.returncode is not None and not alive(shell.pid)
+    finally:
+        if shell is not None and shell.returncode is None:
+            shell.kill()
+            await shell.wait()
 
 
 async def test_a_command_ends_with_a_core_that_closes(tmp_path):
