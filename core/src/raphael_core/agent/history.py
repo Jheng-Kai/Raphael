@@ -808,6 +808,7 @@ class AgentHistory:
         most: int | None = SEARCH_MAX,
         member_id: int | None = 0,
         conversation_id: int | None = None,
+        with_messages: bool = True,
     ) -> list[Turn]:
         words = query_words(query, limit=None) if limit is None or most is None else query_words(query)
         if limit is None:
@@ -821,7 +822,7 @@ class AgentHistory:
         if not found and any(len(word.pairs) > 1 for word in words):
             pairs = dict.fromkeys(pair for word in words for pair in word.pairs)
             found = self._find([QueryWord(pair, (pair,)) for pair in pairs], limit, where, params)
-        return self._with_messages(found)
+        return self._with_messages(found) if with_messages else found
 
     def _find(
         self, words: Sequence[QueryWord], limit: int, where: str, params: Sequence[object]

@@ -1,0 +1,61 @@
+{
+  "method": "members.list",
+  "params": {},
+  "result": {
+    "members": [
+      {
+        "id": 7,
+        "name": "Mira 🎨",
+        "avatar": "slime:horn-lavender",
+        "role": "Route planner",
+        "blurb": "Plan a journey",
+        "pinned": true,
+        "hidden": false,
+        "chief": false,
+        "position": 2,
+        "preview": "Friday — Start at the pier",
+        "last_at": 1900000000000,
+        "unread": true,
+        "unread_kind": "message",
+        "waiting": false,
+        "activity": "working",
+        "main_conversation_id": 42,
+        "title_key": "agent.working",
+        "params": {},
+        "unread_from": 91,
+        "unread_threads": [
+          {
+            "conversation_id": 42,
+            "from": 91,
+            "kind": "message"
+          }
+        ]
+      },
+      {
+        "id": 8,
+        "name": "Kai",
+        "avatar": "file:local.png",
+        "avatar_rev": "rev-2",
+        "role": "",
+        "blurb": "",
+        "pinned": false,
+        "hidden": false,
+        "chief": false,
+        "position": 3,
+        "preview": "",
+        "last_at": null,
+        "unread": false,
+        "unread_kind": null,
+        "waiting": false,
+        "activity": "idle",
+        "main_conversation_id": 43,
+        "unread_from": null,
+        "unread_threads": []
+      }
+    ]
+  },
+  "fallback_keys": {
+    "title_key": "agent.working"
+  },
+  "unread": "Use unread_threads[].from as a turn ID. A manual unread mark may have a null location."
+}

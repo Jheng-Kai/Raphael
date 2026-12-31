@@ -1,0 +1,27 @@
+{
+  "method": "conversations.list",
+  "params": {
+    "member_id": 7
+  },
+  "result": {
+    "conversations": [
+      {
+        "id": 42,
+        "member_id": 7,
+        "title": "A day trip",
+        "updated_at_ms": 1900000000000,
+        "turn_count": 2,
+        "viewer_available": true
+      },
+      {
+        "id": 41,
+        "member_id": 7,
+        "title": "An earlier trip",
+        "updated_at_ms": 1899999900000,
+        "turn_count": 1,
+        "viewer_available": false
+      }
+    ]
+  },
+  "viewer": "Show the watch action when viewer_available is true. Listing conversations does not open a viewer. Call viewer.open only after a tap. Availability is checked again then."
+}

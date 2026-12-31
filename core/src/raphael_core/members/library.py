@@ -86,7 +86,7 @@ def delivered_path(conn, paths, identifier):
     return path
 
 
-def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_mount=None, tz=None, paths=None):
+def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_mount=None, tz=None, paths=None, complete=False):
     limit = min(max(limit, 1), 100)
     roots = _roots(workspaces, work_folder)
     files = {}
@@ -164,6 +164,8 @@ def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_moun
                 continue
 
     ordered = sorted(files.values(), key=lambda item: (-item['at_ms'], item['id']))
+    if complete:
+        return dict(files=ordered, has_more=False)
     return dict(files=ordered[:limit], has_more=len(ordered) > limit and limit < 100)
 
 

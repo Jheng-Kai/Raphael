@@ -1,0 +1,78 @@
+[
+  {
+    "cursor": 1,
+    "method": "agent.turn",
+    "params": {
+      "member_id": 7,
+      "conversation_id": 42,
+      "turn_id": 91
+    }
+  },
+  {
+    "cursor": 2,
+    "method": "members.changed",
+    "params": null
+  },
+  {
+    "cursor": 3,
+    "method": "conversations.changed",
+    "params": {
+      "member_id": 7
+    }
+  },
+  {
+    "cursor": 4,
+    "method": "background.waiting",
+    "params": {
+      "member_id": 7,
+      "task_id": 25
+    }
+  },
+  {
+    "cursor": 5,
+    "method": "agent.question",
+    "params": {
+      "member_id": 7,
+      "conversation_id": 42
+    }
+  },
+  {
+    "cursor": 6,
+    "method": "resync",
+    "params": null
+  },
+  {
+    "cursor": 7,
+    "method": "routines.changed",
+    "params": {
+      "member_id": 7
+    }
+  },
+  {
+    "cursor": 8,
+    "method": "rooms.changed",
+    "params": {
+      "room_id": 5
+    }
+  },
+  {
+    "cursor": 9,
+    "method": "settings.changed",
+    "params": null
+  },
+  {
+    "cursor": 10,
+    "method": "proactive.changed",
+    "params": null
+  },
+  {
+    "cursor": 11,
+    "method": "side.changed",
+    "params": null
+  },
+  {
+    "cursor": 12,
+    "method": "models.changed",
+    "params": null
+  }
+]

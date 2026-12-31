@@ -1744,7 +1744,10 @@ class HostBrowser:
         cdp = self.cdp
         if cdp is None or self.tabs.get(tab.id) is not tab:
             raise BrowserError("browser_tab_changed")
-        return await cdp.call(method, params, session=tab.session)
+        result = await cdp.call(method, params, session=tab.session)
+        if method == "Input.dispatchMouseEvent" and tab.cast and params:
+            tab.cast.point(params["x"], params["y"])
+        return result
 
     async def frame_command(self, tab, session, method, params=None):
         if session in (None, tab.session):

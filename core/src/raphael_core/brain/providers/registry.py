@@ -64,6 +64,7 @@ class ProviderRegistry:
         self._configs = self._load(CONFIG_KEY, {})
         self._models = self._load(MODELS_KEY, {})
         self._awaiting_models = set()
+        self._changing = asyncio.Lock()
         self.settings = SettingsStore(conn)
         self.chatgpt = ChatGPTProvider(ChatGPTAuth(conn, self._credential, http=self._http))
         self.image_subscriptions = None
@@ -112,7 +113,7 @@ class ProviderRegistry:
         official = {endpoint}
         if kind == "google":
             official.add(endpoint + "/v1beta/openai")
-        for pid, config in self._configs.items():
+        for pid, config in list(self._configs.items()):
             if (config["enabled"] and config["kind"] == kind
                     and config["base_url"].rstrip("/") in official):
                 key = self._has_credential(pid, config) if check_only else self._secret(pid).get()
@@ -179,10 +180,7 @@ class ProviderRegistry:
 
     def _has_credential(self, pid, config):
         if pid == "chatgpt":
-            state = self.chatgpt.auth._state()
-            account_id = state.get("active", "")
-            tokens = self.chatgpt.auth._tokens(account_id) if account_id else {}
-            return bool(tokens.get("refresh_token")) and "chatgpt.tokens.use.direct" in tokens.get("scope", "").split()
+            return self._chatgpt_allowed(self.chatgpt.auth._state())
         value = self._secret(pid).peek()
         if value is keychain.UNREAD:
             return True
@@ -321,20 +319,26 @@ class ProviderRegistry:
         return config
 
     async def add(self, params):
-        config = self._checked(params)
-        pid = "openrouter" if config["kind"] == "openrouter" else "p" + uuid.uuid4().hex[:12]
-        if pid == "openrouter" and (pid in self._configs or self.view(pid)["has_key"]):
-            raise ValueError("Provider already exists")
-        config["id"] = pid
-        await self._write(pid, config, params)
+        async with self._changing:
+            config = self._checked(params)
+            pid = "openrouter" if config["kind"] == "openrouter" else "p" + uuid.uuid4().hex[:12]
+            if pid == "openrouter" and (pid in self._configs or self.view(pid)["has_key"]):
+                raise ValueError("Provider already exists")
+            config["id"] = pid
+            connected = await self._write(pid, config, params)
+        if connected:
+            await self.fill_connected(pid)
         return {"provider": self.view(pid)}
 
     async def update(self, params):
         pid = _text(params["id"])
         if pid == "chatgpt":
             raise ValueError("Use ChatGPT sign-in RPCs")
-        config = self._checked(params, self.config(pid))
-        await self._write(pid, config, params)
+        async with self._changing:
+            config = self._checked(params, self.config(pid))
+            connected = await self._write(pid, config, params)
+        if connected:
+            await self.fill_connected(pid)
         return {"provider": self.view(pid)}
 
     def _moved(self, pid, config):
@@ -345,7 +349,7 @@ class ProviderRegistry:
     async def _write(self, pid, config, params):
         secret = self._secret(pid)
         changed_secret = self._moved(pid, config) or bool(set(params) & {"key", "secret", "key_id", "service_account"})
-        old_key = secret.get() if changed_secret else None
+        old_key = await asyncio.to_thread(secret.get) if changed_secret else None
         new_key = params.get("service_account", params.get("key"))
         if config["kind"] == "bedrock" and changed_secret:
             credentials = json.loads(old_key) if old_key else {}
@@ -369,8 +373,7 @@ class ProviderRegistry:
             await client.aclose()
         self._status.pop(pid, None)
         self._notify("providers.changed", {})
-        if pid not in previous or changed_secret or (not previous[pid]["enabled"] and config["enabled"]):
-            await self.fill_connected(pid)
+        return pid not in previous or changed_secret or (not previous[pid]["enabled"] and config["enabled"])
 
     async def fill_connected(self, pid):
         if not self.available(f"@{pid}:catalog") or all(self.settings.get(k) for k in first_models.SETTINGS.values()):
@@ -396,26 +399,27 @@ class ProviderRegistry:
         pid = _text(params["id"])
         if pid == "chatgpt":
             raise ValueError("Use ChatGPT sign-out RPC")
-        self.config(pid)
-        secret, previous, old_models = self._secret(pid), dict(self._configs), dict(self._models)
-        old_key = secret.get()
-        try:
-            secret.clear()
-            self._configs.pop(pid, None)
-            self._models.pop(pid, None)
-            self._save()
-        except Exception:
-            self._configs, self._models = previous, old_models
-            if old_key:
-                secret.set(old_key)
-            raise
-        self._revisions[pid] = self._revisions.get(pid, 0) + 1
-        client = self._clients.pop(pid, None)
-        if client:
-            await client.aclose()
-        self._status.pop(pid, None)
-        self._awaiting_models.discard(pid)
-        self._notify("providers.changed", {})
+        async with self._changing:
+            self.config(pid)
+            secret, previous, old_models = self._secret(pid), dict(self._configs), dict(self._models)
+            old_key = await asyncio.to_thread(secret.get)
+            try:
+                secret.clear()
+                self._configs.pop(pid, None)
+                self._models.pop(pid, None)
+                self._save()
+            except Exception:
+                self._configs, self._models = previous, old_models
+                if old_key:
+                    secret.set(old_key)
+                raise
+            self._revisions[pid] = self._revisions.get(pid, 0) + 1
+            client = self._clients.pop(pid, None)
+            if client:
+                await client.aclose()
+            self._status.pop(pid, None)
+            self._awaiting_models.discard(pid)
+            self._notify("providers.changed", {})
         return {"removed": True}
 
     async def discover(self, pid):
@@ -459,11 +463,11 @@ class ProviderRegistry:
             self._status[pid] = kind if kind != "error" else "unknown"
             return {"ok": False, "kind": kind, "models": 0}
 
-    def _draft_credential(self, config, params, pid):
+    async def _draft_credential(self, config, params, pid):
         kind = config["kind"]
         fields = {"bedrock": ("key_id", "secret"), "vertex": ("service_account",)}.get(kind, ("key",))
         typed = {field: params[field] for field in fields if params.get(field)}
-        stored = self._secret(pid).get() if pid and len(typed) < len(fields) and not self._moved(pid, config) else None
+        stored = await asyncio.to_thread(self._secret(pid).get) if pid and len(typed) < len(fields) and not self._moved(pid, config) else None
         if kind == "bedrock":
             credentials = json.loads(stored) if stored else {}
             credentials.update(typed)
@@ -481,7 +485,7 @@ class ProviderRegistry:
             old = self.config(pid)
         config = self._checked(params, old)
         try:
-            credential = self._draft_credential(config, params, pid)
+            credential = await self._draft_credential(config, params, pid)
         except Exception:
             return {"ok": False, "kind": "auth", "models": 0}
         client = None
@@ -568,16 +572,20 @@ class ProviderRegistry:
         kept = self._models.get("chatgpt")
         if not account or not isinstance(kept, dict) or kept.get("account") != account:
             return []
+        return kept["rows"] if self._chatgpt_allowed(state) else []
+
+    def _chatgpt_allowed(self, state):
+        account = state.get("active")
+        if not account:
+            return False
         try:
-            secret = auth._vault(account).peek()
+            secret = self.chatgpt.auth._vault(account).peek()
             if secret is keychain.UNREAD:
-                allowed = state.get("accounts", {}).get(account, {}).get("plan_scope", False)
-            else:
-                tokens = json.loads(secret or "{}")
-                allowed = tokens.get("refresh_token") and PLAN_SCOPE in tokens.get("scope", "").split()
+                return bool(state.get("accounts", {}).get(account, {}).get("plan_scope", False))
+            tokens = json.loads(secret or "{}")
+            return bool(tokens.get("refresh_token")) and PLAN_SCOPE in tokens.get("scope", "").split()
         except Exception:
-            return []
-        return kept["rows"] if allowed else []
+            return False
 
     async def refresh_catalog(self, changed):
         async def drawing():
@@ -587,16 +595,20 @@ class ProviderRegistry:
                 if self.image_subscriptions.choices() != before:
                     changed()
         async def fetch(pid):
+            if not self.config(pid)["enabled"] or (pid == "chatgpt" and not self.available("@chatgpt:catalog")):
+                return
             before = self._models.get(pid)
+            await self.discover(pid)
+            if self._models.get(pid) != before:
+                changed()
+        async def alone(step, *args):
             try:
-                await self.discover(pid)
-                if self._models.get(pid) != before:
-                    changed()
+                await step(*args)
             except (OpenRouterError, TimeoutError):
                 pass
-        await asyncio.gather(drawing(), *(fetch(pid) for pid in self.ids()
-            if pid != "openrouter" and self.config(pid)["enabled"] and
-            (pid != "chatgpt" or self.available("@chatgpt:catalog"))))
+            except Exception as exc:
+                logger.warning("A model list was not renewed: %s", type(exc).__name__)
+        await asyncio.gather(alone(drawing), *(alone(fetch, pid) for pid in self.ids() if pid != "openrouter"))
 
     def record_result(self, pid, error=None):
         kind = getattr(error, "kind", None)

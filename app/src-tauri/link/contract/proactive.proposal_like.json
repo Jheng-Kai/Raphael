@@ -1,0 +1,27 @@
+{
+  "method": "proactive.proposal_like",
+  "params": {
+    "id": 12,
+    "liked": true
+  },
+  "result": {
+    "proposal": {
+      "id": 12,
+      "kind": "task",
+      "title": "Compare ferry times",
+      "reason": "The return journey is still open.",
+      "source": "chat",
+      "created_at_ms": 1900000000000,
+      "liked": true,
+      "steps": [
+        {
+          "goal": "Check the return times",
+          "note": "Use the north pier.",
+          "kind": "work",
+          "member_id": 7,
+          "member_name": "Mira"
+        }
+      ]
+    }
+  }
+}

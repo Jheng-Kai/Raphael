@@ -1,0 +1,147 @@
+{
+  "method": "settings.set",
+  "params": {
+    "key": "owner_name",
+    "value": " Mira "
+  },
+  "result": {
+    "settings": {
+      "owner_name": "Mira",
+      "owner_about": "I plan ferry trips.\nAsk about the weather.",
+      "owner_photo": "",
+      "routine_timezone": "Asia/Taipei",
+      "next_message_prediction": true,
+      "memory_background": false,
+      "languages": [
+        "en-US",
+        "zh-TW"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "params": {
+        "key": "owner_about",
+        "value": "I plan ferry trips.\nAsk about the weather."
+      },
+      "result": {
+        "settings": {
+          "owner_name": "Mira",
+          "owner_about": "I plan ferry trips.\nAsk about the weather.",
+          "owner_photo": "",
+          "routine_timezone": "Asia/Taipei",
+          "next_message_prediction": true,
+          "memory_background": false,
+          "languages": [
+            "en-US",
+            "zh-TW"
+          ]
+        }
+      }
+    },
+    {
+      "params": {
+        "key": "owner_photo",
+        "value": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+      },
+      "result": {
+        "settings": {
+          "owner_name": "Mira",
+          "owner_about": "I plan ferry trips.\nAsk about the weather.",
+          "owner_photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "routine_timezone": "Asia/Taipei",
+          "next_message_prediction": true,
+          "memory_background": false,
+          "languages": [
+            "en-US",
+            "zh-TW"
+          ]
+        }
+      }
+    },
+    {
+      "params": {
+        "key": "routine_timezone",
+        "value": "Asia/Taipei"
+      },
+      "result": {
+        "settings": {
+          "owner_name": "Mira",
+          "owner_about": "I plan ferry trips.\nAsk about the weather.",
+          "owner_photo": "",
+          "routine_timezone": "Asia/Taipei",
+          "next_message_prediction": true,
+          "memory_background": false,
+          "languages": [
+            "en-US",
+            "zh-TW"
+          ]
+        }
+      }
+    },
+    {
+      "params": {
+        "key": "next_message_prediction",
+        "value": true
+      },
+      "result": {
+        "settings": {
+          "owner_name": "Mira",
+          "owner_about": "I plan ferry trips.\nAsk about the weather.",
+          "owner_photo": "",
+          "routine_timezone": "Asia/Taipei",
+          "next_message_prediction": true,
+          "memory_background": false,
+          "languages": [
+            "en-US",
+            "zh-TW"
+          ]
+        }
+      }
+    },
+    {
+      "params": {
+        "key": "memory_background",
+        "value": false
+      },
+      "result": {
+        "settings": {
+          "owner_name": "Mira",
+          "owner_about": "I plan ferry trips.\nAsk about the weather.",
+          "owner_photo": "",
+          "routine_timezone": "Asia/Taipei",
+          "next_message_prediction": true,
+          "memory_background": false,
+          "languages": [
+            "en-US",
+            "zh-TW"
+          ]
+        }
+      }
+    },
+    {
+      "params": {
+        "key": "languages",
+        "value": [
+          "en-US",
+          "zh-TW"
+        ]
+      },
+      "result": {
+        "settings": {
+          "owner_name": "Mira",
+          "owner_about": "I plan ferry trips.\nAsk about the weather.",
+          "owner_photo": "",
+          "routine_timezone": "Asia/Taipei",
+          "next_message_prediction": true,
+          "memory_background": false,
+          "languages": [
+            "en-US",
+            "zh-TW"
+          ]
+        }
+      }
+    }
+  ],
+  "offline": "Read the last snapshot without editing it. Read settings.get on connect and on settings.changed."
+}

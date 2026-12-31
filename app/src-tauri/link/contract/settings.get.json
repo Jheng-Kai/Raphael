@@ -1,0 +1,19 @@
+{
+  "method": "settings.get",
+  "params": {},
+  "result": {
+    "settings": {
+      "owner_name": "Mira",
+      "owner_about": "I plan ferry trips.\nAsk about the weather.",
+      "owner_photo": "",
+      "routine_timezone": "Asia/Taipei",
+      "next_message_prediction": true,
+      "memory_background": false,
+      "languages": [
+        "en-US",
+        "zh-TW"
+      ]
+    },
+    "computer": "Studio"
+  }
+}

@@ -162,12 +162,12 @@ class CompatibleProvider(OpenRouterClient):
         self.api_version = api_version
         self._prices: dict[str, tuple[float | None, float | None]] = {}
 
-    def _stored_key(self):
+    async def _stored_key(self):
         return None
 
-    def _headers(self):
+    async def _headers(self):
         try:
-            key = self._key_provider()
+            key = await asyncio.to_thread(self._key_provider)
             if key is not None and (not isinstance(key, str) or not re.fullmatch(r"[!-~]+", key)):
                 raise ValueError
         except Exception:
@@ -187,7 +187,7 @@ class CompatibleProvider(OpenRouterClient):
         return headers
 
     async def _send(self, method, path, timeout_s, *, body=None, data=None, files=None, params=None, stream=False):
-        headers = self._headers()
+        headers = await self._headers()
         started = time.perf_counter()
         try:
             response, decoded = await exchange(self._client(), method, self.base_url + path, timeout_s, stream,

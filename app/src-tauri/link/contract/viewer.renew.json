@@ -1,0 +1,15 @@
+{
+  "method": "viewer.renew",
+  "params": {
+    "target": "99999999999999999999999999999999",
+    "version": 1
+  },
+  "result": {
+    "target": "99999999999999999999999999999999",
+    "version": 1,
+    "kind": "desktop",
+    "lease_ms": 15000,
+    "can_control": true,
+    "held": false
+  }
+}

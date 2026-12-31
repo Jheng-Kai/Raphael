@@ -1,0 +1,28 @@
+{
+  "method": "rooms.list",
+  "params": {},
+  "result": {
+    "rooms": [
+      {
+        "id": 5,
+        "name": "Ferry & rail",
+        "member_ids": [
+          7,
+          8
+        ],
+        "is_team": false,
+        "membership_state": "ready",
+        "preview": "Try the night ferry.",
+        "preview_member_id": 7,
+        "last_at": 1900000000099,
+        "unread": true,
+        "unread_kind": "message",
+        "waiting": false,
+        "root_thread_id": 8,
+        "first_unread_id": 72,
+        "read_message_id": 70
+      }
+    ]
+  },
+  "unread": "read_message_id is the saved arrival cursor. first_unread_id identifies the first visible unread member post across the room and its threads, or null."
+}

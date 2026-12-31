@@ -1,0 +1,25 @@
+{
+  "method": "background.answer",
+  "params": {
+    "task_id": 25,
+    "question_id": "ffffffffffffffffffffffff",
+    "approved": true,
+    "digest": "0d0134d7f99c417f99c360a34d76258d6f3249a2cf4c4f13fa2b50d101b44555"
+  },
+  "result": {
+    "status": "approved"
+  },
+  "examples": [
+    {
+      "params": {
+        "task_id": 25,
+        "question_id": "ffffffffffffffffffffffff",
+        "approved": false,
+        "digest": "0d0134d7f99c417f99c360a34d76258d6f3249a2cf4c4f13fa2b50d101b44555"
+      },
+      "result": {
+        "status": "denied"
+      }
+    }
+  ]
+}

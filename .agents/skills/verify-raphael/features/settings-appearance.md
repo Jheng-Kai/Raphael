@@ -78,7 +78,7 @@ npm run look -- overlay-locale-ko overlay-locale-th overlay-locale-de --theme bo
 
 ## Memory has no tab, and About's controls are icons
 
-Settings has flat tabs: `settings.paneGeneral`, `providers.title`, `models.usage`, `settings.paneTools`, `settings.paneSkills`, `settings.paneDictation`, `settings.paneSafety` and `common.about` (General, Models, Usage, Tools, Team skills, Dictation & shortcuts, Safety and About). No memory is shown anywhere
+Settings has flat tabs: `settings.paneGeneral`, `providers.title`, `models.usage`, `settings.paneTools`, `settings.paneSkills`, `settings.paneDictation`, `settings.paneSafety`, [`settings.panePhone`](remote.md) and `common.about` (General, Models, Usage, Tools, Team skills, Dictation & shortcuts, Safety, Phone and About). No memory is shown anywhere
 (R-MEM-10, see [Members](members.md#no-memory-on-screen)), so there is no memory tab, no memory list and no
 memory loading, and an old link or saved pane named `memory` opens `settings.paneGeneral`. There is no import from other assistants
 either; the memory lives in Raphael's data folder, and
@@ -95,9 +95,9 @@ The core registers no owner memory-import RPC or management boundary row.
 MemoryFile.apply and the four memory document/summary RPCs remain intact. Verify with
 core/tests/memory, the members management suites and architecture/test_boundaries.py.
 
-## The eight tabs (R-UI-115)
+## The nine tabs (R-UI-115)
 
-Settings has eight flat tabs: `settings.paneGeneral`, `providers.title`, `models.usage` (R-USE-01, see [Usage](usage.md)), `settings.paneTools`, `settings.paneSkills`, `settings.paneDictation`, `settings.paneSafety` and `common.about` (General, Models, Usage, Tools, Team skills, Dictation & shortcuts, Safety and About).
+Settings has nine flat tabs: `settings.paneGeneral`, `providers.title`, `models.usage` (R-USE-01, see [Usage](usage.md)), `settings.paneTools`, `settings.paneSkills`, `settings.paneDictation`, `settings.paneSafety`, [`settings.panePhone`](remote.md) and `common.about` (General, Models, Usage, Tools, Team skills, Dictation & shortcuts, Safety, Phone and About).
 Up and Down move focus through the list in that order. There are no
 group names, no search box and no line under a tab's name. Each tab is its name, then sections: a small name
 over one rounded card (`--panel`) with shared row hairlines, the name left and the control right.

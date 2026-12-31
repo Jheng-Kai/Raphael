@@ -643,7 +643,7 @@ class OpenRouterClient:
         if models:
             body["models"] = models
         reply = await self._request(
-            "POST", "/chat/completions", self._stored_key(), timeout_s, body
+            "POST", "/chat/completions", await self._stored_key(), timeout_s, body
         )
         return _to_completion(reply, model)
 
@@ -671,7 +671,7 @@ class OpenRouterClient:
         if plugins:
             body["plugins"] = list(plugins)
         reply = await self._request(
-            "POST", "/chat/completions", self._stored_key(), timeout_s, body
+            "POST", "/chat/completions", await self._stored_key(), timeout_s, body
         )
         return _to_text_completion(reply, model)
 
@@ -713,7 +713,7 @@ class OpenRouterClient:
         if models:
             body["models"] = models
         reply = await self._request(
-            "POST", "/chat/completions", self._stored_key(), timeout_s, body, stream=True,
+            "POST", "/chat/completions", await self._stored_key(), timeout_s, body, stream=True,
             headers={"x-session-id": session} if session else None,
         )
         return _to_chat_turn(reply, model, route=route, reasoning_field=replayed)
@@ -733,12 +733,12 @@ class OpenRouterClient:
             model, audio_b64, audio_format, language=language, hints=hints, languages=languages
         )
         reply = await self._request(
-            "POST", "/audio/transcriptions", self._stored_key(), timeout_s, body
+            "POST", "/audio/transcriptions", await self._stored_key(), timeout_s, body
         )
         return _to_transcription(reply, model)
 
     async def key_info(self, key: str | None = None, timeout_s: float = 5.0) -> KeyInfo:
-        key = self._stored_key() if key is None else key
+        key = await self._stored_key() if key is None else key
         return _to_key_info(await self._request("GET", "/key", key, timeout_s))
 
     async def models(self, timeout_s: float = 5.0) -> list[dict]:
@@ -775,9 +775,9 @@ class OpenRouterClient:
         if own_http is not None:
             await own_http.aclose()
 
-    def _stored_key(self) -> str | None:
+    async def _stored_key(self) -> str | None:
         try:
-            return self._key_provider()
+            return await asyncio.to_thread(self._key_provider)
         except Exception as exc:
             raise _failure(0, "auth", "Could not read the OpenRouter key", exc) from exc
 

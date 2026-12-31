@@ -564,6 +564,16 @@ pub(crate) mod tests {
         }
 
         pub(crate) fn updater(&self, address: SocketAddr, target: &str) -> Updater {
+            self.feed(address, target, None)
+        }
+
+        fn feed(
+            &self,
+            address: SocketAddr,
+            target: &str,
+            root: Option<reqwest::Certificate>,
+        ) -> Updater {
+            let scheme = if root.is_some() { "https" } else { "http" };
             let public = std::fs::read_to_string(self.key.with_extension("key.pub")).unwrap();
             let mut context = tauri::test::mock_context(tauri::test::noop_assets());
             context.package_info_mut().version = Version::new(2, 0, 0);
@@ -579,8 +589,12 @@ pub(crate) mod tests {
                 .pubkey(public.trim())
                 .no_proxy()
                 .target(target)
+                .configure_client(move |client| match root.clone() {
+                    Some(cert) => client.tls_certs_only([cert]),
+                    None => client,
+                })
                 .endpoints(vec![
-                    format!("http://{address}/latest.json").parse().unwrap(),
+                    format!("{scheme}://{address}/latest.json").parse().unwrap(),
                 ])
                 .unwrap()
                 .timeout(FEED_TIMEOUT)
@@ -663,6 +677,62 @@ pub(crate) mod tests {
                 std::panic::resume_unwind(error);
             }
         }
+    }
+
+    #[tokio::test]
+    async fn phone_and_updates_share_the_https_provider() {
+        let endpoint = raphael_link::bind(raphael_link::SecretKey::generate(), true, true)
+            .await
+            .unwrap();
+        let signed = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+        let cert = signed.cert.der().clone();
+        let root = reqwest::Certificate::from_der(&cert).unwrap();
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(signed.signing_key.serialize_der());
+        let config = Arc::new(
+            rustls::ServerConfig::builder()
+                .with_no_client_auth()
+                .with_single_cert(vec![cert], key.into())
+                .unwrap(),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            for _ in 0..2 {
+                let (socket, _) = listener.accept().unwrap();
+                socket.set_read_timeout(Some(FEED_TIMEOUT)).unwrap();
+                let tls = rustls::ServerConnection::new(config.clone()).unwrap();
+                let mut stream = rustls::StreamOwned::new(tls, socket);
+                let mut reader = BufReader::new(&mut stream);
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                    line.clear();
+                }
+                stream
+                    .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                    .unwrap();
+                stream.conn.send_close_notify();
+                stream.flush().unwrap();
+            }
+        });
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .tls_certs_only([root.clone()])
+            .timeout(FEED_TIMEOUT)
+            .build()
+            .unwrap();
+        assert_eq!(
+            client
+                .get(format!("https://{address}/"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            204
+        );
+        let updater = SignedArtifacts::new().feed(address, "windows-x86_64", Some(root));
+        assert!(updater.check().await.unwrap().is_none());
+        server.join().unwrap();
+        endpoint.close().await;
     }
 
     #[tokio::test]

@@ -1,0 +1,9 @@
+{
+  "method": "proactive.proposal_skip",
+  "params": {
+    "id": 12
+  },
+  "result": {
+    "skipped": true
+  }
+}

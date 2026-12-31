@@ -205,7 +205,7 @@ class Generation:
     async def _json(self, provider, method, path, **kwargs):
         body = kwargs.pop("body", None)
         try:
-            async with provider._client().stream(method, provider.base_url + path, headers=provider._headers(),
+            async with provider._client().stream(method, provider.base_url + path, headers=await provider._headers(),
                     json=body, timeout=120, follow_redirects=False, **kwargs) as response:
                 raw = bytearray()
                 async for chunk in response.aiter_bytes():
@@ -294,7 +294,7 @@ class Generation:
                 if data.get("status") in ("completed", "done"):
                     if xai:
                         return await self._asset(data["video"]["url"], "video")
-                    async with provider._client().stream("GET", provider.base_url + f"/videos/{job}/content", headers=provider._headers(), timeout=120, follow_redirects=False) as response:
+                    async with provider._client().stream("GET", provider.base_url + f"/videos/{job}/content", headers=await provider._headers(), timeout=120, follow_redirects=False) as response:
                         if response.status_code != 200:
                             raise ServiceError("tool_error")
                         value = bytearray()

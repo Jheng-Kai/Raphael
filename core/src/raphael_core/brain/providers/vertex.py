@@ -26,7 +26,7 @@ class VertexProvider(CompatibleProvider):
             try:
                 from cryptography.hazmat.primitives import hashes, serialization
                 from cryptography.hazmat.primitives.asymmetric import padding, rsa
-                account = json.loads(self._key_provider() or "{}")
+                account = json.loads(await asyncio.to_thread(self._key_provider) or "{}")
                 key = serialization.load_pem_private_key(account["private_key"].encode(), password=None)
                 if not isinstance(key, rsa.RSAPrivateKey) or not isinstance(account["client_email"], str):
                     raise ValueError
@@ -65,7 +65,7 @@ class VertexProvider(CompatibleProvider):
             self._token, self._expires = token, self._clock() + lifetime
             return token
 
-    def _headers(self):
+    async def _headers(self):
         return {"Authorization": f"Bearer {self._token}"}
 
     async def _send(self, *args, **kwargs):

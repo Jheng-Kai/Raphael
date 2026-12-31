@@ -30,11 +30,12 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn, silent_sql
-from ..agent.permissions import plugin_question
+from ..agent.permissions import OWNER_WORDS, plugin_question
 from ..agent.card_facts import card_facts
 from .question_view import show_approval
 from ..agent.side_place import lane, panel_id
 from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
+from ..agent import phone_questions
 from ..agent.ledger import Ledger
 from ..agent.progress_updates import ProgressUpdates
 from ..agent.quotes import quoted_words
@@ -241,9 +242,6 @@ def _is_builtin(step: Step) -> bool:
 
 def _interrupted_report(language: str, steps: int) -> tuple[str, str]:
     return PREFIXES[language].notice, phrase(language, "worker_interrupted", steps=str(steps))
-
-
-_OWNER_WORDS = frozenset({"app", "voice", "overlay", "telegram", "slack", "discord"})
 
 
 def _prompts(
@@ -1512,9 +1510,9 @@ class BackgroundService(Alarms):
 
     @staticmethod
     def _chat_language(task, origin, context) -> str:
-        asked = origin.question if origin is not None and origin.source in _OWNER_WORDS else ""
+        asked = origin.question if origin is not None and origin.source in OWNER_WORDS else ""
         latest = next((turn.question for turn in reversed(context or ())
-                       if turn.source in _OWNER_WORDS and detect_language(turn.question)), "")
+                       if turn.source in OWNER_WORDS and detect_language(turn.question)), "")
         return chat_language(asked, latest, task.text)
 
     def _work_brief(self, task):
@@ -2220,7 +2218,7 @@ class BackgroundService(Alarms):
         run._memory_untrusted = run._memory_untrusted or skill_loaded or bool(notices)
         from ..agent.cli.discovery import brain_ref
         has_owner_words = any(detect_language(turn.question) for turn in (origin, *context)
-                              if turn is not None and turn.source in _OWNER_WORDS)
+                              if turn is not None and turn.source in OWNER_WORDS)
         system, user = _prompts(
             request,
             self._tools.local_time().data or {},
@@ -2899,13 +2897,7 @@ class BackgroundService(Alarms):
                always=False, never=False, digest=None, answerer) -> str:
         if answerer != OWNER:
             raise not_yours()
-        if source != AT_THIS_COMPUTER:
-            logger.info("An answer to a background question from elsewhere was refused")
-            raise RpcError(
-                INVALID_PARAMS,
-                "A question of the background is answered at this computer only",
-                {"kind": "not_here"},
-            )
+        phone_questions.check_source(source, AT_THIS_COMPUTER)
         self.sweep_questions()
         paused = self._paused.get(task_id)
         if paused is None or paused.pending.id != question_id or paused.answer is not None:
@@ -2916,6 +2908,8 @@ class BackgroundService(Alarms):
             return "unknown" if row is None or row.task_id != task_id else row.state
         if type(always) is not bool or type(never) is not bool:
             raise invalid_params("always and never must be booleans")
+        if source is phone_questions.PHONE:
+            phone_questions.check_background(paused, approved, self._clock(), self._gate, digest, always, never)
         resolution = self._questions.resolve(question_id, approved, digest)
         if resolution.outcome is Outcome.CHANGED:
             return "changed"

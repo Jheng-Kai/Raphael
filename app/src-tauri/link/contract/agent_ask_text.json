@@ -1,0 +1,52 @@
+{
+  "method": "agent_ask_text",
+  "params": {
+    "member_id": 7,
+    "conversation_id": 42,
+    "request_id": "m-17",
+    "text": "Open this file",
+    "quote": {
+      "author": "Mira & Co.",
+      "text": "Can we take the ferry?\n📎"
+    },
+    "attachments": [
+      {
+        "name": "Budget Δ (final) — مخطط.bin",
+        "mime": "application/octet-stream",
+        "size": 6,
+        "stored_id": "cccccccccccccccccccccccccccccccc.bin",
+        "data": ""
+      }
+    ]
+  },
+  "result": {
+    "turn_id": 91,
+    "conversation_id": 42
+  },
+  "examples": [
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "request_id": "m-17",
+        "text": "Open this file"
+      },
+      "result": {
+        "turn_id": 91,
+        "redelivered": true,
+        "conversation_id": 42
+      }
+    },
+    {
+      "params": {
+        "member_id": 8,
+        "request_id": "first-8",
+        "text": "Hello"
+      },
+      "result": {
+        "turn_id": 93,
+        "conversation_id": 43
+      }
+    }
+  ]
+}

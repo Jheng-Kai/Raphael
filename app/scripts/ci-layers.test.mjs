@@ -155,6 +155,8 @@ describe("the files the tests of another layer read", () => {
     expect(reads("app/src-tauri/src/commands.rs")).toEqual(expect.arrayContaining(["core/tests/architecture/test_boundaries.py", "core/tests/architecture/test_management_coverage.py"]));
     expect(reads("app/src/main/timeline.ts")).toEqual(["core/tests/integrations/test_toolsets.py"]);
     expect(reads("app/src/main/slime-ids.ts")).toEqual(["core/tests/members/test_slime_ids.py"]);
+    expect(reads("app/src-tauri/link/contract")).toEqual(expect.arrayContaining(["core/tests/test_phone_contract.py", "core/tests/agent/test_phone_decisions.py"]));
+    expect(chooseLayers(["app/src-tauri/link/contract/members.list.json"])).toEqual(only(true, true, false));
     expect(reads("catalog-template/member.schema.json")).toEqual(["core/tests/members/test_templates.py"]);
     expect(reads("app/public/wallpapers")).toEqual(["core/tests/computer/test_wallpaper.py"]);
     expect(reads("app/src/main")).toEqual(expect.arrayContaining(["core/tests/integrations/test_catalog.py"]));

@@ -2,7 +2,7 @@ import asyncio
 import json
 from datetime import datetime
 
-from ..agent.permissions import AT_THIS_COMPUTER
+from ..agent.permissions import AT_A_CHAT, AT_THIS_COMPUTER
 from ..agent.side_place import continue_side, session as side_session, typed_here
 from ..agent.tools import ToolResult
 from ..failures import scrub
@@ -47,7 +47,7 @@ class Alarms:
         elif owner[0] != "chat":
             return None
         turn = self._history.get(turn_id) if turn_id else None
-        if turn and turn.owner_chat and turn.conversation_id and turn.source in ("app", "connector", "voice", "alarm", "panel", "side"):
+        if turn and turn.owner_chat and turn.conversation_id and turn.source in (*AT_A_CHAT, "alarm", "panel", "side"):
             if owner[0] == "task" or owner[1:] == turn.lane:
                 return turn
 
@@ -67,14 +67,17 @@ class Alarms:
     def _owner_messages(self, task, delegated):
         asked = task.source_turn_id if delegated else json.loads(task.schedule_provenance).get("asked")
         turn = self._history.get(asked) if asked else None
-        said = [turn.question] if turn is not None and (turn.source in ("app", "connector", "voice") or typed_here(self._metrics_conn, turn)) else []
+        said = [turn.question] if turn is not None and (turn.source in AT_A_CHAT or typed_here(self._metrics_conn, turn)) else []
         return said + [words for identifier in dict.fromkeys(filter(None, (asked, task.conversation_turn_id)))
                        for words in self._history.added_messages(identifier)]
 
     def _asked_here(self, task):
         woken = json.loads(task.schedule_provenance) if task.dispatch_policy == "alarm" and task.scope == "private" else {}
         turn = self._history.get(woken["asked"]) if "command" in woken and woken.get("asked") else None
-        return turn is not None and (turn.source in AT_THIS_COMPUTER or bool(typed_here(self._metrics_conn, turn)))
+        if turn is None or turn.source in AT_THIS_COMPUTER:
+            return turn is not None
+        return bool(typed_here(self._metrics_conn, turn)) and not self._metrics_conn.execute(
+            "SELECT 1 FROM agent_inbox WHERE turn_id=? AND payload_json->>'$.source'='phone'", (turn.id,)).fetchone()
 
     def _destination(self, source):
         return {"conversation_id": source.conversation_id, "peer_id": source.peer_id, "asked": self._asked_by(source),

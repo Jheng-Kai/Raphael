@@ -1,0 +1,100 @@
+{
+  "method": "proactive.overview",
+  "params": {},
+  "result": {
+    "proposals": [
+      {
+        "id": 12,
+        "kind": "task",
+        "title": "Compare ferry times",
+        "reason": "The return journey is still open.",
+        "source": "chat",
+        "created_at_ms": 1900000000000,
+        "liked": false,
+        "steps": [
+          {
+            "goal": "Check the return times",
+            "note": "Use the north pier.",
+            "kind": "work",
+            "member_id": 7,
+            "member_name": "Mira"
+          }
+        ]
+      },
+      {
+        "id": 14,
+        "kind": "routine",
+        "title": "Early crossings",
+        "reason": "Check once each morning.",
+        "source": "patrol",
+        "created_at_ms": 1900000000000,
+        "liked": true,
+        "routine": {
+          "title": "Early crossings",
+          "member_id": 7,
+          "member_name": "Mira",
+          "prompt": "Check tomorrow's ferries.",
+          "schedule": {
+            "kind": "daily",
+            "time": "08:00",
+            "timezone": "UTC"
+          }
+        }
+      }
+    ],
+    "active": [
+      {
+        "id": 23,
+        "title": "Compare ferry times",
+        "goal": "The return journey is still open.",
+        "state": "running",
+        "conversation_id": 62,
+        "proposal_id": 12,
+        "plan_turn_id": 101,
+        "run_turn_id": 102,
+        "created_at_ms": 1900000000123,
+        "started_at_ms": 1900000000123,
+        "finished_at_ms": null,
+        "done": 0,
+        "total": 1,
+        "members": [
+          {
+            "id": 7,
+            "name": "Mira"
+          }
+        ],
+        "out": 7
+      }
+    ],
+    "ended": [
+      {
+        "id": 19,
+        "title": "Compare ferry times",
+        "goal": "The return journey is still open.",
+        "state": "done",
+        "conversation_id": 58,
+        "proposal_id": null,
+        "plan_turn_id": 101,
+        "run_turn_id": 102,
+        "created_at_ms": 1900000000123,
+        "started_at_ms": 1900000000123,
+        "finished_at_ms": 1900000000400,
+        "done": 1,
+        "total": 1,
+        "members": [
+          {
+            "id": 7,
+            "name": "Mira"
+          }
+        ],
+        "out": null
+      }
+    ],
+    "counts": {
+      "proposals": 2,
+      "active": 1,
+      "waiting": 0
+    }
+  },
+  "usage": "Open a task using proactive.task. Read its conversation with agent.history.list, member_id 0 and the task conversation_id. Re-read on proactive.changed."
+}

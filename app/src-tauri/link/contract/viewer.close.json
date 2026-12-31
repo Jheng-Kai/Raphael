@@ -1,0 +1,8 @@
+{
+  "method": "viewer.close",
+  "params": {
+    "target": "99999999999999999999999999999999",
+    "version": 1
+  },
+  "result": {}
+}

@@ -223,6 +223,18 @@ class Keychain:
         moved = {**doc.moved, service: sorted({*doc.moved.get(service, ()), account})}
         store.save(cipher, values, moved)
 
+    def sealed_phone(self, value: str | None = None) -> str | None:
+        self._asks_now()
+        with self._asking:
+            store = self._file
+            if store is None:
+                raise SealedStoreError("No sealed store")
+            if value is None:
+                return self._sealed_value(store, store.load(), "phone", "devices")[1]
+            with store.editing() as doc:
+                self._save(store, doc, "phone", "devices", value)
+            return None
+
     def _legacy_kept(self, service: str, account: str) -> bool:
         return service != _MASTER_SERVICE and self._kept_now(service, account)
 

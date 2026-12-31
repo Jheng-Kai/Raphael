@@ -17,7 +17,7 @@ ABOUT_INDEX = """About Raphael (read raphael_help for details):
 4. Continuation: successful cards resume once; failures return their classified reason.
 5. Brains: API providers and signed-in subscription CLIs share Raphael tools.
 6. Usage: plan windows and credits are separate; available credits permit work. Say a quota is used up only when self_check's quota says used_up (and until when); a member's failure has its own cause there.
-7. Settings: general, dictation, tools, safety, models, about; connected apps have their own entry. Bots belong to their member panels and conversation cards.
+7. Settings: general, models, usage, tools, skills, dictation, safety, phone, about; connected apps have their own entry. Bots belong to their member panels and conversation cards.
 8. Safety: permissions and consent remain authoritative; never bypass a denial.
 9. Logs: raphael.log; self_check reads only recent redacted failure diagnostics.
 10. Calendar: the app has none of its own; use the owner's Google Calendar through its connection.
@@ -62,7 +62,7 @@ Settings has these tabs, in this order: General (account, appearance, interface 
 the next-message switch, the background switch for memory work and the stay-awake switch for scheduled routines); Models (providers, subscriptions and model choices);
 Usage (spending and usage); Tools (work capabilities and their services); Team skills (skills shared with the members);
 Dictation & shortcuts (transcription, microphone, hotkeys and retention); Safety (saved keys and permission rules);
-About (version). No page shows or edits a memory: the owner changes one by telling a member, who edits it
+Phone (pairing, device removal and keeping this computer awake); About (version). No page shows or edits a memory: the owner changes one by telling a member, who edits it
 with memory_update.
 Connected apps have their own entry. Telegram, Slack and Discord belong to each member's panel; setup,
 pairing, approval and rejection happen through cards in that member's conversation, not a settings page. self_check names the log path supplied by this native app.
@@ -112,7 +112,7 @@ REFERENCES = {
     "setup_facts.py": ("DOCKER_DOWNLOAD", "docker_missing", "docker_stopped", "unreachable", "voice_detector_ready",
                        "local_model_ready", "ffmpeg"),
 }
-PANES = ("general", "dictation", "tools", "safety", "models", "about", "connections")
+PANES = ("general", "models", "usage", "tools", "skills", "dictation", "safety", "phone", "about", "connections")
 SAFE_SETTINGS = ("agent_model", "action_mode", "monthly_limit_usd", "stt_engine",
                  "web_search_enabled", "web_read_enabled", "vision_enabled", "pdf_enabled")
 

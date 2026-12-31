@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { python, scopedFiles, stripFiles, stripText } from "./strip-comments.mjs";
+import { languageOf, python, scopedFiles, stripFiles, stripText } from "./strip-comments.mjs";
 
 const lines = (...rows) => rows.join("\n");
 const strippedPython = (...texts) => python({ texts }).texts;
@@ -190,6 +190,43 @@ describe("License notices", { timeout: 180_000 }, () => {
     const [result] = strippedPython(lines('"""The module.', "", notice, '"""', "", "import os  # why", ""));
     expect(result.text).toBe(lines(`# ${notice}`, "", "import os", ""));
     expect(strippedPython(result.text)[0]).toEqual({ text: result.text, found: [], error: null });
+  });
+});
+
+describe("Dart, Swift, Kotlin, Gradle, Xcode and XML", () => {
+  it.each([
+    ["a.dart", "dart"], ["a.swift", "swift"], ["a.kt", "kotlin"], ["a.kts", "kotlin"], ["a.gradle", "gradle"],
+    ["a.xcconfig", "xcode"], ["a.pbxproj", "xcode"], ["a.m", "xcode"], ["a.h", "xcode"],
+    ["a.xcscheme", "xml"], ["a.xcworkspacedata", "xml"], ["a.xcsettings", "xml"], ["a.storyboard", "xml"], ["a.xib", "xml"],
+    ["a.plist", "xml"], ["a.entitlements", "xml"], ["a.xml", "xml"], ["a.xcprivacy", "xml"],
+  ])("removes the comments of %s", (path, language) => {
+    expect(languageOf(path)).toBe(language);
+    expect(stripText(path, language === "xml" ? "<!-- a note -->" : "// a note").text).toBe("");
+  });
+
+  it.each([
+    ["a.dart", "final url = r'''https://example.com\n/* path */''';"],
+    ["a.dart", "// ignore: unused_local_variable\nfinal text = 'can\\'t //';"],
+    ["a.swift", 'let text = ##"a " // path"##'],
+    ["a.kt", 'val text = """// path \n /* inner */"""'],
+    ["build.gradle", "def url = 'https://example.com'"],
+    ["a.xcconfig", '#include "Generated.xcconfig"'],
+  ])("keeps the strings and directives of %s and removes a nested comment after them", (path, source) => {
+    const { text } = stripText(path, `${source} /* text /* nested */ more */ // note`);
+    expect(text).toBe(source);
+    expect(stripText(path, text).found).toEqual([]);
+  });
+
+  it("keeps a CDATA section", () => {
+    expect(stripText("a.xml", "<![CDATA[<!--keep-->]]><!--remove-->").text).toBe("<![CDATA[<!--keep-->]]>");
+  });
+});
+
+describe("the files it reads", () => {
+  it("are the code under the given folders, without the skipped paths", () => {
+    const roots = ["app/scripts/strip-comments.mjs", "app/scripts/strip_comments.py", "README.md"];
+    expect(scopedFiles(undefined, roots)).toEqual(roots.slice(0, 2));
+    expect(scopedFiles(undefined, roots, roots.slice(0, 1))).toEqual(roots.slice(1, 2));
   });
 });
 

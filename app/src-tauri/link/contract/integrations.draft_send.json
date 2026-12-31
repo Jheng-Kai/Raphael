@@ -1,0 +1,10 @@
+{
+  "method": "integrations.draft_send",
+  "params": {
+    "id": "bbbbbbbbbbbbbbbb",
+    "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  "result": {
+    "sent": true
+  }
+}

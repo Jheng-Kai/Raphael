@@ -5,7 +5,7 @@ import pytest
 from harness_kit import message_args
 
 from agent.conftest import FakeOpenRouter
-from agent.test_service import Rig
+from agent.test_service import Rig, until
 from agent.test_narration import chat, use
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
@@ -728,11 +728,12 @@ async def test_a_decision_in_one_members_thread_never_reaches_another(setup, cli
     assert team.memory.search("預算", member_id=a.id).data["turns"]
 
 
-async def test_an_information_only_exchange_waits_for_the_next_private_turn(setup, client, conn):
+@pytest.mark.parametrize("device", ["app", "phone"])
+async def test_an_information_only_exchange_waits_for_the_next_private_turn(setup, client, conn, device):
     rig, team = setup
     receiver = member(team)
     history = AgentHistory(conn)
-    source = history.add(session_id="sender", source="app", question="Update", route="answer", prefix="", text="",
+    source = history.add(session_id="sender", source=device, question="Update", route="answer", prefix="", text="",
                          status="running", conversation_id=rig.service.conversations.main(0))
     for _ in range(2):
         result = await rig.service.team_tool(RAPHAEL, "ask_member",
@@ -744,7 +745,7 @@ async def test_an_information_only_exchange_waits_for_the_next_private_turn(setu
     assert not note.text and note.status == "done"
     assert not history.recent(5, member_id=receiver.id)
     client.chats.append(live_said("All set."))
-    await typed(rig, "Any news?", receiver.id, language="en")
+    await rig.call("agent.ask", {"session_id": "news", "text": "Any news?", "ui_language": "en", "source": device, "member_id": receiver.id})
+    await until(lambda: history.get(note.id).route == "note_read")
     assert "Shipment 398 landed" in str(client.chat_calls[-1]["messages"])
-    assert history.get(note.id).route == "note_read"
     assert not conn.execute("SELECT 1 FROM member_unread WHERE member_id=? AND unread_from=?", (receiver.id, note.id)).fetchone()

@@ -1,10 +1,12 @@
 import json
 from datetime import timezone
+from types import SimpleNamespace
 
 import pytest
 
 from members.conftest import QuietModel
 from raphael_core.agent.persona import REPLY_LANGUAGE
+from raphael_core.background.service import BackgroundService
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.members.service import MembersService
 from raphael_core.memory.service import MemoryService
@@ -12,6 +14,14 @@ from .conftest import turn, until
 
 ROUTINE = "每天早上整理三則科技新聞，每則附上來源連結。"
 INTERFACE_HINTS = ("configured reply language", "Interface locale", "This selects fixed UI labels only")
+
+
+@pytest.mark.parametrize("source", ["app", "phone", "telegram"])
+def test_background_work_keeps_the_language_the_owner_wrote_in_from_any_device(source):
+    asked = SimpleNamespace(source=source, question="幫我整理這週的會議重點")
+    task = SimpleNamespace(text="Summarize this week's meetings")
+    assert BackgroundService._chat_language(task, asked, ()) == "zh-TW"
+    assert BackgroundService._chat_language(task, None, (asked,)) == "zh-TW"
 
 
 @pytest.mark.parametrize("routine_id", [1, None])

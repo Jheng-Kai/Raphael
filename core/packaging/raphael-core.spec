@@ -53,6 +53,7 @@ for package in ("opencc", "numpy") if WINDOWS else ():
 
 datas += collect_data_files("opencc", includes=["clib/share/opencc/*.json", "clib/share/opencc/*.ocd2"])
 datas += collect_data_files("raphael_core.brain.prompts", includes=["*.md"])
+datas += collect_data_files("raphael_core", includes=["phone_settings.json"])
 datas += collect_data_files("raphael_core.connectors", includes=["finder-data.json"])
 datas += collect_data_files("raphael_core.computer", include_py_files=True, includes=["image/**/*", "wallpaper/**/*", "driver_schemas.json",
                                                                                      "checkpoints.py", "files_guest.py", "job_log.py", "carry_runtime.py", "dataset_runtime.py"])

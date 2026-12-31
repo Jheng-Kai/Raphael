@@ -1,0 +1,11 @@
+{
+  "method": "agent.history.stop",
+  "params": {
+    "member_id": 7,
+    "turn_id": 91,
+    "session_id": "session-91"
+  },
+  "result": {
+    "stopped": true
+  }
+}

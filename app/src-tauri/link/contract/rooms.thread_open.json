@@ -1,0 +1,10 @@
+{
+  "method": "rooms.thread_open",
+  "params": {
+    "room_id": 5,
+    "message_id": 72
+  },
+  "result": {
+    "thread_id": 12
+  }
+}

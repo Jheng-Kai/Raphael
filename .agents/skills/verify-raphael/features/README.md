@@ -1,5 +1,7 @@
 # Raphael feature map
 
+[Phone access](remote.md) covers pairing, private messages and one-time answers.
+
 ## Red action controls
 
 R-UI-184 makes every destructive action red: the confirmation of every delete, removal, disconnection, clear or

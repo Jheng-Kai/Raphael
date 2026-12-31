@@ -5,6 +5,7 @@ import { readersOf } from "./verify-checks.mjs";
 
 export const READ_BY_RUST_TESTS = [
   "core/pyproject.toml",
+  "core/src/raphael_core/phone_settings.json",
   "app/package.json",
   "app/package-lock.json",
   "app/scripts/tauri.mjs",

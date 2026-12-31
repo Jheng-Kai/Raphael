@@ -1,0 +1,10 @@
+{
+  "method": "rooms.stop",
+  "params": {
+    "room_id": 5,
+    "thread_id": 8
+  },
+  "result": {
+    "stopped": true
+  }
+}

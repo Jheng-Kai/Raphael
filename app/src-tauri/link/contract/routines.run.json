@@ -1,0 +1,21 @@
+{
+  "method": "routines.run",
+  "params": {
+    "id": 31
+  },
+  "result": {
+    "run_id": 56,
+    "turn_id": 92
+  },
+  "examples": [
+    {
+      "params": {
+        "id": 31
+      },
+      "result": {
+        "status": "refused",
+        "reason_key": "agent.reason.error"
+      }
+    }
+  ]
+}

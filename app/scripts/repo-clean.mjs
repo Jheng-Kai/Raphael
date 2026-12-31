@@ -16,12 +16,20 @@ const SKIPPED_NAMES = new Set(["package-lock.json", "Cargo.lock", "uv.lock", "LI
 const TEXT_SUFFIXES = new Set([
   ".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".rs", ".css", ".html", ".md", ".json", ".toml", ".yml", ".yaml",
   ".txt", ".ps1", ".sh", ".svg", ".cfg", ".ini", ".nsh", ".nsi", ".xml", ".plist", ".dockerfile", "",
+  ".dart", ".swift", ".kt", ".kts", ".gradle", ".xcconfig", ".pbxproj", ".m", ".h", ".xcscheme", ".xcworkspacedata",
+  ".xcsettings", ".storyboard", ".xib", ".entitlements", ".xcprivacy", ".arb", ".properties", ".podspec", ".lock",
 ]);
 
 const PROSE_SUFFIXES = new Set([".md", ".txt"]);
 const HASH_COMMENT = new Set([".py", ".yml", ".yaml", ".toml", ".ps1", ".sh", ".cfg", ".ini", ".dockerfile", ""]);
-const SLASH_COMMENT = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".rs", ".css", ".nsh", ".nsi"]);
-const MARKUP_COMMENT = new Set([".html", ".svg", ".xml"]);
+const SLASH_COMMENT = new Set([
+  ".ts", ".tsx", ".js", ".mjs", ".cjs", ".rs", ".css", ".nsh", ".nsi", ".dart", ".swift", ".kt", ".kts", ".gradle",
+  ".xcconfig", ".pbxproj", ".m", ".h",
+]);
+const MARKUP_COMMENT = new Set([
+  ".html", ".svg", ".xml", ".xcscheme", ".xcworkspacedata", ".xcsettings", ".storyboard", ".xib", ".plist", ".entitlements",
+  ".xcprivacy",
+]);
 
 const WORD = String.raw`[\p{L}\p{N}_]`;
 const START = `(?<!${WORD})`;

@@ -39,6 +39,7 @@ class Rig:
         self.responses, self.body_checks = [], []
         self.revocation_status = 200
         self.refresh_identity, self.refresh_nonce_free, self.token_delay = False, False, 0
+        self.token_asked = asyncio.Event()
         self.http = httpx.AsyncClient(transport=httpx.MockTransport(self.handle))
         self.legacy = OpenRouterClient(lambda: None, http=self.http)
         self.registry = ProviderRegistry(conn, self.legacy, MemoryKeyStore(), credential=self.credential, http=self.http)
@@ -80,6 +81,7 @@ class Rig:
 
     async def handle(self, request):
         if self.token_delay and request.url.path.endswith("/oauth/token"):
+            self.token_asked.set()
             await asyncio.sleep(self.token_delay)
         return self.answer(request)
 
@@ -285,7 +287,7 @@ async def test_a_caller_that_stops_waiting_does_not_lose_the_rotated_token(rig):
     rig.expire()
     rig.token_delay = 0.05
     waiting = asyncio.create_task(rig.auth.access_token())
-    await asyncio.sleep(0.01)
+    await asyncio.wait_for(rig.token_asked.wait(), 5)
     waiting.cancel()
     with pytest.raises(asyncio.CancelledError):
         await waiting

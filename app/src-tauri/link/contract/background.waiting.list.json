@@ -1,0 +1,118 @@
+{
+  "method": "background.waiting.list",
+  "params": {},
+  "result": {
+    "waiting": [
+      {
+        "id": "eeeeeeeeeeeeeeeeeeeeeeee",
+        "turn_id": 91,
+        "task_id": 24,
+        "member_id": 7,
+        "kind": "ask_owner",
+        "question": "Which days?",
+        "options": [
+          "Friday",
+          "Tuesday"
+        ],
+        "descriptions": [
+          "Early",
+          "Late"
+        ],
+        "multiple": true,
+        "free_text": true,
+        "skip": true,
+        "state": "asked"
+      },
+      {
+        "id": "ffffffffffffffffffffffff",
+        "task_id": 25,
+        "member_id": 7,
+        "tier": "T3",
+        "created_at_ms": 1900000000000,
+        "expires_at_ms": 1900001800000,
+        "permission": {
+          "id": "ffffffffffffffffffffffff",
+          "source": "background",
+          "state": "pending",
+          "digest": "0d0134d7f99c417f99c360a34d76258d6f3249a2cf4c4f13fa2b50d101b44555",
+          "expires_at_ms": 1900001800000,
+          "facts": {
+            "area": "service",
+            "action": "service",
+            "service": "Mail",
+            "target": "Send message",
+            "description": "Send the itinerary",
+            "fields": [
+              {
+                "label": "action",
+                "value": "Send message"
+              },
+              {
+                "label": "to",
+                "value": "reader@example.com"
+              },
+              {
+                "label": "subject",
+                "value": "Tickets for Friday"
+              },
+              {
+                "label": "content",
+                "value": "A <note> & \"example\"\n\nThe ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. \n\n| Pier | Time |\n| --- | --- |\n| North | 05:00 |\n\n~~~text\none < two\n~~~\n🌊"
+              },
+              {
+                "name": "Priority",
+                "value": "normal"
+              }
+            ],
+            "warnings": [
+              "outside"
+            ]
+          },
+          "tool": "send_message",
+          "task_id": 25
+        }
+      },
+      {
+        "open_computer": true,
+        "title_key": "brains.signinFirst",
+        "params": {}
+      }
+    ]
+  },
+  "fallback_keys": {
+    "title_key": "cards.waiting",
+    "step_title_key": "agent.working",
+    "reason_key": "agent.reason.error"
+  },
+  "examples": [
+    {
+      "params": {},
+      "result": {
+        "waiting": [
+          {
+            "id": "eeeeeeeeeeeeeeeeeeeeeeee",
+            "turn_id": 91,
+            "task_id": 24,
+            "member_id": 7,
+            "kind": "ask_owner",
+            "question": "Which days?",
+            "options": [
+              "Friday",
+              "Tuesday"
+            ],
+            "descriptions": [
+              "Early",
+              "Late"
+            ],
+            "multiple": true,
+            "free_text": true,
+            "skip": true,
+            "state": "asked",
+            "room_id": 5,
+            "thread_id": 8
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2874,7 +2874,7 @@ export function installMock(fixture, config = {}, target = window) {
       if (command === "member_template_pending") return null;
       if (command === "save_usage_csv") { state.exported = args.csv; return true; }
       if (["agent_page_shown", "hotkeys_pause", "hotkeys_practice", "overlay_rehearse", "avatar_save", "permission_guide_open", "copy_attachment", "save_attachment", "save_picture", "reveal_attachment", "plugin:event|unlisten", "plugin:window|set_focus", "plugin:window|minimize", "plugin:window|close", "plugin:window|start_dragging", "plugin:webview|set_webview_zoom"].includes(command)) return;
-      return unsupported(command);
+      return command === "phone_control" ? { enabled: false, awake: false, phones: [] } : unsupported(command);
     },
   };
   target.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };

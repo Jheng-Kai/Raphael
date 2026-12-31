@@ -723,11 +723,14 @@ async def serve(reader, writer):
         writer.close()
 
 
-def visible_windows(pid):
+def visible_windows(pid, parked=None):
     import ctypes
     from ctypes import wintypes
     user = ctypes.WinDLL("user32")
     found = []
+    user.GetDpiForWindow.argtypes = [wintypes.HWND]
+    user.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    user.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def each(window, _):
@@ -735,11 +738,18 @@ def visible_windows(pid):
         user.GetWindowThreadProcessId(window, ctypes.byref(owner))
         rect = wintypes.RECT()
         user.GetWindowRect(window, ctypes.byref(rect))
-        if owner.value == pid and user.IsWindowVisible(window) and not user.IsIconic(window) and rect.left > -10000:
-            found.append(window)
+        if owner.value == pid and user.IsWindowVisible(window) and not user.IsIconic(window):
+            if rect.left > -10000:
+                found.append(window)
+            elif parked is not None and rect.right > rect.left:
+                parked.append((rect.left, rect.top, user.GetDpiForWindow(window)))
         return True
 
-    user.EnumWindows(each, 0)
+    previous = user.SetThreadDpiAwarenessContext(-4)
+    try:
+        user.EnumWindows(each, 0)
+    finally:
+        user.SetThreadDpiAwarenessContext(previous)
     return found
 
 
@@ -772,15 +782,21 @@ async def test_native_chrome_shown_for_a_certificate_keeps_the_pages_and_the_ses
         assert (await host_page.evaluate(browser, gate, "document.title"))[0] == "Staff area"
         assert "carried=1" in (await host_page.evaluate(browser, other, "document.cookie"))[0]
         assert (await bounds_of(browser, gate))["windowState"] == "normal" and (await bounds_of(browser, gate))["left"] > -1000
-        aside = (await bounds_of(browser, other))["left"]
-        assert aside < 0 if sys.platform == "darwin" else aside == -32000
+        aside = await bounds_of(browser, other)
+        expected = -32000
         if os.name == "nt":
-            assert visible_windows(browser.process.pid)
+            parked = []
+            assert visible_windows(browser.process.pid, parked)
+            (left, top, dpi), = parked
+            assert dpi > 0
+            assert left == top == max(-32768, round(-32000 * dpi / 96))
+            expected = round(left * 96 / dpi)
+        assert aside["left"] < 0 if sys.platform == "darwin" else aside["left"] == aside["top"] == expected
         shown_process = browser.process
         await browser.tuck_away(gate)
         async with asyncio.timeout(10):
             while (bounds := await bounds_of(browser, gate)) and not (
-                    bounds["windowState"] == "minimized" if sys.platform == "darwin" else bounds["left"] == -32000):
+                    bounds["windowState"] == "minimized" if sys.platform == "darwin" else bounds["left"] == bounds["top"] == expected):
                 await asyncio.sleep(0.1)
         if os.name == "nt":
             assert not visible_windows(shown_process.pid)

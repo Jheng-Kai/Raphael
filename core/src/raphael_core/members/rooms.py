@@ -193,6 +193,15 @@ class RoomsService:
         return {"message_id":row["id"], "author_kind":"owner" if row["member_id"] is None else "member",
                 "author_member_id":row["member_id"]}
 
+    def _member_post(self, room, *, latest=False):
+        order = "DESC" if latest else "ASC"
+        for row in self._conn.execute(
+                "SELECT * FROM room_messages WHERE room_id=? AND arrival_id>? AND member_id IS NOT NULL "
+                f"ORDER BY arrival_id {order}", (room["id"], 0 if latest else room["read_message_id"])):
+            visible = self._message(row)
+            if visible["status"] == "done" and not is_pass(visible["text"]):
+                return row
+
     async def _list(self, params):
         rooms = []
         waiting = getattr(self._background, "waiting_rooms", set)()
@@ -207,10 +216,9 @@ class RoomsService:
                 room["preview_member_id"] = visible["member_id"]
                 room["last_at"] = visible["created"]
                 break
-            room["unread"] = any(
-                (visible := self._message(message))["status"] == "done" and not is_pass(visible["text"])
-                for message in self._conn.execute("SELECT * FROM room_messages WHERE room_id=? AND arrival_id>? AND member_id IS NOT NULL", (room["id"], room["read_message_id"]))
-            )
+            first = self._member_post(room)
+            room["first_unread_id"] = first["id"] if first else None
+            room["unread"] = first is not None
             room["unread_kind"] = None if not room["unread"] else "done" if self._meeting_ended(room["id"], room["read_message_id"]) else "message"
             rooms.append(room)
         return {"rooms": rooms}
@@ -261,9 +269,15 @@ class RoomsService:
 
     async def _update(self, params):
         room = self._room(params)
-        for key in ("pinned", "hidden", "read"):
+        for key in ("pinned", "hidden", "read", "unread"):
             if key in params and type(params[key]) is not bool:
                 raise invalid_params(f"{key} must be boolean")
+        if params.get("unread"):
+            if params.get("read") or "read_through" in params:
+                raise invalid_params("choose a single read state")
+            latest = self._member_post(room, latest=True)
+            if latest:
+                room["read_message_id"] = min(room["read_message_id"], latest["arrival_id"] - 1)
         if params.get("read"):
             last = self._conn.execute("SELECT COALESCE(MAX(arrival_id),0) FROM room_messages WHERE room_id=?", (room["id"],)).fetchone()[0]
             if "read_through" in params:
@@ -712,7 +726,7 @@ class RoomsService:
         self._changed(room['id'])
         return {'thread_id': thread}
 
-    async def _messages(self, params):
+    async def _messages(self, params, *, page_size=100):
         room = self._room(params)
         thread_id = self._thread(room, params.get("thread_id"))
         before = params.get("before")
@@ -725,7 +739,7 @@ class RoomsService:
                 (before, room["id"], thread_id, thread_id),
             ).fetchone()
             cursor = anchor[0] if anchor else before
-        while len(messages) < 100:
+        while len(messages) < page_size:
             rows = self._conn.execute(
                 "SELECT * FROM room_messages WHERE room_id = ? AND (? IS NULL OR thread_id=?)"
                 " AND (? IS NULL OR arrival_id < ?) ORDER BY arrival_id DESC LIMIT 100",
@@ -736,7 +750,7 @@ class RoomsService:
                 if m["member_id"] is None or m.get("kind") == "report" or m["status"] == "running" or \
                         m["status"] == "done" and not is_pass(m["text"]):
                     messages.append(m)
-                    if len(messages) == 100:
+                    if len(messages) == page_size:
                         break
             if len(rows) < 100:
                 break

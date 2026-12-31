@@ -1173,10 +1173,22 @@ async def test_agy_is_asked_less_often_the_longer_its_window_stays_open(tmp_path
         return [] if item[0] else None
 
     monkeypatch.setattr(brains, "_ask_antigravity", ask)
+    checked = asyncio.Event()
+    probe = brains._sign_in_there
+
+    async def observe(*args, **kwargs):
+        moment = now[0]
+        found = await probe(*args, **kwargs)
+        if moment == now[0]:
+            checked.set()
+        return found
+
+    monkeypatch.setattr(brains, "_sign_in_there", observe)
 
     async def at(moment, expected):
         now[0] = moment
-        await asyncio.sleep(0.1)
+        checked.clear()
+        await asyncio.wait_for(checked.wait(), 10)
         assert len(asks) == expected, (moment, asks)
 
     try:

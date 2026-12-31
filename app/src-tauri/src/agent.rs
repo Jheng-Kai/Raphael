@@ -19,6 +19,8 @@ impl Tier {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AskPrompt {
+    #[serde(skip)]
+    pub phone: Option<Value>,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member_id: Option<u64>,
@@ -60,6 +62,7 @@ impl AskPrompt {
             drafts: None,
             groups: None,
             facts: None,
+            phone: None,
         }
     }
 }
@@ -123,6 +126,15 @@ fn parse_ask(confirm: Option<&Value>) -> Result<Reply, Malformed> {
         });
     };
     Ok(Reply::Ask(Box::new(AskPrompt {
+        phone: confirm
+            .get("phone")
+            .filter(|card| {
+                card["id"] == id
+                    && card["digest"].is_string()
+                    && card["state"] == "pending"
+                    && confirm["facts"].is_object()
+            })
+            .cloned(),
         id: id.to_owned(),
         member_id: None,
         conversation_id: None,

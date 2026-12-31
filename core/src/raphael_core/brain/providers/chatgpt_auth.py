@@ -192,6 +192,9 @@ class ChatGPTAuth:
         except Exception:
             raise OpenRouterError(0, "auth_expired", "ChatGPT credentials could not be read") from None
 
+    async def _read_tokens(self, account_id):
+        return await asyncio.to_thread(self._tokens, account_id)
+
     def _store(self, account_id, tokens):
         try:
             self._vault(account_id).set(json.dumps(tokens, allow_nan=False))
@@ -281,18 +284,18 @@ class ChatGPTAuth:
         state = self._state()
         account_id = state.get("active", "")
         account = state.get("accounts", {}).get(account_id, {})
-        tokens = self._tokens(account_id) if account else {}
+        tokens = await self._read_tokens(account_id) if account else {}
         return {"signed_in": bool(tokens.get("refresh_token")), "account_id": account_id,
                 "email": account.get("email", ""), "plan_scope_granted": PLAN_SCOPE in tokens.get("scope", "").split(),
                 "models": list(self.model_rows) if tokens else [], "signing_in": self._pending is not None,
                 "accounts": [{"id": key, **value} for key, value in state.get("accounts", {}).items()]}
 
-    def _signed_in_account(self, state):
+    async def _signed_in_account(self, state):
         account_id = state.get("active", "")
         if account_id not in state.get("accounts", {}):
             return ""
         try:
-            return account_id if self._tokens(account_id).get("refresh_token") else ""
+            return account_id if (await self._read_tokens(account_id)).get("refresh_token") else ""
         except OpenRouterError:
             return ""
 
@@ -330,8 +333,8 @@ class ChatGPTAuth:
         timeout = params.get("timeout_s", 180)
         if type(timeout) not in (int, float) or not 0 < timeout <= 540:
             raise ValueError("Invalid timeout")
+        selected = params["account_id"] if "account_id" in params else await self._signed_in_account(self._state())
         state = self._state()
-        selected = params["account_id"] if "account_id" in params else self._signed_in_account(state)
         if selected and selected not in state.get("accounts", {}):
             raise ValueError("Unknown ChatGPT account")
         account = state.get("accounts", {}).get(selected, {})
@@ -398,7 +401,7 @@ class ChatGPTAuth:
                 query["agent_name_hint"] = "Raphael"
             elif account:
                 try:
-                    tokens = self._tokens(selected)
+                    tokens = await self._read_tokens(selected)
                 except OpenRouterError:
                     tokens = {}
                 if tokens.get("id_token"):
@@ -481,7 +484,7 @@ class ChatGPTAuth:
             state = self._state()
             account_id = state.get("active", "")
             account = state.get("accounts", {}).get(account_id)
-            tokens = self._tokens(account_id) if account else {}
+            tokens = await self._read_tokens(account_id) if account else {}
             if not tokens.get("refresh_token"):
                 raise OpenRouterError(0, "auth_expired", "Sign in with ChatGPT again")
             if PLAN_SCOPE not in tokens.get("scope", "").split():
@@ -534,7 +537,16 @@ class ChatGPTAuth:
             state = self._state()
             account_id = state.get("active", "")
             account = state.get("accounts", {}).get(account_id, {})
-            tokens = self._tokens(account_id) if account else {}
+            reading = asyncio.ensure_future(self._read_tokens(account_id)) if account else None
+            try:
+                tokens = await asyncio.shield(reading) if reading else {}
+            except asyncio.CancelledError:
+                await asyncio.wait({reading})
+                if reading.exception() is None:
+                    self._vault(account_id).clear()
+                    self.clear_models()
+                    self._notify("providers.changed", {})
+                raise
             revoked = False
             try:
                 if tokens.get("refresh_token"):

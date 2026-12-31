@@ -1,0 +1,15 @@
+{
+  "method": "members.library_file",
+  "params": {
+    "member_id": 7,
+    "id": "delivered-file:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "offset": 0,
+    "length": 6
+  },
+  "result": {
+    "size": 6,
+    "offset": 0,
+    "mime": "text/markdown",
+    "data": "RmVycnkK"
+  }
+}

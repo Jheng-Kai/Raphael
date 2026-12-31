@@ -1,0 +1,62 @@
+{
+  "method": "rooms.update",
+  "params": {
+    "room_id": 5,
+    "name": "North pier",
+    "member_ids": [
+      7,
+      9
+    ]
+  },
+  "result": {
+    "room": {
+      "id": 5,
+      "name": "North pier",
+      "member_ids": [
+        7,
+        9
+      ],
+      "is_team": false,
+      "membership_state": "ready"
+    }
+  },
+  "examples": [
+    {
+      "params": {
+        "room_id": 5,
+        "read": true,
+        "read_through": 72
+      },
+      "result": {
+        "room": {
+          "id": 5,
+          "name": "Ferry & rail",
+          "member_ids": [
+            7,
+            8
+          ],
+          "is_team": false,
+          "membership_state": "ready"
+        }
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "unread": true
+      },
+      "result": {
+        "room": {
+          "id": 5,
+          "name": "North pier",
+          "member_ids": [
+            7,
+            9
+          ],
+          "is_team": false,
+          "membership_state": "ready"
+        }
+      }
+    }
+  ]
+}

@@ -10675,7 +10675,7 @@ export function checkRendered(name, context = {}) {
     const scrim = modal.closest('.modal-scrim');
     if (!scrim.hasAttribute('data-standalone')) {
       const panes = [...scrim.querySelectorAll('.modal-nav [data-pane]')].map(tab => tab.dataset.pane);
-      require(panes.join(' ') === 'general models usage tools skills dictation safety about', 'the eight tabs follow the Settings order');
+      require(panes.join(' ') === 'general models usage tools skills dictation safety phone about', 'the nine tabs follow the Settings order');
       require(!scrim.querySelector('.nav-group, #set-search'), "the tabs sit flat, with no group names and no search");
       require(!scrim.querySelector('.set-purpose'), "a tab is its name alone, with no line under it");
     }

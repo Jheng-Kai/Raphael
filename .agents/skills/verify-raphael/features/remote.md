@@ -1,0 +1,29 @@
+# Phone access
+
+## Sub-features
+
+R-REMOTE-01 through R-REMOTE-12 cover pairing, removal, sleep prevention, private and group messages, search, member profiles, routines, delivered files, one-time answers, streaming dictation, the member computer viewer, shared preferences, model choices, tasks, side chats and the contract examples. The phone app itself is a repository of its own and reads the link crate and its examples from here.
+
+## How to get to it (user POV)
+
+Open Settings and select Phone between Safety and About. Enable the connection; the sleep switch and the paired phones appear only while it is on. With no phone paired, Pair a phone is the card's button; afterwards it is the + beside the section title, and each phone says Connected or when it was last seen. The ⋯ of a phone removes it after asking again. Pair a phone opens one dialog: the QR code with a ring over its remaining time and Copy pairing code, then the asking phone's name with Deny and Allow, then Connected, after which it closes onto the new row. Closing it, leaving the pane or closing the window cancels the pairing. An expired code renews itself while the window is visible.
+
+## Verification
+
+`app/src/main/phone-settings.test.ts` exercises the page states, removal, both decisions, expiry, every way of closing and reduced motion; `app/src-tauri/src/remote/tests.rs` covers the online state and the copied code. Run the link crate and shell remote module tests offline. The path test cuts its loopback datagram forwarder while a local relay remains available. Check the private history projection, question marks, receipt persistence and seal with the core tests named in the rules. On a test build check the QR with an independent scanner, focus gating, a phone locked while its pairing question is open, last seen time, and revocation during a picture request.
+
+## Gotchas
+
+A relay can change after pairing. Resolve the endpoint key again. Events announce changes and a resync asks for fresh state. A slow reader cannot block the window. The schedule and phone switches hold separate requests on the same power worker. A paired phone can decide on a local command once when it sees the full command and folder. Check that a stale digest, changed descriptor or mixed batch cannot take a decision and that file ranges require a visible delivery and current authority.
+
+On the paired phone, search for a phrase and open its private turn or room thread. Check replies, reactions and stop. Open a member, change the face, pause a schedule and read a file in parts. The phone shares downloaded bytes with its own share sheet. Speak into the composer and check that the words are editable and unsent. Cancelling while the computer transcribes leaves no result. The examples in `app/src-tauri/link/contract` are checked against the gate and the core.
+
+Check permission.facts against the window for a command, a file, delivery fields, repeated changes, a mixed batch and warnings. The phone uses the same area, action, place and value keys as approval.ts. Answer once from each end and let one approval expire. In history, expand each settled line at after_seq. A cancellation leaves no line. A masked or shortened preview never substitutes for the action digest.
+
+Search for two separated words and open a hit near the start of the conversation. Reconcile stored IDs across all pages after deleting a reply or a whole room on the computer. During dictation, repeat an acknowledged piece, then disconnect during recognition. Check the next offset on reconnect and replay from the beginning if the session ended. A hidden or shortened pending value leaves only the invitation to open the computer.
+
+Check viewer_available in conversations.list before opening the member computer from the active conversation on a paired phone. Listing leaves the screen stream closed. Watch a still screen, then move the pointer, zoom and send a message while the screen changes. Only the newest complete picture should be waiting. Take control and compare with the window's owner. Hold a key and a mouse button, hand back, change the target or close the phone connection. Both must be released. An old frame and a preview cannot take input. Check both the member desktop and a selected browser tab.
+
+With Settings open, change the owner name on the paired phone and then in the window. Disconnect the phone, edit again and reconnect. Check the latest name and that the two devices keep their own appearance. Choose a member model and thinking level in the composer. Check an unavailable choice cannot connect a provider.
+
+Start, skip, like and dismiss ideas in Tasks. Open a running task, its own conversation and a completed result. Check an answer routes to the waiting step. Open a private side chat from a quote, reply and check the count. Mark a group unread. Search for a routine or a file from a later library page. Check a removed delivery cannot be read again.

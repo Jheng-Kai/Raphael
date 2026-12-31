@@ -7,10 +7,13 @@ const CI_WORKERS = 3;
 const TOOL_SCHEMAS = "tests/brain/test_tool_schemas.py", PROMPT_SNAPSHOTS = "tests/test_prompt_snapshots.py", ARCHITECTURE = "tests/architecture";
 export const CORE_CONTRACT = ["tests/evaluate", "tests/members/test_management_discovery.py", "tests/architecture/test_dispatch_inventory.py", PROMPT_SNAPSHOTS];
 
-export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/motion-rules", "src/layout.test", "src/main/nav-layer-rule.test", "scripts/look/native/catalogs.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/strip-comments", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
+export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/motion-rules", "src/layout.test", "src/main/nav-layer-rule.test", "scripts/look/native/catalogs.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/file-length", "scripts/strip-comments", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
 
 export const READ_BY_CORE_TESTS = {
-  "app/src-tauri/src/commands.rs": ["tests/architecture/test_boundaries.py", "tests/architecture/test_management_coverage.py"],
+  "app/src-tauri/link/contract/": ["tests/test_phone_contract.py", "tests/agent/test_phone_decisions.py"],
+  "core/src/raphael_core/phone_settings.json": ["tests/test_phone_contract.py"],
+  "app/src-tauri/src/remote/allow.rs": ["tests/test_remote.py"],
+  "app/src-tauri/src/commands.rs": ["tests/test_remote.py", "tests/architecture/test_boundaries.py", "tests/architecture/test_management_coverage.py"],
   "app/src-tauri/src/core_process.rs": ["tests/architecture/test_fault_points.py"],
   "app/src/main/api.ts": ["tests/architecture/test_management_coverage.py"],
   "app/src/main/cli-list.ts": ["tests/agent/cli/test_brain_table.py"],
@@ -116,9 +119,9 @@ export function verifyChecks({ args, directory, judge, environment = process.env
   if (rust || (!args.includes("--quick") && !environment.CI && rustTouched)) checks.push({ name: "rustfmt", command: "cargo", args: ["fmt", "--all", "--", "--check"], cwd: tauri });
   if (rust) {
     checks.push(
-      { name: "cargo", command: "cargo", args: ["test", "--offline", "--locked"], cwd: tauri },
+      { name: "cargo", command: "cargo", args: ["test", "--offline", "--locked", "--workspace"], cwd: tauri },
       { name: "listener", command: "cargo", args: ["test", "--offline", "--locked", "--lib", "--manifest-path", "vendor/handy-keys/Cargo.toml"], cwd: tauri },
-      { name: "clippy", command: "cargo", args: ["clippy", "--offline", "--locked", "--all-targets", "--", "-D", "warnings"], cwd: tauri },
+      { name: "clippy", command: "cargo", args: ["clippy", "--offline", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"], cwd: tauri },
     );
   }
   if (args.includes("--live")) checks.push(coreCheck("live"));

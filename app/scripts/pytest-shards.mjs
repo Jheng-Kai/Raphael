@@ -24,9 +24,13 @@ export function report(index, shares, code, text) {
   return { ok, lines };
 }
 
+export function tempArgs(base, index, shares, options = process.env.PYTEST_ADDOPTS ?? "") {
+  return shares === 1 && /(?:^|\s)--basetemp(?:=|\s)/.test(options) ? [] : ["--basetemp", join(base, `t${index}`)];
+}
+
 function share(python, pytest, index, shares, base) {
   const log = join(base, `share-${index}.log`), fd = openSync(log, "w");
-  const args = ["-m", "pytest", "-q", "-ra", "--basetemp", join(base, `t${index}`), ...pytest];
+  const args = ["-m", "pytest", "-q", "-ra", ...tempArgs(base, index, shares), ...pytest];
   const env = { ...process.env, ...(shares > 1 ? { RAPHAEL_TEST_SHARE: `${index}/${shares}` } : {}) };
   return new Promise(done => {
     const child = spawn(python, args, { cwd: process.cwd(), windowsHide: true, stdio: ["ignore", fd, fd], env });

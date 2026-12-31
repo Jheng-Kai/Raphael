@@ -1,0 +1,94 @@
+{
+  "method": "messages.search",
+  "params": {
+    "query": "ferry"
+  },
+  "result": {
+    "hits": [
+      {
+        "kind": "room",
+        "room_id": 5,
+        "thread_id": 8,
+        "message_id": 72,
+        "member_id": 7,
+        "text": "Try the night ferry.",
+        "at_ms": 1900000000099
+      },
+      {
+        "kind": "private",
+        "member_id": 7,
+        "conversation_id": 42,
+        "turn_id": 91,
+        "text": "Where is the ferry?",
+        "at_ms": 1900000000000
+      }
+    ]
+  },
+  "examples": [
+    {
+      "params": {
+        "query": "pier ferry",
+        "offset": 0
+      },
+      "result": {
+        "hits": [
+          {
+            "kind": "private",
+            "member_id": 7,
+            "conversation_id": 42,
+            "turn_id": 91,
+            "text": "The pier is closed until the next ferry.",
+            "at_ms": 1900000000000
+          }
+        ],
+        "next_offset": 200
+      }
+    },
+    {
+      "params": {
+        "query": "ferry"
+      },
+      "result": {
+        "hits": [
+          {
+            "kind": "file",
+            "member_id": 7,
+            "text": "First ferry.md",
+            "file": {
+              "id": "delivered-file:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "First ferry.md",
+              "mime": "text/markdown",
+              "kind": "document",
+              "size": 6,
+              "at_ms": 1900000000000,
+              "turn_id": 91,
+              "conversation_id": 42
+            },
+            "at_ms": 1900000000000
+          },
+          {
+            "kind": "routine",
+            "member_id": 7,
+            "text": "First ferry",
+            "routine": {
+              "id": 31,
+              "member_id": 7,
+              "title": "First ferry",
+              "prompt": "Find the first ferry.",
+              "schedule": {
+                "kind": "daily",
+                "time": "06:15",
+                "timezone": "UTC"
+              },
+              "enabled": true,
+              "last_run": null,
+              "next_run": 1900000000000
+            },
+            "at_ms": 1900000000000
+          }
+        ]
+      }
+    }
+  ],
+  "paging": "Text is a passage. If next_offset is present, pass it as offset with the same query. Use around_id for the whole message."
+}

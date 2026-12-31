@@ -1,0 +1,9 @@
+{
+  "method": "proactive.proposal_dismiss",
+  "params": {
+    "id": 12
+  },
+  "result": {
+    "dismissed": true
+  }
+}

@@ -1,22 +1,33 @@
+import asyncio
 import base64
+import gc
 import json
 import multiprocessing
 import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
+import httpx
 import keyring
 import keyring.errors
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from raphael_core import keychain
+from raphael_core.brain.openrouter import OpenRouterClient, OpenRouterError
+from raphael_core.brain.providers.bedrock import BedrockProvider
+from raphael_core.brain.providers.chatgpt_auth import PLAN_SCOPE
+from raphael_core.brain.providers.clients import CompatibleProvider
 from raphael_core.brain.providers.registry import ProviderRegistry
 from raphael_core.brain.providers.secrets import ProviderCredentialStore
+from raphael_core.brain.providers.vertex import VertexProvider
 from raphael_core.brain.secrets import CredentialKeyStore
 from raphael_core.integrations.vault import CredentialVault
+from raphael_core.brain.settings import SettingsStore
 from raphael_core.services.keys import credential_keys
+from raphael_core.services.speech_output import SpeechOutput
 
 
 class Clock:
@@ -548,3 +559,197 @@ def test_a_door_that_never_asks_still_uses_the_keyring_per_item(memory_keyring, 
 def test_only_the_owner_can_read_or_write_the_sealed_file(asking, sealed):
     asking.write("app", "key", "synthetic")
     assert sealed.stat().st_mode & 0o777 == 0o600
+
+
+def held_question(door, monkeypatch):
+    door._kept.clear()
+    door._present.clear()
+    door.reads.clear()
+    opened, answered, closed = threading.Event(), threading.Event(), threading.Event()
+    original = door.backend.get_password
+
+    def waiting(service, username):
+        opened.set()
+        answered.wait(5)
+        closed.set()
+        return original(service, username)
+
+    monkeypatch.setattr(door.backend, "get_password", waiting)
+    return opened, answered, closed
+
+
+async def answered_while_the_loop_runs(call, question):
+    opened, answered, closed = question
+    task = asyncio.ensure_future(call)
+    async with asyncio.timeout(10):
+        while not opened.is_set():
+            await asyncio.sleep(0.01)
+    assert not closed.is_set() and not task.done()
+    answered.set()
+    return await asyncio.wait_for(task, 3)
+
+
+def models_reply(request):
+    if request.url.host == "api.openai.com":
+        return httpx.Response(200, json={"models": [{"slug": "plan-model", "display_name": "Plan", "visibility": "list"}],
+                                         "data": [{"id": "gpt-4o"}]})
+    if request.url.path.endswith("/key"):
+        return httpx.Response(200, json={"data": {"label": "k", "usage": 0, "limit": None}})
+    return httpx.Response(200, json={"data": [{"id": "local-model"}]})
+
+
+@pytest.fixture
+async def http():
+    async with httpx.AsyncClient(transport=httpx.MockTransport(models_reply)) as client:
+        yield client
+
+
+def signed_in_registry(conn, http, *, plan=True):
+    registry = ProviderRegistry(conn, SimpleNamespace(known_models=lambda: []), CredentialKeyStore(), http=http)
+    auth = registry.chatgpt.auth
+    auth._save({"active": "a", "accounts": {"a": {"client_id": "client", "plan_scope": plan}}})
+    auth._store("a", {"access_token": "synthetic-access", "refresh_token": "synthetic-refresh",
+                      "expires_at": time.time() + 3600, "scope": PLAN_SCOPE if plan else ""})
+    return registry
+
+
+def add_provider(registry, pid, kind, base_url, key=None):
+    registry._configs[pid] = {"id": pid, "kind": kind, "name": kind, "base_url": base_url, "enabled": True}
+    if key:
+        registry._secret(pid).set(key)
+
+
+async def test_renewing_the_model_lists_leaves_the_core_answering_while_the_keychain_asks(asking, conn, http, monkeypatch):
+    registry = signed_in_registry(conn, http)
+    question = held_question(asking, monkeypatch)
+    await answered_while_the_loop_runs(registry.refresh_catalog(lambda: None), question)
+    assert [row["id"] for row in registry._chatgpt_rows()] == ["plan-model"]
+
+
+async def test_a_chatgpt_access_token_waits_for_the_keychain_off_the_event_loop(asking, conn, http, monkeypatch):
+    registry = signed_in_registry(conn, http)
+    question = held_question(asking, monkeypatch)
+    assert await answered_while_the_loop_runs(registry.chatgpt.auth.access_token(), question) == "synthetic-access"
+
+
+async def test_an_openrouter_request_waits_for_the_keychain_off_the_event_loop(asking, http, monkeypatch):
+    CredentialKeyStore().set("sk-or-v1-abc")
+    client = OpenRouterClient(CredentialKeyStore().get, http=http)
+    question = held_question(asking, monkeypatch)
+    assert await answered_while_the_loop_runs(client.key_info(), question)
+
+
+async def test_a_compatible_provider_request_waits_for_the_keychain_off_the_event_loop(asking, http, monkeypatch):
+    ProviderCredentialStore("provider:p1").set("sk-abc")
+    client = CompatibleProvider("openai", "https://api.openai.com/v1", ProviderCredentialStore("provider:p1").get, http=http)
+    question = held_question(asking, monkeypatch)
+    assert await answered_while_the_loop_runs(client.models(), question)
+
+
+@pytest.mark.parametrize("cls,kind,extra", [(VertexProvider, "vertex", {}), (BedrockProvider, "bedrock", {"region": "us-east-1"})])
+async def test_a_native_provider_reads_its_credential_off_the_event_loop(asking, http, monkeypatch, cls, kind, extra):
+    ProviderCredentialStore("provider:p1").set("{}")
+    client = cls(kind, "https://example.com", ProviderCredentialStore("provider:p1").get, http=http, **extra)
+    question = held_question(asking, monkeypatch)
+    call = client.models() if kind == "bedrock" else client._access_token(1)
+    with pytest.raises(OpenRouterError, match="Invalid"):
+        await answered_while_the_loop_runs(call, question)
+
+
+@pytest.mark.parametrize("handler", ["remove", "update", "draft"])
+async def test_a_provider_change_reads_the_stored_key_off_the_event_loop(asking, conn, http, monkeypatch, handler):
+    registry = ProviderRegistry(conn, SimpleNamespace(known_models=lambda: []), CredentialKeyStore(), http=http)
+    add_provider(registry, "p1", "openai", "https://api.openai.com/v1", "sk-abc")
+    question = held_question(asking, monkeypatch)
+    call = {"remove": lambda: registry.remove({"id": "p1"}),
+            "update": lambda: registry.update({"id": "p1", "key": "sk-new"}),
+            "draft": lambda: registry.test({"id": "p1", "name": "Draft"})}[handler]()
+    assert await answered_while_the_loop_runs(call, question)
+
+
+async def test_a_change_made_while_the_keychain_asks_does_not_undo_another(asking, conn, http, monkeypatch):
+    registry = ProviderRegistry(conn, SimpleNamespace(known_models=lambda: []), CredentialKeyStore(), http=http)
+    add_provider(registry, "p1", "openai", "https://api.openai.com/v1", "sk-abc")
+    question = held_question(asking, monkeypatch)
+
+    async def both():
+        first = asyncio.ensure_future(registry.update({"id": "p1", "key": "sk-new"}))
+        await asyncio.sleep(0)
+        await asyncio.gather(first, registry.update({"id": "p1", "name": "Renamed"}))
+
+    await answered_while_the_loop_runs(both(), question)
+    assert registry.config("p1")["name"] == "Renamed"
+
+
+async def test_a_speech_service_key_is_read_off_the_event_loop(asking, conn, tmp_path, monkeypatch):
+    ProviderCredentialStore("provider:p1").set("sk-abc")
+    speech = SpeechOutput(SimpleNamespace(root=tmp_path / "attachments"), SettingsStore(conn), lambda: "en",
+                          key=lambda provider: ProviderCredentialStore("provider:p1").get(), http=lambda: None)
+
+    async def synthesize(http, text, model, voice, key):
+        return key.encode()
+
+    speech.backends["openai"] = synthesize
+    question = held_question(asking, monkeypatch)
+    call = speech.test_provider({"provider": "openai"})
+    assert await answered_while_the_loop_runs(call, question) == {"ok": True}
+
+
+async def test_a_refused_keychain_leaves_the_other_providers_model_lists_renewing(asking, conn, http, monkeypatch):
+    registry = signed_in_registry(conn, http)
+    add_provider(registry, "p1", "openai", "https://api.openai.com/v1", "sk-abc")
+    for key in [key for key in asking._kept if "chatgpt:" in key[1]]:
+        del asking._kept[key]
+    refuse(asking, monkeypatch)
+    changed = []
+    await registry.refresh_catalog(lambda: changed.append(True))
+    assert [row["id"] for row in registry._models["p1"]] == ["gpt-4o"] and changed
+    assert "chatgpt" not in registry._models
+
+
+async def test_one_provider_failing_in_any_way_never_stops_the_model_lists_of_the_others(asking, conn, http):
+    registry = ProviderRegistry(conn, SimpleNamespace(known_models=lambda: []), CredentialKeyStore(), http=http)
+    add_provider(registry, "p1", "openai", "https://api.openai.com/v1", "sk-abc")
+    add_provider(registry, "p2", "ollama", "http://localhost:11434/v1")
+
+    async def broken():
+        raise RuntimeError("synthetic")
+
+    registry.image_subscriptions = SimpleNamespace(choices=lambda: [], refresh=broken)
+    registry._secret("p1").root.set("raphael-vault-v1:not json")
+    await registry.refresh_catalog(lambda: None)
+    assert "p1" not in registry._models and "p2" in registry._models
+
+
+async def test_a_renewal_stopped_as_it_starts_leaves_no_coroutine_behind(asking, conn, http, recwarn):
+    registry = ProviderRegistry(conn, SimpleNamespace(known_models=lambda: []), CredentialKeyStore(), http=http)
+    add_provider(registry, "p1", "openai", "https://api.openai.com/v1", "sk-abc")
+    renewal = asyncio.ensure_future(registry.refresh_catalog(lambda: None))
+    await asyncio.sleep(0)
+    renewal.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await renewal
+    gc.collect()
+    assert not [warning for warning in recwarn if "never awaited" in str(warning.message)]
+
+
+@pytest.mark.parametrize("plan", [True, False])
+def test_whether_chatgpt_is_available_is_answered_without_reading_the_keychain(asking, conn, plan):
+    registry = signed_in_registry(conn, None, plan=plan)
+    asking._kept.clear()
+    asking._present.clear()
+    asking.reads.clear()
+    assert registry.available("@chatgpt:any") is plan
+    assert registry.view("chatgpt")["has_key"] is plan
+    assert asking.reads == []
+
+
+def test_a_chatgpt_credential_that_cannot_be_read_is_not_available(asking, conn, monkeypatch):
+    registry = signed_in_registry(conn, None)
+    refuse(asking, monkeypatch)
+
+    def broken(account_id):
+        raise ValueError("synthetic")
+
+    monkeypatch.setattr(registry.chatgpt.auth, "_vault", broken)
+    assert registry.available("@chatgpt:any") is False

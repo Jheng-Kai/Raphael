@@ -1,3 +1,8 @@
+[workspace]
+members = ["link"]
+exclude = ["vendor/handy-keys"]
+resolver = "3"
+
 [package]
 name = "app"
 version = "3.3.3"
@@ -16,6 +21,10 @@ crate-type = ["rlib"]
 tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
+base64 = "0.22"
+jpeg-encoder = { version = "0.7", features = ["simd"] }
+raphael-link = { path = "link" }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 # `macos-private-api`: transparent windows on macOS (the overlay, the learned-word pill). tauri-build wants the
 # feature and `macOSPrivateApi` in tauri.conf.json to agree on every system, so both are set for Windows too,
 # where they do nothing.
@@ -92,6 +101,8 @@ windows = { version = "0.62", features = [
 ] }
 
 [dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+rustls = { version = "0.23", default-features = false, features = ["std"] }
 tempfile = "3"
 tauri = { version = "2.12", features = ["tray-icon", "image-png", "protocol-asset", "macos-private-api", "test"] }
 tokio = { version = "1", features = ["test-util"] }

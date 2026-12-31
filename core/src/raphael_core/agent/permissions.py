@@ -231,7 +231,7 @@ class PermissionCardStore:
             if position := self._conn.execute(
                     "SELECT coalesce((SELECT max(seq) FROM agent_messages WHERE turn_id=t.id), 0)"
                     " FROM agent_turns t WHERE id=? AND (source IN ('panel','side')"
-                    " OR source IN ('app','connector','voice') AND scope='private')", (turn_id,)).fetchone():
+                    " OR source IN ('app','connector','voice','phone') AND scope='private')", (turn_id,)).fetchone():
                 fields["after_seq"] = position[0]
             self._conn.execute(
                 "INSERT OR IGNORE INTO permission_cards (id, turn_id, member_id, conversation_id, source, kind, service,"
@@ -306,7 +306,7 @@ def answer_labels(language: str) -> dict[str, str]:
     return ANSWERS[fixed_language(language)]
 
 
-AT_A_CHAT = ("app", "connector", "voice")
+AT_A_CHAT = ("app", "connector", "voice", "phone")
 
 
 def qualifies(*, source: str, nested: bool, scope: str) -> bool:
@@ -314,6 +314,7 @@ def qualifies(*, source: str, nested: bool, scope: str) -> bool:
 
 
 AT_THIS_COMPUTER = ("voice", "overlay", "app")
+OWNER_WORDS = frozenset({*AT_THIS_COMPUTER, "phone", "telegram", "slack", "discord"})
 
 
 def asked_here(ask) -> bool:

@@ -21,7 +21,7 @@ use crate::hotkey::{CancelSwitch, HotkeyEvent};
 use crate::learn::AfterPaste;
 use crate::media::{MediaHold, MediaPauser};
 use crate::notices::{self, LanguageCell, Notice};
-use crate::overlay::{AskPrompt, Confirmation, Mode, OverlayApi, Progress, Stage, Tier};
+use crate::overlay::{AskPrompt, Confirmation, Mode, Origin, OverlayApi, Progress, Stage, Tier};
 use crate::paste::{CopyReason, PasteDelivery, PasteOutcome, Paster, Selection, Target};
 use crate::rpc::{CORE_EXITED, CoreApi, Notification, RpcError, TIMEOUT, lock};
 
@@ -112,20 +112,7 @@ impl PendingAsk {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Answer {
-    typed: Option<Value>,
-    approved: bool,
-    always: bool,
-}
-
-impl Answer {
-    const NO: Self = Self {
-        typed: None,
-        approved: false,
-        always: false,
-    };
-}
+use asked::Answer;
 
 pub const MAX_QUESTIONS_IN_A_TURN: usize = 12;
 
@@ -202,7 +189,8 @@ pub trait Desk: Send + Sync {
         turn_id: Option<u64>,
     ) -> JoinHandle<Result<Value, RpcError>>;
     fn voice_composed(&self, member: u64, conversation: u64, extra: VoiceExtra) -> bool;
-    fn open_question(&self) -> Option<AskPrompt>;
+    fn open_questions(&self) -> Vec<AskPrompt>;
+    fn answer(&self, confirmation: Confirmation) -> bool;
 }
 
 #[derive(Clone)]
@@ -1983,8 +1971,12 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> Desk
         recording
     }
 
-    fn open_question(&self) -> Option<AskPrompt> {
-        DictationController::open_question(self)
+    fn answer(&self, confirmation: Confirmation) -> bool {
+        self.accept_answer(confirmation)
+    }
+
+    fn open_questions(&self) -> Vec<AskPrompt> {
+        DictationController::open_questions(self)
     }
 }
 
@@ -2105,7 +2097,7 @@ mod app {
     use crate::learn::Learner;
     use crate::media::SystemMedia;
     use crate::notices::{self, LanguageCell};
-    use crate::overlay::{ConfirmSender, Confirmation, Mode, Overlay, OverlayApi, Progress};
+    use crate::overlay::{Mode, Overlay, OverlayApi, Progress};
     use crate::paste::SystemPaster;
     use crate::rpc::{Notification, Notifications};
 
@@ -2187,7 +2179,6 @@ mod app {
     struct Inputs {
         hotkey_events: Option<UnboundedReceiver<HotkeyEvent>>,
         notifications: Option<Notifications>,
-        confirmations: Option<UnboundedReceiver<Confirmation>>,
     }
 
     pub fn spawn(
@@ -2210,8 +2201,6 @@ mod app {
         app.manage(language.clone());
         let learn_switch = crate::learn::LearnSwitch::default();
         app.manage(learn_switch.clone());
-        let (confirmations, confirmation_rx) = tokio::sync::mpsc::unbounded_channel();
-        app.manage(ConfirmSender(confirmations));
 
         let notifications = core.as_ref().map(|core| core.subscribe());
         let background_notifications = core.as_ref().map(|core| core.subscribe());
@@ -2264,7 +2253,6 @@ mod app {
         let inputs = Inputs {
             hotkey_events,
             notifications,
-            confirmations: Some(confirmation_rx),
         };
         tauri::async_runtime::spawn(run(controller, overlay, language, inputs));
     }
@@ -2318,7 +2306,6 @@ mod app {
         let Inputs {
             mut hotkey_events,
             mut notifications,
-            mut confirmations,
         } = inputs;
         let clock = Instant::now();
         let now_ms = || u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -2376,14 +2363,6 @@ mod app {
                         Err(RecvError::Closed) => notifications = None,
                     }
                 }
-                answer = next(&mut confirmations) => match answer {
-                    Some(confirmation) => match &controller {
-                        Some(controller) => controller.on_answer_with_drafts(confirmation),
-
-                        None => log::info!("an answer to a question is dropped: the core is not running"),
-                    },
-                    None => confirmations = None,
-                },
             }
         }
     }
@@ -7619,19 +7598,21 @@ mod tests {
         let (c, turn) = question_on_screen(30_000).await;
         let drafts = vec![json!({"id": "draft-1", "name": "Research", "group": "Studio"})];
         let groups = vec![json!({"id": "group-1", "name": "Studio", "group_id": null})];
-        c.on_answer_with_drafts(Confirmation {
+        c.accept_answer(Confirmation {
             typed: None,
             id: "c-1".into(),
             approved: true,
             always: false,
+            origin: Origin::Window,
             drafts: Some(drafts.clone()),
             groups: Some(groups.clone()),
         });
-        c.on_answer_with_drafts(Confirmation {
+        c.accept_answer(Confirmation {
             typed: None,
             id: "c-1".into(),
             approved: true,
             always: false,
+            origin: Origin::Window,
             drafts: Some(vec![]),
             groups: Some(vec![]),
         });

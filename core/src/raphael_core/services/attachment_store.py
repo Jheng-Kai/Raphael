@@ -347,7 +347,7 @@ class AttachmentStore:
         if self.conn is None:
             return
         for attachment in attachments:
-            key = attachment.stored_id
+            key = attachment if isinstance(attachment, str) else attachment.stored_id
             self.conn.execute("UPDATE attachment_owners SET scope=?, source_turn=? WHERE id=? AND scope IN ('upload', ?)",
                               (scope, turn_id, key, f"version:{replaced}" if replaced else None))
             check_ownership(self.conn, key, scope, turn_id=turn_id)

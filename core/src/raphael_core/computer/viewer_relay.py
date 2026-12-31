@@ -270,6 +270,7 @@ class ViewerRelay:
             for task in streams:
                 task.cancel()
             await asyncio.gather(*streams, return_exceptions=True)
+            await self.release(peer.token)
 
     async def connection(self, reader, writer):
         task = asyncio.current_task()

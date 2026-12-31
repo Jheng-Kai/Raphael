@@ -135,7 +135,7 @@ class SpeechOutput:
         if not isinstance(provider, str) or provider not in PROVIDERS or not PROVIDERS[provider].list_voices:
             return {"error": "not_configured"}
         try:
-            key = self._key(provider)
+            key = await asyncio.to_thread(self._key, provider)
             digest = hashlib.sha256(key.encode()).digest()
             async with self.voice_cache_lock:
                 cached = self.voice_cache
@@ -156,7 +156,7 @@ class SpeechOutput:
         if not option.list_models:
             return {"models": documented}
         try:
-            key = self._key(provider)
+            key = await asyncio.to_thread(self._key, provider)
             digest = hashlib.sha256(key.encode()).digest()
             cached = self.model_cache.get(provider)
             if cached and cached[0] == digest and cached[1] > time.monotonic():
@@ -177,7 +177,7 @@ class SpeechOutput:
         if not isinstance(provider, str) or provider not in PROVIDERS:
             return {"error": "not_configured"}
         try:
-            key = self._key(provider)
+            key = await asyncio.to_thread(self._key, provider)
             model, voice = self.model(provider), self.voice(provider)
             data = await self.backends[provider](self.http, "Hello.", model, voice, key)
             return {"ok": True} if data else {"error": "bad_response"}
@@ -195,7 +195,7 @@ class SpeechOutput:
         if not valid_voice(PROVIDERS[provider], voice) or (not voice and provider != "fish_audio"):
             return {"error": "bad_voice"}
         try:
-            return {"id": await self._audio(text, provider, self.model(provider), voice, self._key(provider))}
+            return {"id": await self._audio(text, provider, self.model(provider), voice, await asyncio.to_thread(self._key, provider))}
         except Exception as error:
             return failure(error)
 

@@ -122,17 +122,23 @@ export const ico = (name: IconName): string =>
 
 export const dotted = (text: string): string => text.replace(/ · /g, " ·\u00a0");
 
-export function row(t: string, d = "", ctl = "", o: { cls?: string; attrs?: string } = {}): string {
+export function row(t: string, d = "", ctl = "", o: { cls?: string; attrs?: string; lead?: string } = {}): string {
   return (
     `<div class="row${o.cls ? " " + o.cls : ""}"${o.attrs ?? ""}>` +
+    (o.lead ?? "") +
     `<div class="lbl"><div class="t">${t}</div>${d ? `<div class="d">${dotted(d)}</div>` : ""}</div>` +
     (ctl ? `<div class="ctl">${ctl}</div>` : "") +
     `</div>`
   );
 }
 
-export const settingsSection = (title: string, rows: string[], foot = "", attrs = ""): string =>
-  `<section class="sgroup"${attrs}>${title ? `<h2>${esc(title)}</h2>` : ""}<div class="slist">${rows.join("")}</div>` +
+const sectionHead = (title: string, tool: string): string => {
+  const heading = title ? `<h2>${esc(title)}</h2>` : "";
+  return tool ? `<div class="sgroup-head">${heading}${tool}</div>` : heading;
+};
+
+export const settingsSection = (title: string, rows: string[], foot = "", attrs = "", tool = ""): string =>
+  `<section class="sgroup"${attrs}>${sectionHead(title, tool)}<div class="slist">${rows.join("")}</div>` +
   (foot ? `<p class="foot">${foot}</p>` : "") +
   `</section>`;
 

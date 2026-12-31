@@ -64,6 +64,7 @@ Add to it only what the change itself calls for:
 | The change touches | Also run |
 | --- | --- |
 | UI (markup, CSS, words on screen) | the unit tests of the look checks it changes, and a test build for a maintainer to check; no look run |
+| What phones can see or call (`app/src/`, the link crate and its contract, the shell's `remote/`, the core's phone files) | nothing more locally; the pull request's Phones section says whether the phone app, a repository of its own, needs a change (`app/scripts/phones-check.mjs`, R-REMOTE-13) |
 | The core loop, a prompt, the tool list or `core/tests/evaluate` | `--contract` (the scenario drivers, the default prompt's size budget, every tool's risk class and the prompt snapshots) |
 | Rust that no test build or CI run will compile before hand-off | `--rust` |
 | A path offline tests cannot reach (a container, a native call, a provider) | one real run of that path, or record it as unverified |

@@ -1,0 +1,79 @@
+{
+  "method": "members.models",
+  "params": {
+    "member_id": 7
+  },
+  "result": {
+    "member_id": 7,
+    "current": "@studio:atlas?effort=high",
+    "model": "@studio:atlas",
+    "effort": "high",
+    "sources": [
+      {
+        "id": "studio",
+        "name": "Studio",
+        "kind": "openai",
+        "group": "api",
+        "available": true,
+        "models": [
+          {
+            "id": "@studio:atlas",
+            "name": "Atlas",
+            "available": true,
+            "default_effort": "medium",
+            "efforts": [
+              {
+                "id": "low",
+                "ref": "@studio:atlas?effort=low"
+              },
+              {
+                "id": "medium",
+                "ref": "@studio:atlas?effort=medium"
+              },
+              {
+                "id": "high",
+                "ref": "@studio:atlas?effort=high"
+              }
+            ]
+          },
+          {
+            "id": "@studio:brush",
+            "name": "Brush",
+            "available": false,
+            "reason_key": "missing.modelFormat",
+            "default_effort": "",
+            "efforts": []
+          }
+        ]
+      }
+    ]
+  },
+  "examples": [
+    {
+      "params": {
+        "member_id": 0
+      },
+      "result": {
+        "member_id": 0,
+        "current": "cli:codex:atlas",
+        "model": "cli:codex:atlas",
+        "effort": "",
+        "sources": [
+          {
+            "id": "cli:codex",
+            "name": "Codex",
+            "kind": "openai",
+            "group": "subscriptions",
+            "available": false,
+            "reason_key": "chooser.off",
+            "params": {
+              "p0": "Codex"
+            },
+            "models": []
+          }
+        ]
+      }
+    }
+  ],
+  "selection": "Use kind for the source mark. Use an offered effort ref, or id for a model without levels. Unavailable sources can only be connected on the computer."
+}

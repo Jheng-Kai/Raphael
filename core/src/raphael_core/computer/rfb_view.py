@@ -231,14 +231,15 @@ class Rfb:
         for key, down in ((0xffe9, 1), (0xffc1, 1), (0xffc1, 0), (0xffe9, 0)):
             self.stream.sendall(struct.pack(">BBxxI", 4, down, key))
 
-    def updates(self, rectangle):
+    def updates(self, rectangle, *, incremental=False):
         x, y, width, height = rectangle
         require(0 <= x < x + width <= 1280 and 0 <= y < y + height <= 900,
                 f"Expected pixel request inside one screen, observed {rectangle}")
         pixel_format = struct.pack(">BBBBHHHBBBxxx", 32, 24, 0, 1, 255, 255, 255, 16, 8, 0)
-        self.stream.sendall(b"\x00\0\0\0" + pixel_format)
-        self.stream.sendall(struct.pack(">BxHi", 2, 1, 0))
-        self.stream.sendall(struct.pack(">BBHHHH", 3, 0, *rectangle))
+        if not incremental:
+            self.stream.sendall(b"\x00\0\0\0" + pixel_format)
+            self.stream.sendall(struct.pack(">BxHi", 2, 1, 0))
+        self.stream.sendall(struct.pack(">BBHHHH", 3, int(incremental), *rectangle))
         for _ in range(64):
             kind = exact(self.stream, 1)[0]
             if kind == 2:

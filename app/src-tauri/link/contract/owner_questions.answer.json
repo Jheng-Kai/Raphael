@@ -1,0 +1,26 @@
+{
+  "method": "owner_questions.answer",
+  "params": {
+    "id": "eeeeeeeeeeeeeeeeeeeeeeee",
+    "answer": [
+      "Friday",
+      "Tuesday"
+    ]
+  },
+  "result": {
+    "status": "answered",
+    "accepted": true
+  },
+  "examples": [
+    {
+      "params": {
+        "id": "eeeeeeeeeeeeeeeeeeeeeeee",
+        "skip": true
+      },
+      "result": {
+        "status": "answered",
+        "accepted": true
+      }
+    }
+  ]
+}

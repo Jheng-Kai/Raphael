@@ -1,0 +1,8 @@
+{
+  "method": "members.read",
+  "params": {
+    "id": 7,
+    "conversation_id": 42
+  },
+  "result": {}
+}

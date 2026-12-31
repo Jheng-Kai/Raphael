@@ -214,7 +214,7 @@ async def test_status_usage_refresh_failure_keeps_cache_and_throttles_retries(
 async def test_status_usage_timeout_without_cache_is_safe(usage_brain):
     endpoint = KeyEndpoint()
     endpoint.gate = asyncio.Event()
-    _, router, keys, _ = usage_brain(endpoint, timeout=0.02)
+    _, router, keys, _ = usage_brain(endpoint, timeout=0.2)
     keys.set(KEY)
     assert (await asyncio.wait_for(status(router), 0.1))["usage"] is None
     failed = await wait_status(router, lambda r: r["state"] == "error")

@@ -1325,7 +1325,7 @@ class MembersService:
         return {"members": members, "groups": [group_view(g) for g in self.store.groups()],
                 "team_context": self.team_context(0, language)}
 
-    def _library_snapshot(self, params, paths=None):
+    def _library_snapshot(self, params, paths=None, *, complete=False):
         from .panel import snapshot
         member = _whole(params, "member_id")
         if not self.member_exists(member):
@@ -1335,7 +1335,7 @@ class MembersService:
         workspaces = getattr(self, "panel_workspaces", lambda member: [("team", folders(member)[1])])(member)
         return snapshot(self._conn, member, workspaces, _whole({"limit": 12, **params}, "limit", least=1),
                         work_folder=work_folder(self._settings, member, folders),
-                        work_mount=getattr(self, "project_mount", lambda member: None)(member), tz=self._tz, paths=paths)
+                        work_mount=getattr(self, "project_mount", lambda member: None)(member), tz=self._tz, paths=paths, complete=complete)
 
     async def _library(self, params):
         return self._library_snapshot(params)

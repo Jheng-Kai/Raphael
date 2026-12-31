@@ -1,0 +1,79 @@
+{
+  "method": "voice.transcribe",
+  "params": {
+    "action": "begin",
+    "format": "pcm_s16le",
+    "sample_rate": 16000,
+    "channels": 1
+  },
+  "result": {
+    "token": "11111111111111111111111111111111",
+    "offset": 0
+  },
+  "examples": [
+    {
+      "params": {
+        "action": "append",
+        "token": "11111111111111111111111111111111",
+        "offset": 0,
+        "data": "AAABAAMA"
+      },
+      "result": {
+        "offset": 6
+      }
+    },
+    {
+      "params": {
+        "action": "finish",
+        "token": "11111111111111111111111111111111",
+        "size": 6
+      },
+      "result": {
+        "text": "Check the north pier."
+      }
+    },
+    {
+      "params": {
+        "action": "cancel",
+        "token": "11111111111111111111111111111111"
+      },
+      "result": {}
+    },
+    {
+      "params": {
+        "action": "begin",
+        "format": "pcm_s16le",
+        "sample_rate": 16000,
+        "channels": 1
+      },
+      "result": {
+        "reason_key": "models.001"
+      }
+    },
+    {
+      "params": {
+        "action": "status",
+        "token": "11111111111111111111111111111111"
+      },
+      "result": {
+        "offset": 6
+      }
+    },
+    {
+      "params": {
+        "action": "status",
+        "token": "11111111111111111111111111111111"
+      },
+      "result": {
+        "offset": 0,
+        "restart": true
+      }
+    }
+  ],
+  "stream": {
+    "offset_unit": "bytes",
+    "append": "Keep the recording until finish returns. Send consecutive whole samples. Repeating an acknowledged offset returns the next byte needed.",
+    "reconnect": "Ask status with the token. Resume at offset, or begin again and replay from zero if restart is true.",
+    "finish": "Send the final size in bytes. Cancel drops the recording."
+  }
+}

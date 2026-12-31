@@ -161,6 +161,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "member-actions.ts: confirmDelete(m.name)",
     'member-column.ts: confirmDelete("")',
     "members-shell.ts: confirmDelete(group.name)",
+    "phone-settings.ts: confirmDelete(item.name)",
+    'phone-settings.ts: danger for t("account.remove") = true',
     "side-chat.ts: confirmDelete(item.question)",
     'side-chat.ts: danger for iconButton("trash", t("rules.delete", { p0: question }), ` data-side-delete="${esc(chat_id)}"`, "side-chat-delete", { danger: true }) = true',
     "message-rewind.ts: danger for t(\"chat.rewind\") = true",

@@ -20,11 +20,28 @@ class ChannelReceipts:
     def find(self, key):
         return self.conn.execute("SELECT * FROM channel_receipts WHERE channel_key=?", (key,)).fetchone()
 
+    def redelivered(self, key, history, stored_reply):
+        seen = self.find(key)
+        if seen is None:
+            return None
+        turn = history.get(seen["turn_id"])
+        if turn is not None and turn.status in ("error", "expired") and seen["state"] == "pending":
+            self.forget(key)
+            return None
+        duplicate = {"status": "duplicate", "turn_id": seen["turn_id"], "redelivered": True}
+        if seen["state"] != "pending":
+            return duplicate
+        stored = stored_reply(seen["turn_id"])
+        return duplicate if stored is None else {**stored, "redelivered": True}
+
     def claim(self, key, turn_id):
         self.conn.execute(
             "INSERT OR IGNORE INTO channel_receipts(channel_key,turn_id,received_at_ms) VALUES (?,?,?)",
             (key, turn_id, self.now_ms()),
         )
+        if key.startswith(("phone-", "panel:")):
+            self.conn.execute("UPDATE channel_receipts SET state='sent',sent_at_ms=? WHERE channel_key=? AND turn_id=?",
+                              (self.now_ms(), key, turn_id))
 
     def reopen(self, turn_id, key):
         with self.conn:

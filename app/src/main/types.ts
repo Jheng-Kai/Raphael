@@ -427,6 +427,7 @@ export interface ApprovalField {
 }
 
 export interface ApprovalFacts {
+  incomplete?: boolean;
   setting?: string;
   area: string;
   action: string;
@@ -796,6 +797,7 @@ export interface DeviceSettings {
 
 export type MainEvent =
   | { type: "CoreReady" }
+  | { type: "PhoneChanged"; closed?: boolean }
   | { type: "SetupMissing"; missing: import("./missing").Missing }
   | { type: "DictationPasted"; text: string }
   | { type: "ConversationsChanged"; member_id: number }
@@ -1092,7 +1094,7 @@ export type PageId = "agent" | "dictation" | "history" | "dictionary" | "setting
 export type MainPageId = Exclude<PageId, "settings" | "history" | "dictionary">;
 export type DictationTab = "overview" | "history" | "dictionary";
 
-export type SettingsPane = "general" | "memory" | "appearance" | "dictation" | "agent" | "tools" | "skills" | "safety" | "connections" | "messaging" | "models" | "usage" | "data" | "about";
+export type SettingsPane = "general" | "memory" | "appearance" | "dictation" | "agent" | "tools" | "skills" | "safety" | "phone" | "connections" | "messaging" | "models" | "usage" | "data" | "about";
 
 export type AgentDraft = `draft:${string}`;
 export type PageArgument = "computer" | "raphael" | TrayAction | SettingsPane | AgentDraft | `repair:${string}:${string}` | `member-settings:${number}` | `skill:${number}`;
