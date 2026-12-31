@@ -965,7 +965,7 @@ export const ja = {
   "dictionary.undo": "取り消す",
   "dictionary.learned": "「{p0}」を辞書に追加しました。",
   "learnHint.dismiss": "了解",
-  "news.title": "Raphael {p0} の新機能", "news.reply": "右にスワイプして返信", "news.replyText": "トラックパッドで返信を右にスワイプすると、それに返信できます。",
+  "news.fingers": "スワイプが指についてくる", "news.fingersText": "途中で指を止めると、会話もそこで止まります。トラックパッドから指を離すと戻ります。", "news.smooth": "長い会話もなめらか", "news.smoothText": "会話が長くなっても、入力や送信、スワイプが引っかからなくなりました。", "news.title": "Raphael {p0} の新機能", "news.reply": "右にスワイプして返信", "news.replyText": "トラックパッドで返信を右にスワイプすると、それに返信できます。",
   "news.times": "左にスワイプして時刻を表示", "news.timesText": "トラックパッドで左にスワイプすると、各メッセージの時刻が見えます。", "news.days": "いつの話かわかる", "news.daysText": "間が空いてから話すと、会話に日付と時刻の行が入ります。",
   "news.corner": "ショートカットの返事はひと言だけ", "news.cornerText": "ショートカットで頼んだことは、終わると結果だけを伝えます。詳しい内容は会話に残ります。", "news.unread": "未読を見逃さない", "news.unreadText": "未読のあるメンバーが画面の外にあると、サイドバーにボタンが出て、押すとそこへ移動します。",
   "news.side": "サイドチャットでできることが増加", "news.sideText": "メッセージの編集と取り消し、スキルの利用ができます。",
