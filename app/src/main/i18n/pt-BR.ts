@@ -792,7 +792,7 @@ export const ptBR = {
   "brains.welcomeBody": "Solicitações elegíveis usam seu plano ChatGPT; gerencie o uso nas configurações do ChatGPT.",
   "brains.welcomeDone": "Entendi",
   "learnHint.dismiss": "Entendi",
-  "news.title": "Novidades do Raphael {p0}", "news.reply": "Deslize para a direita para responder", "news.replyText": "Deslize uma resposta para a direita no trackpad para respondê-la.",
+  "news.title": "Novidades do Raphael {p0}", "news.fixes": "Correções do Raphael {p0}", "news.fixGlide": "Depois de deslizar, as mensagens e os horários não param mais no meio do caminho.", "news.fixFingers": "Se você parar no meio, a conversa não volta mais sozinha.", "news.fixSmooth": "Digitar, enviar e deslizar não travam mais em uma conversa longa.", "news.reply": "Deslize para a direita para responder", "news.replyText": "Deslize uma resposta para a direita no trackpad para respondê-la.",
   "news.times": "Deslize para a esquerda para ver a hora", "news.timesText": "Deslize para a esquerda no trackpad para ver a hora de cada mensagem.", "news.days": "Veja quando foi dito", "news.daysText": "Depois de uma pausa, a conversa mostra uma linha com a data e a hora.",
   "news.corner": "O atalho responde em uma frase", "news.cornerText": "Quando termina algo que você pediu pelo atalho, você ouve só o resultado. A resposta completa fica na conversa.", "news.unread": "Nenhuma mensagem não lida perdida", "news.unreadText": "Quando um membro com mensagens não lidas está fora da vista, um botão na barra lateral leva você até ele.",
   "news.side": "Conversas à parte fazem mais", "news.sideText": "Edite ou retire uma mensagem e use habilidades.",

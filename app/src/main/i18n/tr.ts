@@ -792,7 +792,7 @@ export const tr = {
   "brains.welcomeBody": "Uygun istekler ChatGPT planınızı kullanır; kullanımı ChatGPT ayarlarından yönetebilirsiniz.",
   "brains.welcomeDone": "Anladım",
   "learnHint.dismiss": "Anladım",
-  "news.title": "Raphael {p0} sürümündeki yenilikler", "news.reply": "Yanıtlamak için sağa kaydırın", "news.replyText": "Bir yanıtı dokunmatik yüzeyde sağa kaydırarak yanıtlayın.",
+  "news.title": "Raphael {p0} sürümündeki yenilikler", "news.fixes": "Raphael {p0} sürümündeki düzeltmeler", "news.fixGlide": "Kaydırdıktan sonra mesajlar ve saatleri artık yarı yolda kalmıyor.", "news.fixFingers": "Yarı yolda durduğunuzda sohbet artık kendiliğinden geri dönmüyor.", "news.fixSmooth": "Uzun bir sohbette yazarken, gönderirken ve kaydırırken artık takılma olmaz.", "news.reply": "Yanıtlamak için sağa kaydırın", "news.replyText": "Bir yanıtı dokunmatik yüzeyde sağa kaydırarak yanıtlayın.",
   "news.times": "Saati görmek için sola kaydırın", "news.timesText": "Her mesajın saatini görmek için dokunmatik yüzeyde sola kaydırın.", "news.days": "Ne zaman söylendiği belli", "news.daysText": "Bir aradan sonra sohbette tarih ve saat satırı görünür.",
   "news.corner": "Kısayol tek cümleyle yanıtlar", "news.cornerText": "Kısayolla istediğiniz iş bitince yalnızca sonucu duyarsınız. Yanıtın tamamı sohbette kalır.", "news.unread": "Okunmamış mesaj kaçmaz", "news.unreadText": "Okunmamış mesajı olan bir üye görünmüyorsa kenar çubuğundaki düğme sizi oraya götürür.",
   "news.side": "Yan sohbetler daha fazlasını yapar", "news.sideText": "Mesajı düzenleyin veya geri alın, becerileri kullanın.",

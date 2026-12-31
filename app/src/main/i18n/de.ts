@@ -792,7 +792,7 @@ export const de = {
   "brains.welcomeBody": "Geeignete Anfragen nutzen Ihren ChatGPT-Tarif. Die Nutzung lässt sich in den ChatGPT-Einstellungen verwalten.",
   "brains.welcomeDone": "Verstanden",
   "learnHint.dismiss": "Verstanden",
-  "news.title": "Neu in Raphael {p0}", "news.reply": "Zum Antworten nach rechts wischen", "news.replyText": "Wische eine Antwort auf dem Trackpad nach rechts, um darauf zu antworten.",
+  "news.title": "Neu in Raphael {p0}", "news.fixes": "In Raphael {p0} behoben", "news.fixGlide": "Nach dem Wischen bleiben Nachrichten und Uhrzeiten nicht mehr auf halbem Weg stehen.", "news.fixFingers": "Hältst du beim Wischen an, springt die Unterhaltung nicht mehr zurück.", "news.fixSmooth": "Tippen, Senden und Wischen stocken in einer langen Unterhaltung nicht mehr.", "news.reply": "Zum Antworten nach rechts wischen", "news.replyText": "Wische eine Antwort auf dem Trackpad nach rechts, um darauf zu antworten.",
   "news.times": "Nach links wischen zeigt die Uhrzeit", "news.timesText": "Wische auf dem Trackpad nach links, um die Uhrzeit jeder Nachricht zu sehen.", "news.days": "Sehen, wann etwas gesagt wurde", "news.daysText": "Nach einer Pause zeigt die Unterhaltung eine Zeile mit Datum und Uhrzeit.",
   "news.corner": "Der Kurzbefehl antwortet in einem Satz", "news.cornerText": "Ist etwas erledigt, das per Kurzbefehl kam, hörst du nur das Ergebnis. Die ganze Antwort bleibt in der Unterhaltung.", "news.unread": "Keine ungelesene Nachricht verpassen", "news.unreadText": "Ist ein Mitglied mit ungelesenen Nachrichten nicht im Blick, bringt dich eine Schaltfläche in der Seitenleiste hin.",
   "news.side": "Nebenchats können mehr", "news.sideText": "Nachrichten bearbeiten oder zurücknehmen und Skills nutzen.",

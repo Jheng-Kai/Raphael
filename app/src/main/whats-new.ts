@@ -11,10 +11,17 @@ import "./whats-new.css";
 export interface News {
   version: string;
   picture?: () => string;
-  items: readonly { icon: IconName; title: MessageKey; text: MessageKey }[];
+  items?: readonly { icon: IconName; title: MessageKey; text: MessageKey }[];
+  fixes?: readonly MessageKey[];
 }
 
 export const NEWS: readonly News[] = [{
+  version: "3.3.3",
+  fixes: ["news.fixGlide"],
+}, {
+  version: "3.3.2",
+  fixes: ["news.fixFingers", "news.fixSmooth"],
+}, {
   version: "3.3.1",
   items: [
     { icon: "reply", title: "news.reply", text: "news.replyText" },
@@ -43,7 +50,9 @@ function newer(a: string, b: string): boolean {
 
 export function unseenNews(seen: string | null, version: string, all: readonly News[] = NEWS): readonly News[] {
   const out = all.filter(news => !newer(news.version, version)).sort((a, b) => newer(a.version, b.version) ? -1 : 1);
-  return seen === null ? out.slice(0, 1) : out.filter(news => newer(news.version, seen));
+  const missed = seen === null ? out : out.filter(news => newer(news.version, seen));
+  const features = missed.filter(news => news.items), told = features.length ? features : missed;
+  return seen === null ? told.slice(0, 1) : told;
 }
 
 function timesPicture(): string {
@@ -54,12 +63,14 @@ function timesPicture(): string {
 
 export function openNews(news: readonly News[], onClose: () => void): void {
   const picture = news.find(entry => entry.picture)?.picture;
+  const items = news.flatMap(entry => entry.items ?? []).slice(0, MOST), fixes = news.flatMap(entry => entry.fixes ?? []).slice(0, MOST);
   const dialog = openDialog({
-    title: t("news.title", { p0: news[0]!.version }),
+    title: t(items.length ? "news.title" : "news.fixes", { p0: news[0]!.version }),
     cls: "nw-dialog",
     describedByBody: true,
-    body: `${picture?.() ?? ""}<ul class="nw-list">${news.flatMap(entry => entry.items).slice(0, MOST).map(item =>
-      `<li>${ico(item.icon)}<div><b>${esc(t(item.title))}</b><p>${esc(t(item.text))}</p></div></li>`).join("")}</ul>`,
+    body: items.length ? `${picture?.() ?? ""}<ul class="nw-list">${items.map(item =>
+      `<li>${ico(item.icon)}<div><b>${esc(t(item.title))}</b><p>${esc(t(item.text))}</p></div></li>`).join("")}</ul>`
+      : `<ul class="nw-fixes">${fixes.map(fix => `<li>${esc(t(fix))}</li>`).join("")}</ul>`,
     actions: { primary: { label: t("learnHint.dismiss"), attrs: ' data-dlg="close"' } },
     onAct() {},
     onClose,

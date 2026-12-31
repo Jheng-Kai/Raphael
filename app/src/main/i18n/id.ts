@@ -792,7 +792,7 @@ export const id = {
   "brains.welcomeBody": "Permintaan yang memenuhi syarat memakai paket ChatGPT; kelola penggunaan di pengaturan ChatGPT.",
   "brains.welcomeDone": "Mengerti",
   "learnHint.dismiss": "Mengerti",
-  "news.title": "Yang baru di Raphael {p0}", "news.reply": "Geser ke kanan untuk membalas", "news.replyText": "Geser sebuah balasan ke kanan di trackpad untuk membalasnya.",
+  "news.title": "Yang baru di Raphael {p0}", "news.fixes": "Perbaikan di Raphael {p0}", "news.fixGlide": "Setelah menggeser, pesan dan waktunya tidak lagi berhenti di tengah jalan.", "news.fixFingers": "Saat Anda berhenti di tengah geseran, percakapan tidak lagi kembali sendiri.", "news.fixSmooth": "Mengetik, mengirim, dan menggeser tidak lagi tersendat di percakapan yang panjang.", "news.reply": "Geser ke kanan untuk membalas", "news.replyText": "Geser sebuah balasan ke kanan di trackpad untuk membalasnya.",
   "news.times": "Geser ke kiri untuk melihat waktu", "news.timesText": "Geser ke kiri di trackpad untuk melihat waktu setiap pesan.", "news.days": "Terlihat kapan diucapkan", "news.daysText": "Setelah jeda, percakapan menampilkan baris tanggal dan waktu.",
   "news.corner": "Pintasan menjawab satu kalimat", "news.cornerText": "Saat hal yang Anda minta lewat pintasan selesai, Anda hanya mendengar hasilnya. Jawaban lengkap tetap ada di percakapan.", "news.unread": "Pesan belum dibaca tidak terlewat", "news.unreadText": "Saat anggota dengan pesan belum dibaca tidak terlihat, tombol di bilah sisi membawa Anda ke sana.",
   "news.side": "Obrolan sampingan bisa lebih banyak", "news.sideText": "Edit atau tarik kembali pesan, dan gunakan skill.",

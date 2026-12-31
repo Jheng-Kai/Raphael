@@ -792,7 +792,7 @@ export const zhCN = {
   "brains.welcomeBody": "符合条件的要求会用你的 ChatGPT 方案额度，用量可以在 ChatGPT 设置管理。",
   "brains.welcomeDone": "知道了",
   "learnHint.dismiss": "知道了",
-  "news.title": "Raphael {p0} 的新功能", "news.reply": "往右滑直接回复", "news.replyText": "在触控板上把一条回复往右滑，就能接着回它。",
+  "news.title": "Raphael {p0} 的新功能", "news.fixes": "Raphael {p0} 修复内容", "news.fixGlide": "滑动松手后，消息和时间不再停在半路。", "news.fixFingers": "滑到一半停住时，对话不会自己跳回去。", "news.fixSmooth": "对话很长时，打字、发消息和滑动不再卡顿。", "news.reply": "往右滑直接回复", "news.replyText": "在触控板上把一条回复往右滑，就能接着回它。",
   "news.times": "往左滑看时间", "news.timesText": "在触控板上往左滑，就会看到每一句的时间。", "news.days": "看得出什么时候说的", "news.daysText": "隔了一段时间再聊，对话里会多一行日期和时间。",
   "news.corner": "快捷键做完只说一句", "news.cornerText": "用快捷键交代的事，做完只说结果，完整内容留在对话里。", "news.unread": "不漏掉未读消息", "news.unreadText": "有未读消息的成员滚到看不见时，侧边栏会出现按钮，按一下就到。",
   "news.side": "侧边对话更完整", "news.sideText": "可以编辑、收回消息，也能使用技能。",
