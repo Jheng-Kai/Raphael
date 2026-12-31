@@ -82,8 +82,9 @@ test("a member at work in a task is listed by the task and opens it, and what wa
   const button = document.createElement("button"), open = vi.fn();
   document.body.append(button);
   let roster = people().map(member => ({ ...member, main_conversation_id: member.id * 10 }) as unknown as Member);
+  let running: number | undefined = 70;
   const light = mountStatusLight(button, { roster: () => roster, face: member => `<span class="av">${member.id}</span>`, open,
-    task: conversation => conversation === 70 ? "整理發票" : undefined, out: id => id === 2 ? 70 : undefined });
+    task: conversation => conversation === 70 ? "整理發票" : undefined, out: id => id === 2 ? running : undefined });
   setSlimeState(1, "working"); setSlimeState(2, "working");
   await flush();
   button.click();
@@ -92,6 +93,13 @@ test("a member at work in a task is listed by the task and opens it, and what wa
   expect(rows[1]!.textContent).toContain("整理發票");
   rows[1]!.click();
   expect(open).toHaveBeenCalledWith(2, 70);
+  running = undefined;
+  light.draw(); await flush();
+  button.click();
+  const own = [...document.querySelectorAll<HTMLElement>(".menu-choice")];
+  expect(own.map(row => row.dataset.value)).toEqual(["1", "2"]);
+  own[1]!.click();
+  expect(open).toHaveBeenLastCalledWith(2, 20);
   roster = roster.map(member => member.id === 2 ? { ...member, waiting_cards: [{ id: "hand-back", conversation_id: 70 }] } as unknown as Member : member);
   light.draw(); await flush();
   expect(button.dataset.dot).toBe("needs");

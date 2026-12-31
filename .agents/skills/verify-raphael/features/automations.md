@@ -7,22 +7,33 @@ pill with three tabs always shown beneath it (the feed, which is the conversatio
 has a button of its own in the sidebar's top row, just before search: its slime alone in a circle as large as search's and the
 plus's, with its name as a tip. On the folded rail it is a square at the head of the faces, and in a Mac window it stands there just
 below the window's buttons that macOS draws at the top left; the account menu has none. The button is Raphael's face and nothing else: the face moves while it works, and its light is a slime's (what
-waits, a failure, a finished task, something new). A proposal waits in the proposals tab until the owner starts it from its preview, or
-puts it away from the preview's ⋯ menu: Skip and Not interested slide it out of the list and the feed at once, and it stays gone.
-Background work leaves no card in the conversation; a proposal made while the owner talks stands as a card there too, with its own Start,
-and is its task's card once started. In Raphael's space Start shows the feed, where it quotes the idea and carries the
-task's card, with no words of Raphael's; in a slime's conversation the owner stays where they are. The idea leaves the proposals tab at once. Raphael says there what a task waits for and its outcome, each once and without
-the task's title, which stands on its card alone; the card is only under the latest of them. A card of the feed looks like an attached
-file, with its mark and a line that says what it is.
-A task has a conversation of its own, with Raphael: the header keeps Raphael's face and name, and beneath them stands the task's title
-with its state in words. Its plan is a checklist: while the task works or waits it stands last in the
-conversation, which opens with it alone, and once every step is done it folds into this line, which opens it, centred beneath it, at any time;
-it ticks as the steps run in the background, one member each. Each member comes into the task's conversation to do its step: the step's
-line has its face, name and goal, its words, files, pages, cards and moving face stand there, words typed there reach it and Stop there
-ends the step, and the Computer tab shows that member's own screen. Until the step ends the member is out: its own conversation shows one
-notice above a composer that takes nothing, with a button that opens the task, the work-status list names the task beside its face, and what
-waits there, or was answered there meanwhile, is taken up once it is back (R-PROACTIVE-13). What a task waits for is one card right beneath the
-checklist: a new slime to create, a stuck step to hand on or a member's own permission question; a question, an app to connect or a secret
+waits, a failure, a finished task, something new). Each idea ends with Start (Add for a routine) and ⋯, always visible in the
+same columns as Done and Delete in Tasks. One face has no count. Grey words name a routine, the need for a new slime or the
+number of slimes when two or more take part. Skip and Not interested slide the idea out of the list and the feed at once.
+A proposal made in conversation has a card there. Background proposals wait in Ideas. Starting from the row, preview or
+card keeps the current view and reading position. The preview closes. A row slides away immediately (no motion under
+reduced motion), independently of other starts. A failed start restores it in place and shows the error.
+A task has one card in the feed, on the visible proposal or starting reply when present, otherwise in a quiet turn by
+itself. A card in a slime's own chat stays there too. The whole task card opens the conversation. It keeps the idea frame,
+title and space for the reason. The state and goal change in place to the waiting reason or the outcome.
+The state mark stands at the end, where Start stood, with no tile around it. Three moving dots turn still and orange when the task needs the owner. A result gets a tick which pops once if it arrives
+on screen. Reduced motion keeps both still. The header, card and Tasks row count steps only for several steps in progress.
+The result stays in the task's conversation. Only that conversation gets the unread mark and the result's one finished
+notice. Each wait gives one needs_input notice when enabled. Neither adds a feed message. The sidebar remembers results
+seen in Raphael's space across restarts. A new result while reading Ideas or another task lights Tasks until Feed or Tasks
+is shown, with the orange waiting dot taking priority.
+Raphael's header keeps its face and name above the task's title and state. Press that line to open the checklist at any time.
+While a task with several steps works or waits, the checklist also stands last in the thread and folds into the header when
+finished. A single step has no checklist in the thread. A slime's step shows its 20 px face and name alone. Raphael's own
+step has no heading. The step's words, files, pages, cards and working face stand there, words typed there reach it and Stop there
+ends the step, and the Computer tab shows that member's own screen. The same member can work in any number of task conversations
+at once while its own chat stays open, with greetings, replies and Stop independent of each task. The status list opens a
+running task beside the member's face. The brief lists every other task with a running or waiting step as untrusted
+data and directs the member to use a separate git worktree for a shared repository and report its location if created (R-PROACTIVE-13).
+The member completes and checks the work, reports ordinary choices and respects read-only instructions. It shows the
+finished work before an outward or irreversible act and asks once on the act's own card or with ask_owner. Start and an
+answer leave all permission checks in force. The brief and patrol read without acting and propose complete work.
+A waiting card stands at the end of the thread above the working face, below the checklist when present. It may show a new slime to create, a stuck step to hand on or a member's own permission question; a question, an app to connect or a secret
 has its card on the step's own line. When every step is done Raphael writes the result as a message in that conversation, and the task waits for the owner to
 look: only their Done finishes it. In the tasks tab a row is its slimes in one picture, its title and where the task is in words (who does
 which step, what it waits for, or what came of it); a result to look at has that Done in its row, and every row has its Delete, which stops
@@ -31,7 +42,7 @@ a task at once and removes it with its conversation.
 Every slime can do all of this too, on request, in its private conversation (`task_manage`: list, read, start, skip, dismiss, like,
 mark done, hand on, delete), under the usual approvals; nothing of it is offered to a run nobody is talking to.
 
-Closing the app in the middle of a step or of the result goes on with that one run at the next start, by the same member. The panel lists
+After a restart each interrupted step or result resumes in its own task with the same member. The panel lists
 the two built-in routines, the patrol made switched on and the brief switched off, with a switch each and no number to tune; a row opens to when it runs and its
 instructions, in the app's language. The first patrol comes a minute after the first conversation pauses and leaves a few ideas to begin with, and
 connecting an app brings the next one within a minute. A brief or a patrol that starts by itself is not seen while it works; with nothing new it leaves nothing in the
@@ -39,30 +50,34 @@ conversation, no unread dot and no notice, and with something new or a failure i
 brief leaves the word to it. Nothing greets the owner for coming back.
 
 How to get to it: press Raphael's slime beside search at the top of the sidebar, then a tab; a proposal's row or its card in the feed opens its preview,
-its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed and takes the idea out of the list; a task's row or
+Tab reaches Start and ⋯, and Enter acts on the focused row or button alone. The row's ⋯ or a right-click offers the like,
+Skip and Not interested. A task's row or
 its card in the feed opens the task; the task's line in the header opens its checklist; a task's row has Done, once there is a result, and
 Delete; the line at the end of the tasks tab opens the done ones; the face in the header opens the panel, where a built-in routine's row
 opens its instructions.
 
 ```powershell
-npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proactive-ideas proactive-idea-preview proactive-feed-idea proactive-idea-new-member proactive-idea-new-start proactive-idea-start proactive-idea-like proactive-idea-skip proactive-idea-dismiss proactive-running proactive-needs-member proactive-member-create proactive-member-decline proactive-question proactive-question-allow proactive-question-deny proactive-stuck proactive-reassign proactive-elsewhere proactive-review proactive-result proactive-finish proactive-delete proactive-tasks proactive-tasks-look proactive-tasks-ended proactive-page proactive-back proactive-routine proactive-routine-accept proactive-suggest proactive-details proactive-builtin-off proactive-tabs-narrow proactive-slime-unchanged --theme both --width 1120,720,1920x1080
+npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proactive-ideas proactive-row-start proactive-idea-preview proactive-feed-idea proactive-idea-new-member proactive-idea-new-start proactive-single proactive-idea-start proactive-idea-like proactive-idea-skip proactive-idea-dismiss proactive-running proactive-needs-member proactive-member-create proactive-member-decline proactive-question proactive-question-allow proactive-question-deny proactive-stuck proactive-reassign proactive-elsewhere proactive-review proactive-result proactive-finish proactive-delete proactive-tasks proactive-tasks-look proactive-tasks-ended proactive-page proactive-back proactive-routine proactive-routine-accept proactive-suggest proactive-details proactive-builtin-off proactive-tabs-narrow proactive-slime-unchanged --theme both --width 1120,720,1920x1080
 ```
 
 The fixture is the mock IPC's own (`variant.proactive`): made-up proposals, tasks, steps and members, and no core,
 model, scheduler or connected app runs. `proactive-align` measures the waiting card's left edge against the checklist
 above it, and fails on any difference of half a pixel or more.
-`proactive-result` drives a running task to its end and checks the header, Raphael's result and the checklist the header's line opens;
+`proactive-feed` checks the waiting card in place. `proactive-single` opens the one step from the header. `test_dispatched.py` checks the notices and unread marks across three questions and a stuck step.
+`proactive-row-start` starts three ideas from their rows and checks that Ideas stays open, Tasks counts them and two steps share a member in separate conversations.
+`proactive-idea-start` checks the original idea card after Start. `proactive-result` drives a running task to its end and checks the header, Raphael's result and the checklist the header's line opens;
 `proactive-finish` presses Done and `proactive-delete` Delete in a task's row. `proactive-page` opens a page inside a task and checks that one back button is left.
-`proactive-slime-unchanged` checks that a slime's header has no tabs. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, a run cut off by closing the app, the built-in
+`proactive-slime-unchanged` checks that a member working in a task keeps its own composer open and its header has no tabs. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, a run cut off by closing the app, the built-in
 routines made once, the patrol switched on and the brief off, their words and their silence without a model) is in
-`core/tests/proactive/test_proactive.py` and `test_proactive_rules.py`, what a slime does with them for the owner in `test_task_manage.py`, a member out in a task in `test_dispatched.py`, and `test_app_wiring.py` runs a task and a patrol through the
+`core/tests/proactive/test_proactive.py` and `test_proactive_rules.py`, what a slime does with them for the owner in `test_task_manage.py`, six concurrent tasks and a member's own chat in `test_dispatched.py`, and `test_app_wiring.py` runs a task and a patrol through the
 real background engine with the offline model (`core/tests/background/test_silent_routine.py` has the endings of a run that may stay
 silent); a PNG cannot prove any of it.
 
 ## Routine places, sign-in refusal and precheck
 
 Core behaviour only; no screen changed (verify with the pytest files named in each rule, not with `look`).
-R-ROUTINE-11: routine runs take two of the three places and wait in order, behind the owner's own tasks
+R-ROUTINE-11: two routines can run at once, with starts on the same CLI spaced apart. A member's own background work and
+routines run one at a time, independently of other members and task conversations
 (`tests/background/test_routine_places.py`). R-CLI-SIGNIN-03: a routine that would start on a subscription CLI that has
 just refused its sign-in ends unstarted with the same cause sentence, and the existing sign-in button of R-CLI-SIGNIN-02 is
 under it (see [Conversation](conversation.md)). R-ROUTINE-10: a routine's optional `precheck` (a read tool the scheduler

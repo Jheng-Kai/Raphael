@@ -584,9 +584,9 @@ export function mountThreadActions(host: ThreadHost) {
     wanted?.focus({ preventScroll: true });
   }
 
-  function composerTask(own: readonly AgentTurn[], out = false): ComposerTask | null {
+  function composerTask(own: readonly AgentTurn[]): ComposerTask | null {
     const member = host.place().member;
-    const turn = newestMatch(own, turn => stoppableWork(turn, host.pending()) && (turn.status === "running" || turn.status === "confirm" || turn.task?.state === "running" || !out));
+    const turn = newestMatch(own, turn => stoppableWork(turn, host.pending()));
     const task = turn?.task;
     if (task && (isLive(task) || task.state === "waiting")) return { key: `task:${task.id}`, state: "running" as const, stop: async () => {
       try { return turn?.session_id ? await api.agentStop(turn.session_id, member, turn.id) : undefined; }

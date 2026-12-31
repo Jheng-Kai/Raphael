@@ -637,7 +637,7 @@ async def test_a_restart_keeps_the_card_and_the_chain_goes_on_from_the_answer(ch
         await background.close()
 
 
-async def test_an_answer_given_while_the_member_is_out_in_a_task_is_carried_on_once_it_is_back(chain, client):
+async def test_a_greeting_answer_is_taken_up_while_the_member_works_in_a_task(chain, client):
     rig = chain
     new, turn = await greet(rig, client)
     [question] = turn["owner_questions"]
@@ -659,13 +659,11 @@ async def test_an_answer_given_while_the_member_is_out_in_a_task_is_carried_on_o
     client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
                      chat("", send("On it."), ("ask_owner", TASK_CARD))]
     await answer(rig, question, ANSWER)
-    await asyncio.sleep(0.1)
-    assert service.out(new["id"]) and len(await rig.turns(member_id=new["id"])) == 1 and len(client.chat_calls) == 1
-    assert rig.background.task(question["task_id"]).state == "waiting"
-    go.set()
     setup = await setup_turn(rig, new["id"])
     await until(lambda: rig.history.get(setup["id"]).status == "done")
-    assert rig.background.task(step).state == "done" and rig.background.task(question["task_id"]).state == "done"
+    assert rig.background.task(step).state == "running" and rig.background.task(question["task_id"]).state == "done"
+    go.set()
+    await until(lambda: rig.background.task(step).state == "done")
     assert rig.team.members.store.member(new["id"]).role == "Inbox colleague"
 
 

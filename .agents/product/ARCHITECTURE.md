@@ -316,8 +316,8 @@ No new worker, provider, model loop, RPC or database migration is introduced.
 Migration 60 preserves existing room rows and the compatibility active_turn column.
 room_exchange_turns is authoritative for per-round concurrent turns and seen_through;
 room_member_cursor is scoped to room, thread and member and advances after successful speech.
-The background worker remains the sole execution engine. Its ordinary work pool keeps
-three slots and one task per member; short room speech and tool-less CLI speak/pass
+The background worker remains the sole execution engine. Each member's own background work runs
+one piece at a time. Task conversations run independently. Short room speech and tool-less CLI speak/pass
 choices share two separate slots. Selected models are never silently replaced.
 A sealed Snapshot prevents tool refresh or discovery from widening the speech offer.
 Speech offers handoff, room_post, ask_member and work_status only, with bounded calls
@@ -585,8 +585,11 @@ A background task has no clock: it works until it is done, the owner stops it, i
 reply and no tool returns for `RunLimits.seconds`) or it reaches a ceiling (1000 model calls, 2000 tool
 calls, the owner's `worker_cost_cap_usd` for a paid model; a subscription spends nothing and has no
 cap). At a ceiling the task is asked once, with no tools, where it stands, and that summary is its
-result (`worker.loop.WRAP_UP`; a CLI task is told in place of the tool call it asked for). Up to
-`MAX_PARALLEL` (3) tasks run at once, one per member; the rest wait in the queue and none is refused.
+result (`worker.loop.WRAP_UP`; a CLI task is told in place of the tool call it asked for). Each task has its own conversation.
+Steps of the same task run in order. Steps and written results of different tasks (`STEP_SESSION`)
+start independently, even for the same member. They share no task limit and leave the member's
+own chat open. The member's own background work and routines still run one at a time per member.
+Up to `ROUTINE_PARALLEL` (2) routines run together, with starts on the same CLI spaced apart.
 The worker process carries them side by side. Delegated results reach the parent as completed,
 error or cancelled with the evidence the system recorded; a file the work was to leave is
 judged on the bytes found in the member's workspace, not on the member's word. Members share one
@@ -1028,8 +1031,8 @@ agent/delegate.py owns the tool's words, its argument rules, the refusals, the w
 BackgroundService.delegate runs it. A call writes its pieces as `worker_tasks` rows of the calling member (`mode='delegate'`,
 `TaskStore.accept_delegates`: `text` the goal, `done_when` the member's context, `source_turn_id` the turn that asked,
 `parent_task_id` the task that asked when one did, no turn of their own) and queues them on the one pump. The pump counts them
-apart from ordinary work (R-DELEGATE-03): `delegate_parallel` places, one for an API model and two for a CLI, never the three
-ordinary places and never their member's one place. `_execute_scoped` runs them as the member's own background work, with its
+apart from ordinary work (R-DELEGATE-03): `delegate_parallel` places, one for an API model and two for a CLI,
+independent of the member's own background work and task conversations. `_execute_scoped` runs them as the member's own background work, with its
 memory, persona, team, roster, tools, `owner_context`, gate, cards and permission mode. A sub-worker differs in four things: it
 has no conversation, its own model comes before the member's, `STAYS_WITH_THE_CONVERSATION` and `take_snapshot(child=True)` leave
 out what belongs to the conversation, and `Task.conversation_turn_id` files what its tools do under the turn that asked. From

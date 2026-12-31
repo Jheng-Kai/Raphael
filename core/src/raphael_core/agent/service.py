@@ -671,7 +671,6 @@ class AgentService(TurnViews):
         background.owner_steer_refused = self._steer_refused
         background.owner_unread = self._given_back
         background.conversation_free = self._start_drain
-        background.answering = lambda member_id: member_id in self._inflight_members.values()
         background.turn_removed = self._turn_removed
         self._pool = McpPool(idle_s=PLUGIN_IDLE_S)
         self._followups: dict[str, _Followup] = {}

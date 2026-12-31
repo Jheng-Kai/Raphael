@@ -6,7 +6,6 @@ import pytest
 
 from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.agent.tools import ToolResult
-from raphael_core.background import service as service_module
 from raphael_core.background.run import RunLimits
 from raphael_core.background.snapshot import take_snapshot
 from raphael_core.brain.settings import SettingsStore
@@ -220,7 +219,7 @@ async def test_members_work_at_the_same_time(make_rig):
     await until(lambda: all(rig.task(i).state == "done" for i in ids), timeout=10)
 
 
-async def test_one_member_works_on_one_task_at_a_time(make_rig):
+async def test_one_members_own_background_work_runs_one_at_a_time(make_rig):
     rig = make_rig()
     [only] = members(rig, 1)
     inside, peak = [], [0]
@@ -238,22 +237,21 @@ async def test_one_member_works_on_one_task_at_a_time(make_rig):
     assert peak[0] == 1
 
 
-async def test_more_tasks_than_places_wait_in_the_queue_and_none_is_refused(make_rig):
+async def test_all_members_can_start_their_own_background_work_at_once(make_rig):
     rig = make_rig()
     crew = members(rig, 8)
-    inside, peak = [], [0]
+    release = asyncio.Event()
 
-    async def slow(**kwargs):
-        inside.append(1)
-        peak[0] = max(peak[0], len(inside))
-        await asyncio.sleep(0.05)
-        inside.pop()
+    async def hold(**kwargs):
+        await release.wait()
         return report("done")
 
-    rig.client.replies = [slow] * 8
+    rig.client.replies = [hold] * len(crew)
     ids = [hand_over(rig, member) for member in crew]
+    await until(lambda: len(rig.client.chat_calls) == len(crew), timeout=10)
+    assert all(rig.task(i).state == "running" for i in ids)
+    release.set()
     await until(lambda: all(rig.task(i).state == "done" for i in ids), timeout=20)
-    assert 1 < peak[0] <= service_module.MAX_PARALLEL
 
 
 async def test_stopping_with_no_task_named_stops_every_task_that_runs(make_rig):

@@ -67,7 +67,22 @@ test("a connected tool its service will refuse for a while says why and when it 
   expect(reasonText(step({ server: "Notes", outcome: "error", reason: "plan_excluded" }))).toContain("方案不包含");
 });
 
-test("a quote the owner picked jumps to what it quotes, and an idea Raphael quoted for the owner's Start stays still and is not sent again", () => {
+test("a quiet feed turn has just its task card and a result message keeps its words", () => {
+  const event = { seq: 1, kind: "event" as const, at_ms: T0,
+    text: JSON.stringify({ type: "task_card", task_id: 5, conversation_id: 40, title: "Sample", state: "review" }) };
+  const quiet = turn(92, { source: "proactive", route: "proactive", question: "", prefix: "", text: "", messages: [event] });
+  document.body.innerHTML = turnHTML(quiet, emptyTimelineState(), false, LOOK);
+  expect(document.querySelectorAll(".rz-offer .rz-link .rz-tick")).toHaveLength(1);
+  expect(document.querySelector(".owner-message, .message-quote, .ans, .routine-origin")).toBeNull();
+  const result = "The sample is ready.";
+  document.body.innerHTML = turnHTML({ ...quiet, text: result, messages: [
+    { seq: 1, kind: "reply", text: result, at_ms: T0 }, { ...event, seq: 2 },
+  ] }, emptyTimelineState(), false, LOOK);
+  expect(document.body.textContent).toContain(result);
+  expect(document.querySelectorAll(".rz-offer")).toHaveLength(1);
+});
+
+test("a picked quote jumps to its source and a saved task quote stays still without a resend action", () => {
   const quote = { author: "Sample idea", text: "Why it helps" };
   for (const [source, tag, again] of [["app", "BUTTON", "true"], ["proactive", "SPAN", "false"]] as const) {
     document.body.innerHTML = turnHTML(turn(93, { source, question: "Start", quote }), emptyTimelineState(), false, { ...LOOK, regenerateTurnId: 93 });

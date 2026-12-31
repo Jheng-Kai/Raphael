@@ -61,9 +61,9 @@ async def test_a_task_the_owner_asked_for_never_waits_behind_routines(make_rig):
     await until(lambda: all(rig.task(i).state == "done" for i in routines), timeout=20)
 
 
-async def test_a_place_that_frees_goes_to_the_owners_task_before_a_waiting_routine(make_rig):
+async def test_other_members_work_starts_even_while_a_routine_waits_for_a_place(make_rig):
     rig = make_rig()
-    crew = members(rig, 5)
+    crew = members(rig, 4)
     release, order = asyncio.Event(), []
 
     async def held(**kwargs):
@@ -74,12 +74,14 @@ async def test_a_place_that_frees_goes_to_the_owners_task_before_a_waiting_routi
     async def quick(**kwargs):
         return report("done")
 
-    rig.client.replies = [held, held, held, quick, quick]
+    rig.client.replies = [held, held, held, quick, quick, quick]
     first, second = routine(rig, crew[0], 1), routine(rig, crew[1], 2)
     third = hand_over(rig, crew[2])
-    waiting = routine(rig, crew[3], 3)
-    later = hand_over(rig, crew[4])
+    waiting = routine(rig, crew[2], 3)
+    later = hand_over(rig, crew[2])
+    other = hand_over(rig, crew[3])
     await until(lambda: len(order) == 3)
+    await until(lambda: rig.task(other).state == "done")
     assert rig.task(waiting).state == rig.task(later).state == "queued"
     release.set()
     await until(lambda: all(rig.task(i).state == "done" for i in (first, second, third, waiting, later)), timeout=20)

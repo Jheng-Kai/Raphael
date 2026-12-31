@@ -6,6 +6,41 @@ import { checkRendered } from "./checks.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixture.json", import.meta.url), "utf8"));
 describe("shared look IPC boundary", () => {
+  it("starts separate tasks for the same member and counts each idea once", async () => {
+    const target = {};
+    const { data } = installMock(fixture, { fixture: { proactive: "ideas" } }, target);
+    const cards = () => data.turns.filter(turn => turn.messages?.some(line => line.kind === "event" && line.text.includes('"task_card"')));
+    const count = cards().length;
+    const call = (method, params = {}) => target.__TAURI_INTERNALS__.invoke("core_call", { method, params });
+    const before = await call("proactive.overview");
+    const started = await Promise.all([1, 4, 1].map(id => call("proactive.proposal_start", { id })));
+    const after = await call("proactive.overview");
+    expect(started.map(({ task }) => task.out)).toEqual([1, 1, 1]);
+    expect(started[0].task.id).toBe(started[2].task.id);
+    expect(started[0].task.conversation_id).not.toBe(started[1].task.conversation_id);
+    expect(after.counts.active).toBe(before.counts.active + 2);
+    expect(after.proposals.map(item => item.id)).toEqual([2, 3]);
+    expect(cards()).toHaveLength(count + 1);
+    expect(JSON.parse(cards().at(-1).messages[0].text).task_id).toBe(started[1].task.id);
+  });
+
+  it("the feed keeps a single quiet card while a task waits and finishes", () => {
+    const state = installMock(fixture, { fixture: { proactive: "member" } }, {});
+    const task = state.proactiveTasks().find(item => item.state === "needs");
+    const feed = () => state.data.turns.filter(turn => turn.messages?.some(line => line.kind === "event" &&
+      line.text.includes('"type":"task_card"') && JSON.parse(line.text).task_id === task.id));
+    const [start] = feed();
+    expect(feed()).toHaveLength(1);
+    expect(start.question).toBe("");
+    expect(start.quote).toBeUndefined();
+    expect(start.text).toBe("");
+    expect(start.messages.map(line => line.kind)).toEqual(["event"]);
+    state.proactiveFinish(task.id);
+    expect(feed()).toEqual([start]);
+    const result = state.proactiveTasks().find(item => item.id === task.id);
+    expect(state.data.turns.find(turn => turn.id === result.report_turn_id)).toMatchObject({ conversation_id: task.conversation_id, text: result.status });
+  });
+
   it("returns the permission card turn alone from a shared session", async () => {
     const target = {}, { data } = installMock(fixture, { fixture: { chatMetadata: "reaction", ownerThinking: true, stopShown: "card" } }, target);
     const current = data.turns.find(turn => turn.id === 8201), earlier = data.turns.find(turn => turn.id === 8200);

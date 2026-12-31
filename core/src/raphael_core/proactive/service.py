@@ -137,32 +137,34 @@ class ProactiveService(Planning, Views, Running):
             if job.run_turn_id:
                 self._notify("agent.turn", {"turn_id": job.run_turn_id, "member_id": 0, "activity_only": True})
 
-    def say_turn(self, conversation_id: int, session: str, text: str, *, question: str = "",
-                 events: tuple[dict, ...] = (), quote: dict[str, str] | None = None) -> int:
+    def say_turn(self, conversation_id: int, session: str, text: str, *, question: str = "") -> int:
         turn_id = self._history.add(
             session_id=session, question=question, route=PROACTIVE, prefix="", text=text, status="done", source=PROACTIVE,
-            member_id=0, conversation_id=conversation_id, quote=quote, in_transaction=self._conn.in_transaction)
+            member_id=0, conversation_id=conversation_id, in_transaction=self._conn.in_transaction)
         if text:
             self._history.add_message(turn_id, "reply", text)
-        for event in events:
-            self._history.add_message(turn_id, "event", json.dumps(event, ensure_ascii=False))
         return turn_id
 
-    def announce(self, turn_id: int, *, notice: bool = True) -> None:
-        self._members.turn_arrived(turn_id, notice=notice)
+    def announce(self, turn_id: int) -> None:
+        self._members.turn_arrived(turn_id)
         if self._notify is not None:
             self._notify("agent.turn", {"turn_id": turn_id, "member_id": 0, "activity_only": True})
 
-    def _task_card(self, job: Job, state: str, text: str) -> dict:
-        return {"type": "task_card", "task_id": job.id, "conversation_id": job.conversation_id, "title": job.title,
-                "state": state, "text": text}
-
-    def feed(self, job: Job, kind: str, text: str, *, notice: bool = True, quote: dict[str, str] | None = None) -> None:
-        turn_id = self.say_turn(
-            self._conversations.main(0), f"proactive:{job.id}:feed:{kind}:{self._now_ms()}", text,
-            events=(self._task_card(job, kind, text or job.title),),
-            **({"question": say(self._lang(), "start"), "quote": quote} if quote else {}))
-        self.announce(turn_id, notice=notice)
+    def _start_card(self, job: Job, turn_id: int | None) -> None:
+        main = self._conversations.main(0)
+        origin = self._history.get(turn_id) if turn_id is not None else None
+        here = origin is not None and origin.conversation_id == main
+        shown = job.proposal_id is not None and self.store.has_card(main, job.proposal_id)
+        event = json.dumps(self._task_card(job), ensure_ascii=False)
+        if origin is not None and not (here and shown):
+            self._history.add_message(turn_id, "event", event)
+        if here or shown:
+            return
+        with self._conn:
+            card = self.say_turn(main, f"proactive:{job.id}:card", "")
+            self._history.add_message(card, "event", event)
+        if self._notify is not None:
+            self._notify("agent.turn", {"turn_id": card, "member_id": 0, "activity_only": True})
 
     def propose(self, *, kind: Any, title: Any, reason: Any = "", steps: Any = None, routine: Any = None,
                 source: str = "chat", turn_id: int | None = None, asked: bool = False) -> tuple[Proposal, bool]:
@@ -204,7 +206,7 @@ class ProactiveService(Planning, Views, Running):
              "text": proposal.title}, ensure_ascii=False))
 
     def launch(self, *, title: Any, goal: Any = "", steps: Any, proposal_id: int | None = None, cleaned: bool = False,
-               agreed: bool = False) -> Job:
+               agreed: bool = False, card_turn_id: int | None = None) -> Job:
         title = line(title, "title", TITLE_MAX)
         goal = line(goal, "goal", REASON_MAX, required=False)
         steps = steps if cleaned else self.clean_steps(steps)
@@ -221,6 +223,7 @@ class ProactiveService(Planning, Views, Running):
         if self._notify is not None:
             self._notify("conversations.changed", {"member_id": 0})
             self._notify("agent.turn", {"turn_id": turn_id, "member_id": 0, "activity_only": True})
+        self._start_card(job, card_turn_id)
         self.advance(job.id)
         found = self.store.job(job.id)
         assert found is not None
@@ -252,14 +255,12 @@ class ProactiveService(Planning, Views, Running):
             waiting = next((item for item in self.store.proposals() if item.kind == "task" and item.title.casefold() == title.casefold()), None)
             if waiting is not None and arguments.get("steps") is None:
                 job = self.launch(title=waiting.title, goal=arguments.get("goal") or waiting.reason,
-                                  steps=waiting.plan["steps"], proposal_id=waiting.id, cleaned=True)
+                                  steps=waiting.plan["steps"], proposal_id=waiting.id, cleaned=True, card_turn_id=turn_id)
             else:
-                job = self.launch(title=title, goal=arguments.get("goal", ""), steps=arguments.get("steps"),
-                                  proposal_id=waiting.id if waiting is not None else None)
-            if turn_id is not None:
-                self._history.add_message(turn_id, "event", json.dumps(self._task_card(job, job.state, job.title), ensure_ascii=False))
+                job = self.launch(title=title, goal=arguments.get("goal", waiting.reason if waiting else ""), steps=arguments.get("steps"),
+                                  proposal_id=waiting.id if waiting is not None else None, card_turn_id=turn_id)
             return {"task": {"id": job.id, "title": job.title, "conversation_id": job.conversation_id, "state": job.state},
-                    "note": "The task runs in the background in its own conversation, and its card stands under your reply. "
+                    "note": "The task runs in its own conversation and has a card in the feed. "
                             "Say in one sentence that it started."}
         proposal, _ = self.propose(kind="task", title=arguments.get("title"), reason=arguments.get("goal", ""),
                                    steps=arguments.get("steps"), source="chat", turn_id=turn_id, asked=True)
@@ -335,9 +336,6 @@ class ProactiveService(Planning, Views, Running):
         pressed = ORIGIN_TURN.get() is None
         job = self.launch(title=proposal.title, goal=proposal.reason, steps=proposal.plan["steps"], proposal_id=proposal.id,
                           cleaned=True, agreed=pressed)
-        if pressed:
-            self.feed(job, "running", "", notice=False, quote={
-                "author": proposal.title, "text": proposal.reason or " · ".join(step["goal"] for step in proposal.plan["steps"])})
         return {"task": self.job_view(job)}
 
     async def _add_routine(self, proposal: Proposal) -> dict:

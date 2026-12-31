@@ -125,6 +125,24 @@ def test_a_hand_off_that_waited_for_hours_ends_with_its_reason_and_wakes_its_par
     asyncio.run(go())
 
 
+async def test_own_work_and_routines_keep_their_order_beside_steps_and_results(make_rig):
+    rig = make_rig()
+    rig.client.replies.extend([report(JOB)] * 5)
+
+    def submit(session, routine=None):
+        return rig.service.submit(session_id=session, text="Prepare the review", language="en", model="fake/model", routine_id=routine)
+
+    step = submit("proactive:1:1:1:0")
+    own = submit("own")
+    routine = submit("routine:1", 1)
+    another = submit("routine:2", 2)
+    result = submit("proactive:2:report:0")
+    assert set(rig.service._active) == {step, own, result}
+    assert list(rig.service._queue) == [routine, another]
+    await until(lambda: rig.task(another).state == "done")
+    assert all(rig.task(identifier).state == "done" for identifier in (step, own, routine, result))
+
+
 async def test_waiting_turns_hold_no_place_their_children_need(make_rig):
     rig = make_rig()
     first, _ = setup(rig, room=False)
@@ -143,7 +161,6 @@ async def test_waiting_turns_hold_no_place_their_children_need(make_rig):
                 timeout=10)
     await until(lambda: not rig.service._active)
     assert not rig.service._queue
-    assert service_module.MAX_PARALLEL == 3
 
 
 def own_work_started(rig, target, stage=None):

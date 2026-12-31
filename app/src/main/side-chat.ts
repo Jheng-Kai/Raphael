@@ -55,7 +55,7 @@ export interface SideActions {
   manage?(tab: "tools" | "skills"): void;
   mentions?(input: HTMLTextAreaElement): void | (() => void);
   mentionTargets?(): MentionTarget[];
-  cards?(): Pick<TurnLook, "taskState" | "proposalOf"> & Pick<TimelineState, "signin">;
+  cards?(): Pick<TurnLook, "taskById" | "proposalOf"> & Pick<TimelineState, "signin">;
 }
 interface SidePanel extends SideActions {
   groups: DraftPanelHost["groups"];
@@ -165,7 +165,7 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
     const busy = actions.regenerating || actions.here().length > 0 || all.some(stillWorking);
     const last = newestMatch(all, turn => turn.route !== "owner_input" || !!turn.steering);
     return { ...actions.unfinished(last), regenerateTurnId: busy ? undefined : latestAnsweredId(all.filter(turn => turn.source !== "main")),
-      taskState: host.actions.cards?.().taskState, proposalOf: host.actions.cards?.().proposalOf,
+      taskById: host.actions.cards?.().taskById, proposalOf: host.actions.cards?.().proposalOf,
       face, liveFace: () => face(true), waitingForOwner: (id: number) => !!host.actions.desktop?.().waitingForOwner(id), memberName: host.people.nameOf,
       memberFace: (id: number, size = 18) => host.people.faceOf(id, size), memberAccent: host.people.accentOf, mentions: host.actions.mentionTargets?.(),
       skills: composer.tools && skillLinks(composer.tools.slash.skills()), cardsStand: true, delegatesStand: true };

@@ -14,7 +14,7 @@ import { showsMailCard, mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
 import { pageCardsHTML } from "./page-card";
 import { showsOwnerQuestion, waitsForYes, ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions, standsLast } from "./permission-card";
 import { chatCardsHTML } from "./chat-cards";
-import { feedCardsHTML, type ProposalOf, type TaskStateOf } from "./proactive-cards";
+import { feedCardsHTML, type ProposalOf, type TaskById } from "./proactive-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
 import { mcpProposalsHTML } from "./mcp-proposal";
 import { liveAction, pastStep, workAction, workActions } from "./work-actions";
@@ -559,7 +559,7 @@ export interface TurnLook {
   memberFace?: (id: number, size?: number) => string;
   memberAccent?: (id: number) => string;
   answerable?: (cardId: string) => boolean;
-  taskState?: TaskStateOf;
+  taskById?: TaskById;
   proposalOf?: ProposalOf;
   cardTurn?: ReadonlyMap<number, number>;
   mentions?: readonly MentionTarget[];
@@ -573,8 +573,9 @@ export const turnDoer = (turn: AgentTurn): number => turn.task_step?.member_id ?
 export function routineLineHTML(turn: AgentTurn, hasRoutine?: TimelineState["hasRoutine"], look?: Pick<TurnLook, "memberFace">): string {
   const title = turn.question.trim();
   if (turn.task_step && turn.task_step.conversation_id === turn.conversation_id) {
-    const doer = turnDoer(turn), face = doer ? look?.memberFace?.(doer, 20) : "";
-    return `<div class="routine-origin">${face ? `${face}<b>${esc(turn.task_step.member_name ?? "")}</b>` : ico("steps")}<span>${esc(title)}</span></div>`;
+    const doer = turnDoer(turn);
+    if (!doer) return "";
+    return `<div class="routine-origin">${look?.memberFace?.(doer, 20) ?? ""}<b>${esc(turn.task_step.member_name ?? "")}</b></div>`;
   }
   if (turn.task_step) {
     const { task_id, conversation_id } = turn.task_step;
@@ -1081,7 +1082,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const connections = (cancel = false) => connectorCardsHTML(carded) + mcpProposalsHTML(carded) +
     secretCardsHTML(turn, cancel) + chatCardsHTML(carded) + computerCardsHTML(turn);
   const actions = () => permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) +
-    (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalOf, look.cardTurn)) + ownerQuestionsHTML(turn, false, look.cardsStand);
+    (held ? "" : feedCardsHTML(turn, look.taskById, look.proposalOf, look.cardTurn)) + ownerQuestionsHTML(turn, false, look.cardsStand);
   const question = turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "";
   if (handed) {
     const cards = ownerQuestionsHTML(turn, true, look.cardsStand) + connections() +

@@ -59,7 +59,7 @@ import type { BackgroundQuestions } from "../background-questions";
 import { RAPHAEL_ID, faceHTML, liveWords, memberPlaceholder, unreadFromIn } from "../members";
 import { createMembers } from "../members-shell";
 import { createProactive } from "../proactive";
-import { livePlan, outHTML, planHTML } from "../proactive-cards";
+import { livePlan, planHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, visibleTurn, waitingTurn } from "../conversation";
@@ -209,7 +209,7 @@ export function createAgent(app: AppContext, places?: {
     onOpenPage: (_member, page) => void openLibraryPage(page),
     conversationOf: member => chosenConversations.get(member),
     syncAttachments: () => attachmentMedia.sync(), desktop: () => desktop,
-    cards: () => ({ signin: state.signin, taskState: proactive.taskState, proposalOf: proactive.proposalOf }),
+    cards: () => ({ signin: state.signin, taskById: proactive.taskById, proposalOf: proactive.proposalOf }),
     jumpQuote: quote => { void jumpQuote(quote).catch(err => toaster.info(describeError(err))); },
     visible: () => visible,
     onReadThread: member => {
@@ -312,7 +312,7 @@ export function createAgent(app: AppContext, places?: {
     openConversation: id => openConversation(RAPHAEL_ID, id),
     openRaphael: () => app.go("agent", "raphael"),
     openMember: id => members.select(id),
-    redraw: () => { presentationVersion++; statusLight.draw(); drawComposerTask(); if (visible && !scroller.hidden) { render(); desktop.sync(); greetIfSilent(); } openSide()?.draw(); },
+    redraw: () => { presentationVersion++; statusLight.draw(); if (visible && !scroller.hidden) { render(); desktop.sync(); } openSide()?.draw(); },
     refresh: () => scheduleRefresh(),
     reread: () => { wholeReadDue(RAPHAEL_ID); scheduleRefresh(); },
   });
@@ -324,7 +324,6 @@ export function createAgent(app: AppContext, places?: {
   const quotaHost = document.createElement("div"); quotaHost.className = "quota-chips";
   quotaHost.hidden = true;
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
-  const outHost = document.createElement("div"); outHost.className = "model-chips";
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let lows: (QuotaWarning & { until?: number })[] = [];
   const quotaClosed = new Set<string>();
@@ -779,7 +778,7 @@ export function createAgent(app: AppContext, places?: {
     const last = newestMatch(turns, turn => turn.route !== "owner_input" || !!turn.steering);
     const shared = { ...actions.unfinished(last), regenerateTurnId: busy ? undefined : latest, waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), memberAccent: members.accentOf, mentions: members.mentionTargets(),
       skills: skillLinks(slashMenu.skills()),
-      answerable: (cardId: string) => question?.id === cardId && !answering, taskState: proactive.taskState, proposalOf: proactive.proposalOf };
+      answerable: (cardId: string) => question?.id === cardId && !answering, taskById: proactive.taskById, proposalOf: proactive.proposalOf };
     const member = members.member();
     return { ...shared, face: moving => faceHTML(member, 26, { moving }), liveFace: doer => faceHTML(person(doer), 28, { moving: true }), activityLabel: liveWords(member) };
   };
@@ -1394,7 +1393,7 @@ export function createAgent(app: AppContext, places?: {
 
   function greetIfSilent(): void {
     const member = memberId();
-    if (!loadedThread || greetAsked.has(member) || canLoadEarlier || searching || !isEmpty() || turns.some(turn => turn.route === "greeting") || proactive.outIn(member)) return;
+    if (!loadedThread || greetAsked.has(member) || canLoadEarlier || searching || !isEmpty() || turns.some(turn => turn.route === "greeting")) return;
     if (member === RAPHAEL_ID && composerBrain?.answerChosen() !== true) return;
     greetAsked.add(member);
     void api.membersGreet(member).then(() => { if (visible && memberId() === member) void load(false); }, () => undefined);
@@ -1837,7 +1836,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function composerTask() {
-    const task = actions.composerTask(own(), !!proactive.outIn(memberId()));
+    const task = actions.composerTask(own());
     if (task) return task;
     if (hearingBelongs()) return { key: `voice:${hearing!.since}`, state: "ack" as const, stop: () => api.cancelSession() };
     return null;
@@ -1846,11 +1845,6 @@ export function createAgent(app: AppContext, places?: {
   function drawComposerTask(): void {
     const task = composerTask();
     voiceControls.draw(task ? question ? "waiting" : task.state : "idle", task !== null && stoppingComposerTasks.has(task.key), conversationId() === undefined);
-    const out = task || voiceControls.phase ? undefined : proactive.outIn(memberId());
-    composer.inert = !!out;
-    patchHTML(outHost, out ? outHTML(out) : "");
-    if (!out) outHost.remove();
-    else if (outHost.nextElementSibling !== composer) composer.before(outHost);
     watchStop();
   }
 

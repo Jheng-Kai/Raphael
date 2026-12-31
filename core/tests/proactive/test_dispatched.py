@@ -38,7 +38,6 @@ def person(app, name):
 async def out(app, member_id):
     active = (await app.call("proactive.overview"))["active"]
     [found] = [(task["conversation_id"], task["state"]) for task in active if task["out"] == member_id] or [None]
-    assert app.background.out(member_id) is (found is not None)
     return found
 
 
@@ -88,20 +87,21 @@ async def test_members_do_their_steps_in_the_tasks_conversation_and_their_own_st
     assert told == {0}
 
 
-async def test_a_member_out_in_a_task_keeps_its_own_chat_waiting_until_the_step_ends(app):
+async def test_a_member_answers_in_its_own_chat_while_its_step_runs(app):
     working, task = await at_work(app)
     researcher, writer = person(app, "Sample Researcher"), person(app, "Sample Writer")
     [step] = [item for item in turns_of(app, task["conversation_id"]) if item["question"] == STEPS[0]["goal"]]
     assert await out(app, researcher) == (task["conversation_id"], "running")
-    assert await out(app, writer) is None and not app.background.out(0)
+    assert await out(app, writer) is None and await out(app, 0) is None
     said = await ask(app, researcher, "Are you there?")
-    assert said["status"] == "queued" and not said.get("steered")
+    assert not said.get("steered")
     other = await ask(app, writer, "And you?", session="other")
     assert (await answered(app, other["turn_id"])).text
-    assert app.agent.turn(said["turn_id"]).status == "queued"
-    working.go.set()
     reply = await answered(app, said["turn_id"])
     assert reply.text and reply.conversation_id == app.agent.conversations.main(researcher)
+    assert app.agent.turn(step["id"]).status == "running"
+    working.go.set()
+    await settled(app, task)
     assert app.agent.turn(step["id"]).status == "done" and await out(app, researcher) is None
 
 
@@ -109,9 +109,10 @@ async def test_a_member_whose_task_is_deleted_goes_on_with_its_own_chat(app):
     _working, task = await at_work(app)
     researcher = person(app, "Sample Researcher")
     said = await ask(app, researcher, "Are you there?")
-    assert said["status"] == "queued"
+    assert (await answered(app, said["turn_id"])).text
     await app.call("proactive.task_delete", {"task_id": task["id"]})
-    assert (await answered(app, said["turn_id"])).text and await out(app, researcher) is None
+    again = await ask(app, researcher, "And now?", session="after")
+    assert (await answered(app, again["turn_id"])).text and await out(app, researcher) is None
 
 
 async def test_words_in_the_tasks_chat_reach_the_member_at_work_there(app):
@@ -159,17 +160,42 @@ async def test_stop_in_the_tasks_chat_ends_the_step_and_in_the_members_own_chat_
     assert app.agent.turn(step["id"]).status == "cancelled"
 
 
-async def test_a_member_still_answering_in_its_own_chat_starts_its_step_afterwards(app):
+async def test_a_member_starts_a_step_while_answering_in_its_own_chat(app):
     researcher = person(app, "Sample Researcher")
     app.agent._inflight_members["own"] = researcher
-    app.background._client = ScriptedModel(report("Three lists collected."))
-    task = await started(app, steps=STEPS[:1])
-    await asyncio.sleep(0.2)
-    assert app._conn.execute("SELECT state FROM worker_tasks").fetchone()[0] == "queued"
+    working, task = await at_work(app)
     assert await out(app, researcher) == (task["conversation_id"], "running")
     del app.agent._inflight_members["own"]
-    app.background.wake()
+    working.go.set()
     assert (await settled(app, task))["state"] == "review"
+
+
+async def parallel(app):
+    workers = [Working() for _ in range(6)]
+    app.background._client = ScriptedModel(*workers)
+    tasks = [app.proactive.model_tool("task_plan", {"title": f"Sample prices {i}", "steps": STEPS[:1], "start": True})["task"]
+             for i in range(len(workers))]
+    await asyncio.wait_for(asyncio.gather(*(one.reached.wait() for one in workers)), 30)
+    return workers, tasks
+
+
+async def test_six_tasks_share_one_member_while_it_answers_its_chat_and_stop_ends_only_one(app):
+    workers, tasks = await parallel(app)
+    researcher = person(app, "Sample Researcher")
+    assert len({task["conversation_id"] for task in tasks}) == 6
+    overview = await app.call("proactive.overview")
+    assert len(overview["active"]) == 6
+    assert all(task["out"] == researcher and task["state"] == "running" for task in overview["active"])
+    reply = await ask(app, researcher, "Are you there?")
+    assert reply["status"] == "done" and (await answered(app, reply["turn_id"])).text
+    assert all(app.agent.turn(step_of(app, task)).status == "running" for task in tasks)
+    await app.background.stop_conversation(0, tasks[0]["conversation_id"])
+    assert (await settled(app, tasks[0]))["state"] == "needs"
+    assert all(app.agent.turn(step_of(app, task)).status == "running" for task in tasks[1:])
+    for worker in workers:
+        worker.go.set()
+    for task in tasks[1:]:
+        assert (await settled(app, task))["state"] == "review"
 
 
 async def test_a_task_of_one_step_has_its_members_report_as_the_result_and_says_so_once(app):
@@ -181,7 +207,9 @@ async def test_a_task_of_one_step_has_its_members_report_as_the_result_and_says_
     assert done["state"] == "review" and [item["text"] for item in said] == ["Three lists collected."]
     assert app._conn.execute("SELECT count(*) FROM worker_tasks").fetchone()[0] == 1
     assert app._conn.execute("SELECT report_turn_id FROM proactive_tasks").fetchone()[0] == said[0]["id"]
-    assert (0, task["conversation_id"], said[0]["id"]) in list(app.members.store.unread_threads())
+    assert list(app.members.store.unread_threads()) == [(0, task["conversation_id"], said[0]["id"])]
+    assert done["report_turn_id"] == said[0]["id"]
+    assert [data["kind"] for method, data in notes if method == "member.notice"] == ["finished"]
     assert [params["member_id"] for method, params in notes if method == "member.notice"] == [0]
 
 
@@ -190,8 +218,23 @@ async def test_a_step_among_others_gives_no_notice_and_no_light_of_its_own(app):
     task = await settled(app, await started(app))
     lights = [first for member, thread, first in app.members.store.unread_threads() if thread == task["conversation_id"]]
     [result] = [row[0] for row in app._conn.execute("SELECT report_turn_id FROM proactive_tasks")]
-    assert lights == [result]
+    assert lights == [result] and task["report_turn_id"] == result
+    assert list(app.members.store.unread_threads()) == [(0, task["conversation_id"], result)]
+    assert [data["kind"] for method, data in notes if method == "member.notice"] == ["finished"]
     assert [params["member_id"] for method, params in notes if method == "member.notice"] == [0]
+
+
+async def test_the_result_assembled_from_steps_alone_lights_its_task_and_gives_one_notice(app, monkeypatch):
+    notes = await heard(app)
+    original = app.proactive.model_of
+    monkeypatch.setattr(app.proactive, "model_of", lambda speaker: original(speaker) if speaker.id else "")
+    done = await settled(app, await started(app))
+    result = done["report_turn_id"]
+    assert all(step["result"] in app.agent.turn(result).text for step in done["steps"])
+    assert list(app.members.store.unread_threads()) == [(0, done["conversation_id"], result)]
+    assert [data["kind"] for method, data in notes if method == "member.notice"] == ["finished"]
+    [card] = turns_of(app, app.agent.conversations.main(0))
+    assert not card["question"] and not card["text"]
 
 
 async def test_a_step_that_asks_stands_on_its_card_in_the_tasks_chat_and_only_the_task_lights(app):
@@ -201,7 +244,8 @@ async def test_a_step_that_asks_stands_on_its_card_in_the_tasks_chat_and_only_th
         report("Three lists collected."))
     task = await settled(app, await started(app, steps=STEPS[:1]))
     researcher = person(app, "Sample Researcher")
-    assert task["waiting"] == {"kind": "card", "step_id": task["steps"][0]["id"], "member_id": researcher, "member_name": "Sample Researcher"}
+    assert task["waiting"] == {"kind": "card", "step_id": task["steps"][0]["id"], "member_id": researcher, "member_name": "Sample Researcher",
+                               "text": "Which sample list first?"}
     assert await out(app, researcher) == (task["conversation_id"], "needs")
     [asked] = app.background.owner_questions.pending()
     turns = (await app.call("agent.history.list", {"member_id": 0, "conversation_id": task["conversation_id"]}))["turns"]
@@ -212,6 +256,60 @@ async def test_a_step_that_asks_stands_on_its_card_in_the_tasks_chat_and_only_th
     assert {params["member_id"] for method, params in notes if method == "member.notice"} == {0}
     await app.call("owner_questions.answer", {"id": asked["id"], "answer": "The first"})
     assert (await settled(app, task, past=("needs", "running")))["state"] == "review"
+
+
+async def check_waiting_feed(app, task, notes, waits):
+    main = app.agent.conversations.main(0)
+    assert main not in [thread for _, thread, _ in app.members.store.unread_threads()]
+    [start] = (await app.call("agent.history.list", {"member_id": 0, "conversation_id": main}))["turns"]
+    assert (start["question"], start["text"]) == ("", "")
+    [card] = [json.loads(line["text"]) for line in start["messages"] if line["kind"] == "event"]
+    assert (card["type"], card["task_id"], card["state"]) == ("task_card", task["id"], "needs")
+    overview = await app.call("proactive.overview")
+    assert overview["counts"]["waiting"] == 1 and overview["active"][0]["status"]
+    assert app.proactive.waiting_cards() == [(0, f"proactive:{task['id']}", task["conversation_id"])]
+    assert [(data["member_id"], data["kind"]) for method, data in notes if method == "member.notice"] == [(0, "needs_input")] * waits
+
+
+async def check_outcome_feed(app, task, notes, waits):
+    assert (await settled(app, task, past=("needs", "running")))["state"] == "review"
+    feed = turns_of(app, app.agent.conversations.main(0))
+    assert [(line["question"], line["text"]) for line in feed] == [("", "")]
+    assert (await app.call("proactive.overview"))["active"][0]["status"] == "Three lists collected."
+    assert [data["kind"] for method, data in notes if method == "member.notice"] == ["needs_input"] * waits + ["finished"]
+
+
+async def test_three_questions_update_one_task_card_and_each_gives_one_notice_without_a_feed_message(app):
+    notes = await heard(app)
+    questions = ["Which sample list first?", "Which sample list next?", "Which sample list last?"]
+    app.background._client = ScriptedModel(
+        *(turn("", [use("ask_owner", {"question": text}, f"c{i}")]) for i, text in enumerate(questions)),
+        report("Three lists collected."))
+    task = await started(app, steps=STEPS[:1])
+
+    async def pending():
+        return app.background.owner_questions.pending()
+
+    for index, text in enumerate(questions, 1):
+        [asked] = await until(pending)
+        assert asked["question"] == text
+        assert (await settled(app, task))["waiting"]["kind"] == "card"
+        await check_waiting_feed(app, task, notes, index)
+        assert (await app.call("proactive.overview"))["active"][0]["status"] == text
+        await app.call("owner_questions.answer", {"id": asked["id"], "answer": f"List {index}"})
+    await check_outcome_feed(app, task, notes, 3)
+
+
+async def test_a_stuck_step_updates_one_task_card_and_reports_in_its_task_once(app):
+    notes = await heard(app)
+    _, task = await at_work(app, report("Three lists collected."))
+    await app.background.stop_conversation(0, task["conversation_id"])
+    stuck = await settled(app, task)
+    assert stuck["waiting"]["kind"] == "stuck"
+    await check_waiting_feed(app, task, notes, 1)
+    await app.call("proactive.step_assign", {"task_id": task["id"], "step_id": stuck["waiting"]["step_id"],
+                                             "member_id": person(app, "Sample Writer")})
+    await check_outcome_feed(app, task, notes, 1)
 
 
 async def test_what_a_member_starts_from_a_step_is_its_own_doing(app):
@@ -246,31 +344,37 @@ def step_of(app, task):
     return step["id"]
 
 
-async def test_after_a_restart_a_member_is_still_out_and_its_words_wait_for_the_step(app, tmp_path):
-    _working, task = await at_work(app)
+async def test_after_a_restart_six_tasks_of_one_member_resume_in_their_own_conversations(app, tmp_path):
+    _, tasks = await parallel(app)
     researcher = person(app, "Sample Researcher")
-    said = await ask(app, researcher, "Are you there?")
     later = tmp_path / "later"
     later.mkdir()
     with closing(sqlite3.connect(later / "raphael.db")) as left:
         app._conn.backup(left)
     again = App(data_dir=later, fake_llm=True, load_kit=lambda: SimpleNamespace())
-    working = Working()
-    again.background._client = ScriptedModel(working)
+    workers = [Working() for _ in tasks]
+    again.background._client = ScriptedModel(*workers)
     try:
         again.agent.start()
         again.background.start()
-        await asyncio.wait_for(working.reached.wait(), 90)
-        assert await out(again, researcher) == (task["conversation_id"], "running")
-        assert again.agent.turn(said["turn_id"]).status == "queued"
-        working.go.set()
-        assert (await answered(again, said["turn_id"])).text and await out(again, researcher) is None
+        await asyncio.wait_for(asyncio.gather(*(one.reached.wait() for one in workers)), 30)
+        for task in tasks:
+            [step] = again.proactive.store.steps(task["id"])
+            worker = again.background.task(step.worker_task_id)
+            assert worker.session_id.startswith(f"proactive:{task['id']}:") and worker.member_id == researcher
+            assert again.agent.turn(worker.turn_id).conversation_id == task["conversation_id"]
+        assert (await ask(again, researcher, "Are you there?"))["status"] == "done"
+        for one in workers:
+            one.go.set()
+        for task in tasks:
+            assert (await settled(again, task))["state"] == "review"
     finally:
-        working.go.set()
+        for one in workers:
+            one.go.set()
         await again.aclose()
 
 
-async def test_the_window_hears_of_a_task_whenever_its_member_goes_out_waits_goes_on_and_comes_back(app):
+async def test_the_window_hears_when_a_step_starts_waits_resumes_and_ends(app):
     seen = []
 
     async def look():
@@ -302,7 +406,7 @@ async def test_what_a_member_hands_on_or_splits_from_a_step_goes_out_in_its_own_
                                          " WHERE w.mode = 'work' AND w.member_id = ?", (writer,)).fetchall()
     assert (asker, where) == (researcher, app.agent.conversations.main(writer))
     assert app._conn.execute("SELECT member_id FROM worker_tasks WHERE mode = 'delegate'").fetchone()[0] == researcher
-    assert not app.background.out(writer) and app.background.out(researcher)
+    assert await out(app, writer) is None and await out(app, researcher) == (task["conversation_id"], "running")
     working.go.set()
 
 

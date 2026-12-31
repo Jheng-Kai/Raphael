@@ -1452,13 +1452,25 @@ test("a member's step in a task is headed by that member, whose face works below
   mount(); await flush();
   expect(shownLines()).toEqual(["32", "plan", "face"]);
   expect($(".thread .routine-origin b").textContent).toBe("Sample");
-  expect($(".thread .routine-origin > span:last-child").textContent).toBe("Collect the list");
+  expect($(".thread .routine-origin").textContent).toBe("Sample");
   expect(presences()).toHaveLength(1);
   expect(face()).toBe("3");
   turns = [step({ status: "done", text: "Three lists", messages: reply("Three lists") }), at(33)];
   await refresh({ type: "AgentTurn", turn_id: 33, member_id: 0 });
   expect($('.tn[data-id="32"] [data-path-member]').dataset.pathMember).toBe("3");
   expect(face()).toBe("0");
+});
+
+test("one step leaves the checklist to the header and keeps its waiting card above the working face", async () => {
+  turns = [at(32)];
+  let current = plan({ done: 0, total: 1, steps: plan().steps!.slice(1) });
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: current }));
+  mount(); await flush();
+  expect(document.querySelector(".tn-plan")).toBeNull();
+  current = { ...current, ...asks };
+  await refresh({ type: "AgentTurn", turn_id: 32, member_id: 0 });
+  expect(shownLines()).toEqual(["32", "asks", "face"]);
+  expect(document.querySelector(".rz-steps")).toBeNull();
 });
 
 test("closing the search brings a task's checklist back at once", async () => {
@@ -1553,6 +1565,17 @@ test.each(TURN_STATUSES.flatMap(status => TASK_STATES.map(state => [status, stat
     expect($(".cmp-stop").hidden).toBe(true);
     expect(isMic($(".cmp-voice"))).toBe(true);
   }
+});
+
+test("Stop in a task targets its own step when another conversation is working too", async () => {
+  turns = [live({ id: 12, session_id: "proactive:5:1:1:0", route: "routine", source: "routine", task: seven("running"),
+    task_step: { task_id: 5, conversation_id: 1, member_id: 3, member_name: "Sample" } }), live({ conversation_id: 4 })];
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));
+  mount(); await flush();
+  expectStop();
+  press(); await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("proactive:5:1:1:0", 0, 12);
+  expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
 });
 
 test("a turn of another conversation of the member never offers Stop here", async () => {
