@@ -894,3 +894,40 @@ def test_phone_composer_resolves_defaults_and_orders_favorites_current_and_unava
     assert selection(7, "studio:paint-old", sources, aliases)["model"] == "@studio:paint"
     assert [item["id"] for item in sources[0]["models"]] == ["cli:codex:one", "cli:codex:two"]
     assert selection(7, "cli:codex", sources, aliases)["model"] == "cli:codex:two"
+
+
+async def test_newest_phone_page_never_ends_at_only_computer_turns(phone):
+    app, call = phone
+    conversation = app.agent.conversations.main()
+    fields = dict(question="Trip", text="Plan", status="done", prefix="", route="answer", conversation_id=conversation)
+    history = app.agent._history
+    visible = history.add(session_id="visible", source="app", **fields)
+    for index in range(4):
+        history.add(session_id=f"panel-{index}", source="panel", **fields)
+    page = await call("agent.history.list", member_id=0, conversation_id=conversation, limit=2)
+    assert [row["id"] for row in page["turns"]] == [visible]
+    assert page["oldest"]
+
+
+async def test_a_question_closed_by_a_typed_reply_is_not_drawn_twice(phone):
+    app, call = phone
+    conversation = app.agent.conversations.main()
+    history = app.agent._history
+    turn = history.add(session_id="trip", source="app", question="Trip", route="answer", prefix="", text="When?",
+                       status="done", conversation_id=conversation)
+    history.add_message(turn, "reply", "When?")
+    store = app.background._store
+    task = store.create(session_id="trip", language="en", text="Plan a trip")
+    with app._conn:
+        app._conn.execute("UPDATE worker_tasks SET turn_id=?,member_id=0 WHERE id=?", (turn, task))
+    questions = app.background.owner_questions
+    card = questions.open(store.get(task), "ask_owner", {"question": "When?", "options": ["Friday", "Tuesday"]})
+    before = await call("agent.history.list", member_id=0, conversation_id=conversation)
+    projected, = before["turns"][0]["owner_questions"]
+    assert projected["created_at_ms"] == questions.for_turn(turn)[0]["created_at_ms"]
+    assert questions.close_for_message(said="Friday", member_id=0, conversation_id=conversation, source="app")
+    assert questions.get(card["id"])["result"]["by"] == "message"
+    page = await call("agent.history.list", member_id=0, conversation_id=conversation)
+    row, = page["turns"]
+    assert not row.get("owner_questions")
+    assert row["messages"][0]["text"] == "When?"

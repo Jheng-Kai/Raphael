@@ -52,6 +52,7 @@ async def test_an_owner_question_closes_for_both_readers_when_the_phone_answers(
 
     [question] = await waiting()
     assert question["options"] == ["Monday", "Tuesday"]
+    assert question["conversation_id"] == agent.service.turn(question["turn_id"]).conversation_id
     background.client.replies = [report("Scheduled.")]
     phone = remote.call({"peer": "one", "method": "owner_questions.answer", "params": {"id": question["id"], "answer": "Monday"}})
     window = background.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "Tuesday"})
@@ -102,3 +103,28 @@ async def test_a_message_from_the_paired_phone_opens_nothing_on_the_computers_sc
     host.execute.assert_not_awaited()
     [told] = [message["content"] for message in client.chat_calls[1]["messages"] if message["role"] == "tool"]
     assert f"`{OPENS}` was not run" in told
+
+
+async def test_stop_on_the_phone_returns_withdrawn_words_and_quotes(make_rig, monkeypatch, tmp_path):
+    from raphael_core.services.attachment_store import AttachmentStore
+
+    store = AttachmentStore(tmp_path / "files")
+    rig, first, release, _ = await blocked_cli(make_rig, monkeypatch, tmp_path, attachment_store=store)
+    try:
+        call = phone_of(rig)
+        quote = {"text": "First ferry", "author": "Tide"}
+        queued = await call("agent_ask_text", text="Check tomorrow too", quote=quote, request_id="second")
+        file = {"name": "map.txt", "mime": "text/plain", "data": "bWFw"}
+        attached = await rig.call("agent.ask", {"session_id": "map", "source": "app", "text": "Use this map",
+                                                  "ui_language": "en", "attachments": [file]})
+        running = next(t for t in await rig.turns() if t["status"] == "running")
+        result = await call("agent.history.stop", session_id=running["session_id"], turn_id=running["id"])
+        assert result["stopped"]
+        assert result["returned"] == [
+            {"turn_id": running["id"], "text": "Request A"},
+            {"turn_id": queued["turn_id"], "text": "Check tomorrow too", "quote": quote},
+            {"turn_id": attached["turn_id"], "text": "Use this map", "attachments": [{"name": "map.txt", "mime": "text/plain"}]},
+        ]
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)

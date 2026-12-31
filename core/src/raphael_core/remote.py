@@ -6,6 +6,7 @@ import platform
 from pathlib import Path
 
 from . import keychain
+from .agent.history import hidden_sql
 from .agent.phone_questions import PHONE, background_card, contains_secret, draft_allowed
 from .protocol import RpcError, invalid_params
 from .phone_files import download, library
@@ -40,12 +41,13 @@ def admission(app, result):
 
 def private(app, turn_id):
     turn = app.agent.turn(turn_id)
-    return turn is not None and turn.scope == "private" and turn.source not in ("panel", "side")
+    return turn if turn and turn.scope == "private" and turn.source not in ("panel", "side") else None
 
 
 def place(app, turn_id, room_id):
     if room_id is None:
-        return {} if private(app, turn_id) else None
+        turn = private(app, turn_id)
+        return {"conversation_id": turn.conversation_id} if turn else None
     turn = app.agent.turn(turn_id)
     if not turn or turn.scope != "room" or turn.room_id != room_id:
         return None
@@ -68,6 +70,30 @@ def waiting(app):
             yield {**location, **pick(item, "id task_id member_id tier created_at_ms expires_at_ms"), "permission": permission}
         else:
             yield {**location, **desktop("cards.waiting")}
+
+
+async def stop(app, params):
+    turn = private(app, params["turn_id"])
+    if not turn:
+        raise invalid_params("no private turn")
+    visible = dict(app._conn.execute(
+        "SELECT t.id,t.question FROM agent_turns t JOIN agent_inbox i ON i.turn_id=t.id "
+        "WHERE t.member_id=? AND t.conversation_id=? AND t.scope='private' AND t.source NOT IN ('panel','side') "
+        f"AND NOT {hidden_sql('t')} AND (t.id=? OR i.steered_into=? OR i.state!='terminal')",
+        (turn.member_id, turn.conversation_id, turn.id, turn.id)))
+    result = await app.call("agent.history.stop", params)
+    returned = []
+    for item in result.get("returned", []):
+        identifier = item.get("turn_id")
+        if identifier not in visible:
+            continue
+        draft = {"turn_id": identifier, "text": visible[identifier]}
+        if item.get("quote"):
+            draft["quote"] = pick(item["quote"], "author text")
+        if item.get("attachments"):
+            draft["attachments"] = [pick(file, "name mime") for file in item["attachments"]]
+        returned.append(draft)
+    return {**pick(result, "stopped"), **({"returned": returned} if returned else {})}
 
 
 class Remote:
@@ -205,11 +231,15 @@ class Remote:
             if "around_id" in params and not private(app, params["around_id"]):
                 raise invalid_params("no private turn")
             result = await app.call(method, params)
+            paging = (pick(result, "delta removed_ids has_more next_after_id") if result.get("delta")
+                      else older_turns(app, params, result["turns"]))
+            if ("next_before_id" in paging and "around_id" not in params and
+                    not any(row["scope"] == "private" and row["source"] not in ("panel", "side") for row in result["turns"])):
+                result = await app.call(method, {**params, "before_id": paging["next_before_id"]})
+                paging = older_turns(app, params, result["turns"])
             approvals = waiting_permissions(app)
             turns = [turn_view(row, app.agent._gate, app.agent._confirmations.pending, approvals) for row in result["turns"]
                      if row["scope"] == "private" and row["source"] not in ("panel", "side")]
-            paging = (pick(result, "delta removed_ids has_more next_after_id") if result.get("delta")
-                      else older_turns(app, params, result["turns"]))
             return {**paging, "turns": turns}
         if method in ("members.picture", "members.read", "members.unread"):
             return await app.call(method, params)
@@ -218,9 +248,7 @@ class Remote:
                 raise invalid_params("no private message")
             return pick(await app.call(method, params), "ok")
         if method == "agent.history.stop":
-            if not private(app, params["turn_id"]):
-                raise invalid_params("no private turn")
-            return pick(await app.call(method, params), "stopped")
+            return await stop(app, params)
         if method == "background.waiting.list":
             return {"waiting": list(waiting(app))}
         if method == "owner_questions.answer":

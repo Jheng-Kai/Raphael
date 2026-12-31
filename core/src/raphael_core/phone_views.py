@@ -164,7 +164,8 @@ def owner_view(item):
     if not phone_questions.OWNER_KINDS.get(item["kind"]) or phone_questions.contains_secret(
             [item.get(key) for key in ("question", "subtitle", "options", "descriptions")]):
         return desktop("brains.signinFirst" if item["kind"] == "connect_app" else "cards.waiting")
-    view = pick(item, "id turn_id task_id member_id kind question options descriptions multiple free_text subtitle skip state after_turn_id after_message_seq")
+    view = pick(item, "id turn_id task_id member_id kind question options descriptions multiple free_text subtitle skip state "
+                      "created_at_ms after_turn_id after_message_seq")
     if item.get("result"):
         view["result"] = pick(item["result"], "state answer skipped")
     return view
@@ -217,6 +218,8 @@ def turn_view(turn, gate=None, pending=lambda _: None, waiting=None):
     for field, project in (("drafts", draft_view), ("owner_questions", owner_view),
                            ("permissions", lambda card: phone_questions.permission_view(card, pending(card.get("id"))))):
         for card in turn.get(field, []):
+            if field == "owner_questions" and card.get("kind") == "ask_owner" and (card.get("result") or {}).get("by") == "message":
+                continue
             if field == "permissions" and card.get("id") in live:
                 continue
             view = project(card)
