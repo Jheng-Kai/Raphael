@@ -7,7 +7,8 @@ import pytest
 from agent.test_service import until
 from raphael_core.agent.ledger import Ledger
 from raphael_core.app import App
-from raphael_core.phone_views import member_view, message_view, turn_view
+from raphael_core.phone_rooms import listed_room
+from raphael_core.phone_views import member_view, members_view, message_view, turn_view
 from raphael_core.protocol import RpcError
 from raphael_core.services.attachments import Attachment
 
@@ -21,17 +22,29 @@ def sample(name):
 
 def test_phone_receives_the_stored_avatar_and_localizes_its_own_activity():
     member = dict(id=7, name="Mira \U0001f3a8", avatar="slime:horn-lavender", role="Route planner",
-                  blurb="Plan a journey", pinned=True, hidden=False, chief=False, position=2,
+                  blurb="Plan a journey", pinned=True, hidden=False, chief=False, group_id=4, position=2,
                   preview="Friday \u2014 Start at the pier", last_at=1900000000000, unread=True, unread_kind="message",
                   waiting=False, activity="working", activity_label="Checking departures", main_conversation_id=42,
                   instructions="private", tools=["hidden"], unread_from=91,
                   unread_threads=[{"conversation_id": 42, "from": 91, "kind": "message", "internal": 1}])
     other = dict(member, id=8, name="Kai", avatar="file:local.png", avatar_rev="rev-2", role="", blurb="",
-                 pinned=False, position=3, preview="", last_at=None, unread=False, unread_kind=None,
+                 pinned=False, group_id=None, position=3, preview="", last_at=None, unread=False, unread_kind=None,
                  activity="idle", activity_label="", main_conversation_id=43, unread_from=None, unread_threads=[])
-    rows = [member_view(member), member_view(other)]
-    assert {"members": rows} == sample("members.list")["result"]
+    groups = [dict(id=4, name="Journeys", position=0, sources=["private"], instructions="private"),
+              dict(id=3, name="Maps", position=1, mention="private")]
+    result = members_view(dict(members=[member, other], groups=groups, team_context={"apps": ["private"]}))
+    assert result == sample("members.list")["result"]
     assert member_view({"id": 0, "avatar": ""}) == {"id": 0, "avatar": ""}
+
+
+def test_the_room_list_shares_pin_and_visibility_only_when_present():
+    room = dict(id=5, name="Ferry & rail", member_ids=[7, 8], is_team=0, membership_state="ready",
+                preview="Try the night ferry.", preview_member_id=7, last_at=1900000000099, unread=True,
+                unread_kind="message", waiting=False, first_unread_id=72, read_message_id=70, roles={"7": "private"})
+    assert "pinned" not in listed_room(room, 8) and "hidden" not in listed_room(room, 8)
+    result = listed_room(dict(room, pinned=1, hidden=0), 8)
+    assert {"rooms": [result]} == sample("rooms.list")["result"]
+    assert result["pinned"] is True and result["hidden"] is False
 
 
 def test_the_phone_gets_no_step_that_the_window_keeps_out_of_the_chat():
@@ -147,6 +160,35 @@ async def phone(tmp_path):
         await app.aclose()
 
 
+async def test_team_changes_refresh_the_phone_roster_in_owner_order(phone):
+    app, call = phone
+    changes = []
+    app.set_notifier(lambda method, params: changes.append((method, params)))
+
+    async def change(method, **params):
+        changes.clear()
+        reply = await app.call(method, params)
+        assert ("members.changed", {}) in changes
+        return reply
+
+    assert (await call("members.list"))["groups"] == []
+    first = (await change("groups.create", name="Maps"))["group"]["id"]
+    second = (await change("groups.create", name="Trips"))["group"]["id"]
+    await change("groups.update", id=second, name="Journeys", sources=[{"kind": "github", "ref": "sample/routes"}])
+    await change("groups.update", id=second, position=0)
+    member = (await change("members.create", name="Planner", instructions="Private", group_id=first))["member"]["id"]
+    await change("members.update", id=member, group_id=second, position=0)
+    roster = await call("members.list")
+    assert roster["groups"] == [dict(id=second, name="Journeys", position=0), dict(id=first, name="Maps", position=1)]
+    assert roster["members"][0]["group_id"] is None
+    person = next(row for row in roster["members"] if row["id"] == member)
+    assert person["group_id"] == second and "instructions" not in person
+    await change("groups.delete", id=second)
+    roster = await call("members.list")
+    assert [row["id"] for row in roster["groups"]] == [first]
+    assert next(row for row in roster["members"] if row["id"] == member)["group_id"] is None
+
+
 async def test_search_returns_only_visible_messages_in_their_conversation(phone):
     app, call = phone
     history = app.agent._history
@@ -235,7 +277,9 @@ async def test_room_membership_threads_redelivery_and_file_access(phone, monkeyp
     assert await call("rooms.create", **request) == joined
     updated = await call("rooms.update", room_id=room_id, member_ids=ids, name="North pier")
     assert updated["room"] == dict(room, member_ids=ids, name="North pier")
-    assert any(row["id"] == room_id for row in (await call("rooms.list"))["rooms"])
+    await app.call("rooms.update", {"room_id": room_id, "hidden": True, "pinned": True})
+    row = next(row for row in (await call("rooms.list"))["rooms"] if row["id"] == room_id)
+    assert row["pinned"] is True and row["hidden"] is True
     thread = app.rooms._thread(room)
 
     async def no_replies(*args):

@@ -16,7 +16,7 @@ from .phone_search import older_turns, removed, search
 from .phone_tasks import tasks
 from .phone_voice import Recordings
 from .phone_viewer import Views
-from .phone_views import desktop, member_view, owner_view, pick, turn_view, waiting_permissions
+from .phone_views import desktop, members_view, owner_view, pick, turn_view, waiting_permissions
 
 
 SETTINGS = json.loads(Path(__file__).with_name("phone_settings.json").read_text(encoding="utf-8"))
@@ -187,8 +187,7 @@ class Remote:
         if method in ("members.create", "members.update"):
             return await edit_member(app, method, params)
         if method == "members.list":
-            result = await app.call(method, params)
-            return {"members": [member_view(row) for row in result["members"]]}
+            return members_view(await app.call(method, params))
         if method == "conversations.list":
             result = await app.call(method, params)
             rows = [pick(row, "id member_id title updated_at_ms turn_count") for row in result["conversations"]]

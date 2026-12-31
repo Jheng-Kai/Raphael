@@ -72,8 +72,13 @@ def desktop(key):
     return {**title(key), "open_computer": True}
 
 
+def members_view(result):
+    return {"members": [member_view(row) for row in result["members"]],
+            "groups": [pick(group, "id name position") for group in result["groups"]]}
+
+
 def member_view(member):
-    view = pick(member, "id name avatar avatar_rev role blurb pinned hidden chief position preview last_at unread unread_kind "
+    view = pick(member, "id name avatar avatar_rev role blurb pinned hidden chief group_id position preview last_at unread unread_kind "
                         "waiting activity main_conversation_id unread_from")
     if "unread_threads" in member:
         view["unread_threads"] = [pick(row, "conversation_id from kind") for row in member["unread_threads"]]

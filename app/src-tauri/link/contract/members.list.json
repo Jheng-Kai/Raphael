@@ -12,6 +12,7 @@
         "pinned": true,
         "hidden": false,
         "chief": false,
+        "group_id": 4,
         "position": 2,
         "preview": "Friday — Start at the pier",
         "last_at": 1900000000000,
@@ -41,6 +42,7 @@
         "pinned": false,
         "hidden": false,
         "chief": false,
+        "group_id": null,
         "position": 3,
         "preview": "",
         "last_at": null,
@@ -51,6 +53,18 @@
         "main_conversation_id": 43,
         "unread_from": null,
         "unread_threads": []
+      }
+    ],
+    "groups": [
+      {
+        "id": 4,
+        "name": "Journeys",
+        "position": 0
+      },
+      {
+        "id": 3,
+        "name": "Maps",
+        "position": 1
       }
     ]
   },

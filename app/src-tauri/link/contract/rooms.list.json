@@ -11,6 +11,8 @@
           8
         ],
         "is_team": false,
+        "pinned": true,
+        "hidden": false,
         "membership_state": "ready",
         "preview": "Try the night ferry.",
         "preview_member_id": 7,

@@ -7,6 +7,11 @@ def room_view(room):
                 is_team=bool(room["is_team"]))
 
 
+def listed_room(room, root_thread_id):
+    flags = {key: bool(room[key]) for key in ("pinned", "hidden") if key in room}
+    return dict(room_view(room), root_thread_id=root_thread_id, **flags, **pick(room, "read_message_id first_unread_id"))
+
+
 def message_view(app, row, approvals):
     message = pick(row, "id arrival_id room_id thread_id member_id text created status reactions reply_count reply_thread_id")
     message["attachments"] = [pick(item, "id name mime size") for item in row["attachments"]]
@@ -27,8 +32,7 @@ async def rooms(app, method, params):
         params = around(app, params)
     reply = await app.rooms._messages(params, page_size=101) if method == "rooms.messages" else await app.call(method, params)
     if method == "rooms.list":
-        return {"rooms": [dict(room_view(room), root_thread_id=app.rooms._thread(room),
-                               **pick(room, "read_message_id first_unread_id")) for room in reply["rooms"]]}
+        return {"rooms": [listed_room(room, app.rooms._thread(room)) for room in reply["rooms"]]}
     if method in ("rooms.create", "rooms.update"):
         return {"room": room_view(reply["room"])}
     if method == "rooms.messages":
