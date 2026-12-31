@@ -62,6 +62,19 @@ test("a glide is drawn at every frame, takes its last step once and stops where 
   expect([put.mock.calls.length, done.mock.calls.length]).toEqual([drawn, 0]);
 });
 
+test("a glide goes on where it stood when the page was held up, and never jumps", () => {
+  const frames: FrameRequestCallback[] = [], steps: number[] = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(step => frames.push(step));
+  glide(0, 90, 0, x => steps.push(x), () => {});
+  let now = performance.now();
+  const next = (after: number): number => { now += after; frames.shift()!(now); return steps[steps.length - 1]! - steps[steps.length - 2]!; };
+  for (let i = 0; i < 5; i++) next(16);
+  const usual = next(16), held = next(400);
+  expect(held).toBeLessThan(usual * 4);
+  expect(steps[steps.length - 1]).toBeLessThan(90);
+  vi.restoreAllMocks();
+});
+
 test("the speed follows the last moves and is gone once the fingers rest", () => {
   const speed = speedometer();
   speed.reset();

@@ -1,7 +1,7 @@
 import type { MainEvent } from "./types";
 import { reducedMotion } from "./ui";
 
-const LIFTED = "raphael:fingers-lifted", RESTS_MS = 60, STEEPEST = 4, CARRY = 1, LEAVES = 0.3, SETTLES = 0.2;
+const LIFTED = "raphael:fingers-lifted", RESTS_MS = 60, STEEPEST = 4, CARRY = 1, LEAVES = 0.3, SETTLES = 0.2, LONGEST_STEP_MS = 32;
 export const GLIDE_MS = 340;
 
 export const trackpad: { down: boolean | null; touch: number } = { down: null, touch: 0 };
@@ -29,16 +29,16 @@ function bezier(time: number, pace: number): number {
 }
 
 export function glide(from: number, to: number, speed: number, put: (x: number) => void, done: () => void): () => void {
-  const ms = reducedMotion() ? 0 : GLIDE_MS, start = performance.now();
   const pace = to === from ? 0 : Math.max(-CARRY, Math.min(STEEPEST, speed * GLIDE_MS / (to - from)));
-  let frame = 0;
+  let frame = 0, last = performance.now(), time = reducedMotion() ? 1 : 0;
   const step = (now: number): void => {
-    const time = ms ? Math.max(0, (now - start) / ms) : 1;
+    time += Math.max(0, Math.min(now - last, LONGEST_STEP_MS)) / GLIDE_MS;
+    last = now;
     if (time >= 1) { put(to); done(); return; }
     put(from + (to - from) * bezier(time, pace));
     frame = requestAnimationFrame(step);
   };
-  step(start);
+  step(last);
   return () => cancelAnimationFrame(frame);
 }
 
