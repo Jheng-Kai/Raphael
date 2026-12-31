@@ -335,6 +335,10 @@ async def test_only_verified_files_of_the_visible_report_can_be_read(session, tm
     file = tmp_path / "results.txt"
     file.write_text("Sunday")
     digest = store.verify_artifact(child, "sample", file, workspace=tmp_path.resolve(), mime="text/plain")
+    copy = tmp_path / "copies" / file.name
+    copy.parent.mkdir()
+    copy.write_text("Sunday")
+    store.verify_artifact(child, "copied", copy, workspace=tmp_path.resolve(), mime="text/plain")
     store.finish(child, "done", prefix="", text="Details", detail=None, reason=None)
     with app._conn:
         message = app._conn.execute(

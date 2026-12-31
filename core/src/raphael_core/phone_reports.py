@@ -22,6 +22,7 @@ def deliveries(row):
         return
     evidence = [item for item in task.get("evidence", ())
                 if item.get("verdict") == "verified" and item.get("kind") == "artifact" and item.get("uri")]
+    shown = set()
     for item in evidence[-4:]:
         if (not item.get("workspace") or item.get("task_id") != task["task_id"] or not item.get("id")
                 or not re.fullmatch(r"[0-9a-f]{64}", item.get("digest") or "")):
@@ -30,6 +31,9 @@ def deliveries(row):
         name = phone_lines.name(path.name)
         if path.is_absolute() or ".." in path.parts or not name or ":" in name or name in (".", ".."):
             continue
+        if (name, item["digest"]) in shown:
+            continue
+        shown.add((name, item["digest"]))
         identity = (row["room_id"], row["thread_id"], row["id"], task["task_id"], item["id"], item["digest"])
         key = hashlib.sha256(":".join(map(str, identity)).encode()).hexdigest()
         mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
