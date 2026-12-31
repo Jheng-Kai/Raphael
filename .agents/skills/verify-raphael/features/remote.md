@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-R-REMOTE-01 through R-REMOTE-12 cover pairing, removal, sleep prevention, private and group messages, search, member profiles, routines, delivered files, one-time answers, streaming dictation, the member computer viewer, shared preferences, model choices, tasks, side chats and the contract examples. The phone app itself is a repository of its own and reads the link crate and its examples from here.
+R-REMOTE-01 through R-REMOTE-15 cover pairing, removal, sleep prevention, private and group messages, search, member profiles, routines, delivered files, one-time answers, streaming dictation, the member computer viewer, shared preferences, model choices, tasks, side chats, the lines between messages, message actions and the contract examples. The phone app itself is a repository of its own and reads the link crate and its examples from here.
 
 ## How to get to it (user POV)
 
@@ -29,3 +29,5 @@ Check viewer_available in conversations.list before opening the member computer 
 With Settings open, change the owner name on the paired phone and then in the window. Disconnect the phone, edit again and reconnect. Check the latest name and that the two devices keep their own appearance. Choose a member model and thinking level in the composer. Check an unavailable choice cannot connect a provider.
 
 Start, skip, like and dismiss ideas in Tasks. Open a running task, its own conversation and a completed result. Check an answer routes to the waiting step. Open a private side chat from a quote, reply and check the count. Mark a group unread. Search for a routine or a file from a later library page. Check a removed delivery cannot be read again.
+
+Hand work to a colleague, start a helper, let a member answer another and leave a command running. Compare the lines and their places with the window, before and after the work ends. Open the helper's page and the exchange. Only names, states, counts and times stand on the phone. Queue two messages, take one back and send the other now. Edit the last message, ask again and page through its versions. Change it on the computer first and check the phone's older edit is refused. Repeat in a side chat with a picture attached. In a group open the board and a file of the report, change the first responder and the roles.

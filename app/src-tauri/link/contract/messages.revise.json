@@ -1,0 +1,49 @@
+{
+  "method": "messages.revise",
+  "params": {
+    "member_id": 7,
+    "conversation_id": 42,
+    "turn_id": 91,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "action": "edit",
+    "request_id": "edit-1",
+    "text": "Sunday?",
+    "keep": [
+      0
+    ]
+  },
+  "result": {
+    "turn_id": 91,
+    "redelivered": false
+  },
+  "examples": [
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "turn_id": 91,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "action": "regenerate",
+        "request_id": "retry-1"
+      },
+      "result": {
+        "turn_id": 91,
+        "redelivered": false
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "turn_id": 91,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "action": "continue",
+        "request_id": "resume-1"
+      },
+      "result": {
+        "turn_id": 92,
+        "redelivered": false
+      }
+    }
+  ]
+}

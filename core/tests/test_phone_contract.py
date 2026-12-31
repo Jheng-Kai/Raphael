@@ -7,7 +7,7 @@ import pytest
 from agent.test_service import until
 from raphael_core.agent.ledger import Ledger
 from raphael_core.app import App
-from raphael_core.phone_rooms import listed_room
+from raphael_core.phone_rooms import directory
 from raphael_core.phone_views import member_view, members_view, message_view, turn_view
 from raphael_core.protocol import RpcError
 from raphael_core.services.attachments import Attachment
@@ -37,14 +37,15 @@ def test_phone_receives_the_stored_avatar_and_localizes_its_own_activity():
     assert member_view({"id": 0, "avatar": ""}) == {"id": 0, "avatar": ""}
 
 
-def test_the_room_list_shares_pin_and_visibility_only_when_present():
+def test_the_room_list_shares_places_and_roles_but_no_instructions():
     room = dict(id=5, name="Ferry & rail", member_ids=[7, 8], is_team=0, membership_state="ready",
                 preview="Try the night ferry.", preview_member_id=7, last_at=1900000000099, unread=True,
-                unread_kind="message", waiting=False, first_unread_id=72, read_message_id=70, roles={"7": "private"})
-    assert "pinned" not in listed_room(room, 8) and "hidden" not in listed_room(room, 8)
-    result = listed_room(dict(room, pinned=1, hidden=0), 8)
+                unread_kind="message", waiting=False, pinned=1, hidden=0, default_responder="member:7", group_id=1, instructions="private",
+                roles={"7": "moderator", "8": "private", "9": "pro"})
+    result = dict(directory(room), root_thread_id=8, first_unread_id=72, read_message_id=70)
     assert {"rooms": [result]} == sample("rooms.list")["result"]
     assert result["pinned"] is True and result["hidden"] is False
+    assert directory(dict(room, default_responder="member:9"))["default_responder"] == "auto"
 
 
 def test_the_phone_gets_no_step_that_the_window_keeps_out_of_the_chat():
@@ -234,7 +235,7 @@ async def test_member_page_limits_routines_and_capabilities_to_display_fields(ph
     skills = await call("members.skills.list", member_id=0)
     assert skills["commands"] == [command]
     assert skills.keys() == sample("members.skills.list")["result"].keys()
-    assert all(set(row) <= {"name", "description"} for row in skills["skills"])
+    assert all(set(row) <= {"name", "description", "slash_name", "user_invocable"} for row in skills["skills"])
     assert "web_search" in skills["tools"]
 
 
@@ -839,7 +840,15 @@ async def test_phone_side_chats_keep_private_scope_and_count_each_reply_once(pho
     target = dict(scope, chat_id=sent["chat_id"])
     reply = await call("agent.history.side.read", **target)
     expected = sample("agent.history.side.read")["result"]
-    expected["messages"][0].update(id=sent["id"], at_ms=sent["at_ms"])
+    message = reply["messages"][0]
+    assert message["turn_id"] > 0 and len(message["revision"]) == 64 and message["status"] == "done"
+    expected["messages"][0].update(id=sent["id"], at_ms=sent["at_ms"], turn_id=message["turn_id"],
+                                   revision=message["revision"], status="done")
+    assert message["answered_at_ms"] >= sent["at_ms"]
+    expected["messages"][0]["answered_at_ms"] = message["answered_at_ms"]
+    line, = message["messages"]
+    assert line["seq"] >= 0 and line["at_ms"] == message["answered_at_ms"]
+    expected["messages"][0]["messages"][0].update(at_ms=line["at_ms"], seq=line["seq"])
     assert reply == expected
     second = await call("agent.history.side.ask", **target, question="And tomorrow?", request_id="side-2")
     await answered(second["id"])
@@ -909,7 +918,7 @@ async def test_newest_phone_page_never_ends_at_only_computer_turns(phone):
     assert page["oldest"]
 
 
-async def test_a_question_closed_by_a_typed_reply_is_not_drawn_twice(phone):
+async def test_a_question_closed_by_a_typed_reply_says_so(phone):
     app, call = phone
     conversation = app.agent.conversations.main()
     history = app.agent._history
@@ -929,5 +938,523 @@ async def test_a_question_closed_by_a_typed_reply_is_not_drawn_twice(phone):
     assert questions.get(card["id"])["result"]["by"] == "message"
     page = await call("agent.history.list", member_id=0, conversation_id=conversation)
     row, = page["turns"]
-    assert not row.get("owner_questions")
+    closed, = row["owner_questions"]
+    assert closed["state"] == "answered" and closed["result"]["by"] == "message"
     assert row["messages"][0]["text"] == "When?"
+
+
+def conversation_turn(**fields):
+    return {**dict(id=91, member_id=7, conversation_id=42, created_at_ms=1900000000000, source="app",
+                   status="done", route="answer", question="When?", text="Friday", messages=[], attachments=[]), **fields}
+
+
+async def test_phone_history_pages_and_rechecks_only_public_exchange_receipts(phone):
+    app, call = phone
+    history = app.agent._history
+    conversation = app.agent.conversations.main()
+    args = dict(member_id=0, conversation_id=conversation)
+    fields = dict(question="Private request", text="Private response", status="done", prefix="", source="member",
+                  route="exchange", detail="Private rationale", **args)
+    key = history.add(session_id="private-receipt", peer_id=5, **fields)
+    history.add_message(key, "reply", "Private wording")
+    silent = history.add(session_id="private-silent", **fields)
+    side = history.add(session_id="private-side", **dict(fields, source="side", peer_id=7))
+    last = history.add(session_id="app", **dict(fields, source="app", route="answer", question="When?", text="Friday"))
+    page = await call("agent.history.list", **args, limit=1)
+    assert [row["id"] for row in page["turns"]] == [last]
+    assert not page["oldest"] and page["next_before_id"] == key + 1
+    previous = await call("agent.history.list", **args, before_id=page["next_before_id"])
+    receipt, = previous["turns"]
+    assert previous["oldest"] and receipt["id"] == key and receipt["peer_id"] == 5
+    assert receipt["exchange"]["state"] == "done" and receipt["exchange"]["count"] == 2
+    assert "private" not in json.dumps(receipt).lower()
+    assert await call("cache.removed", turn_ids=[key, silent, side]) == {"turn_ids": [silent, side]}
+    change = await call("agent.history.list", **args, after_id=last, turn_ids=[key])
+    assert change["turns"] == [receipt] and not change["removed_ids"]
+    assert not (await call("messages.search", query="wording"))["hits"]
+    for method, params in (("agent.history.list", {**args, "around_id": key}), ("agent.history.stop", {"turn_id": key})):
+        with pytest.raises(RpcError):
+            await call(method, **params)
+
+
+def test_exchange_has_no_inner_content_even_when_waiting():
+    turn = conversation_turn(scope="exchange", peer_id=8, source="member", route="exchange", status="running",
+                             session_id="internal", quote={"text": "internal"}, attachments=[{"id": "internal"}],
+                             permissions=[{"id": "internal", "state": "pending"}], task={"progress": "internal"},
+                             messages=[{"seq": 5, "kind": "progress", "text": "internal", "at_ms": 1900000000005}])
+    assert turn_view(turn) == dict(id=91, member_id=7, conversation_id=42, created_at_ms=1900000000000,
+                                   scope="exchange", source="member", peer_id=8, status="running", route="exchange",
+                                   separate=True, exchange=dict(state="waiting", count=1, finished_at_ms=1900000000005),
+                                   cards=[dict(open_computer=True, title_key="cards.waiting", params={},
+                                               kind="permission", state="pending")])
+    assert "internal" not in json.dumps(turn_view(turn))
+
+
+def test_phone_lines_keep_only_people_states_counts_and_times():
+    hand = dict(task_id=5, member_id=8, member_name="Mira", from_member_id=7, work_turn_id=92,
+                state="done", request="hidden request", result="", evidence=[{"kind": "artifact", "uri": "/hidden"}],
+                created_at_ms=1900000000000, finished_at_ms=1900000002000)
+    delegate = dict(task_id=7, name="Scout", created_at_ms=1900000000001, state="running", waiting_owner=1, model="hidden")
+    events = [dict(kind="event", text=json.dumps(dict(type="subagent", name="Reed", key="hidden", state=state,
+                  model="hidden")), seq=i, at_ms=1900000000000 + i) for i, state in enumerate(("running", "done"), 2)]
+    result = turn_view(conversation_turn(handoffs=[hand, dict(hand, own_work=True)], delegates=[delegate], messages=events,
+                       drafts=[{"mode": "handed", "holder_id": 8, "holder_name": "Mira", "body": "hidden"}]))
+    assert "cards" not in result and "hidden" not in json.dumps(result)
+    assert result["handoffs"] == [dict(task_id=5, member_id=8, member_name="Mira", from_member_id=7, work_turn_id=92,
+                                       state="done", count=2, created_at_ms=1900000000000, finished_at_ms=1900000002000)]
+    assert result["delegates"] == [dict(task_id=7, name="Scout", created_at_ms=1900000000001,
+                                        state="running", waiting_owner=1),
+                                   dict(name="Reed", state="done", created_at_ms=1900000000002)]
+    assert result["forwarded"] == [dict(holder_id=8, holder_name="Mira")]
+    assert result == sample("agent.history.list")["examples"][2]["result"]["turns"][0]
+
+
+def test_unknown_worker_fields_and_paths_do_not_become_receipts():
+    hand = dict(task_id=3, member_id=8, member_name="/private/hidden", work_turn_id=92,
+                state="hidden", request="hidden", result="hidden", waiting_owner="hidden", created_at_ms=["hidden"])
+    turn = conversation_turn(source="worker", peer_id=8, route="worker", question="hidden", handoffs=[hand],
+                             delegates=[dict(name="folder/hidden", task_id=4, state="running")])
+    result = turn_view(turn)
+    assert "hidden" not in json.dumps(result)
+    assert result["exchange"]["count"] == 2 and result["text"] == "Friday"
+    assert result["handoffs"] == [dict(task_id=3, member_id=8, work_turn_id=92, state="failed", count=1)]
+
+
+def test_receipts_and_hidden_or_duplicate_cards_are_not_decisions():
+    turn = conversation_turn(source="connector", resumed_apps=["mail"], resumed_app_names=["Mail"],
+                             resumed_secrets=["Desk"], resumed_computers=["Browser"], computers=[dict(state="done")],
+                             routine={"id": 7, "prompt": "hidden"}, task_step={"task_id": 8, "member_name": "Mira", "path": "hidden"},
+                             owner_questions=[dict(kind="connect_app", state="asked", card_id="a"),
+                                              dict(kind="request_secret", state="answered")],
+                             connectors=[{"id": "a", "state": "connected", "secret": "hidden"}])
+    result = turn_view(turn)
+    assert len(result["cards"]) == 1 and result["cards"][0]["title_key"] == "brains.signinFirst"
+    assert result["routine"] == {"id": 7} and result["task_step"] == {"task_id": 8, "member_name": "Mira"}
+    assert result["resumed_apps"] == ["Mail"] and result["resumed_secrets"] == ["Desk"]
+    assert "hidden" not in json.dumps(result) and "Browser" not in json.dumps(result)
+    live = turn_view(conversation_turn(status="running", connectors=[{"suggested": True}], templates=[{}],
+                                       drafts=[{"mode": "card"}], pages=[{}], pairings=[{}]))
+    assert "cards" not in live and "drafts" not in live
+
+
+def test_phone_projects_only_published_files_options_and_receipts():
+    def line(seq, kind, **data):
+        return dict(kind=kind, seq=seq, at_ms=seq, text=json.dumps(data))
+
+    old = line(1, "media", draft=True, attachment={"id": "old"})
+    new = line(2, "media", draft=True, attachment={"id": "new"}, replaces=["old"])
+    next_step = line(4, "event", type="next_step", question="Continue?", options=["Yes", "No"], prompt="hidden")
+    items = [old, new, dict(kind="reply", text="Ready", seq=3, at_ms=3), next_step,
+             line(5, "event", type="next_step", question="More?", options=["a", "b", "c"]),
+             line(6, "event", type="computer_woke"), line(7, "event", type="meeting", name="No room")]
+    assert not turn_view(conversation_turn(messages=items[:2], status="running"))["messages"]
+    messages = turn_view(conversation_turn(messages=items))["messages"]
+    assert [item["seq"] for item in messages] == [2, 3, 4]
+    assert messages[-1]["next_step"] == {"question": "Continue?", "options": ["Yes", "No"]}
+
+
+async def test_an_edited_turn_has_read_only_public_versions(phone):
+    app, call = phone
+    history = app.agent._history
+    fields = dict(source="app", route="answer", status="done", question="Friday?", text="Yes", detail="hidden", prefix="")
+    turn = history.add(session_id="hidden", **fields)
+    history.add_message(turn, "reply", "The early ferry")
+    version = history.snapshot(history.get(turn), 1)
+    new = history.add(session_id="edited", versions=[version], **dict(fields, question="Sunday?", text="No"))
+    page = await call("agent.history.list", member_id=0, after_id=turn, turn_ids=[new])
+    current, = page["turns"]
+    assert current["versions"] == current["version"] == 2
+    old, = current["previous"]
+    assert old["version"] == 1 and old["question"] == "Friday?" and old["text"] == "Yes"
+    assert old["messages"][0]["text"] == "The early ferry"
+    assert "hidden" not in json.dumps(old) and "session_id" not in old
+
+
+async def test_a_workers_inner_request_cannot_be_searched(phone):
+    app, call = phone
+    history = app.agent._history
+    key = history.add(session_id="handed", source="worker", peer_id=8, route="worker", status="done",
+                      question="Internal timetable request", text="The ferry leaves", prefix="")
+    assert (await call("messages.search", query="timetable"))["hits"] == []
+    assert (await call("messages.search", query="ferry"))["hits"][0]["turn_id"] == key
+
+
+async def test_a_waiting_owner_question_names_the_private_conversation_it_belongs_to(phone):
+    app, call = phone
+    conversation = app.agent.conversations.main()
+    key = app.agent._history.add(session_id="asked", source="app", route="answer", status="running",
+                                 question="Plan a day", text="", prefix="", conversation_id=conversation)
+    store = app.background._store
+    task = store.create(session_id="asked", language="en", text="Which day?")
+    with app._conn:
+        app._conn.execute("UPDATE worker_tasks SET turn_id=?,member_id=0 WHERE id=?", (key, task))
+    app.background.owner_questions.open(store.get(task), "ask_owner", {"question": "Which day?", "options": ["Friday"]})
+    card, = (await call("background.waiting.list"))["waiting"]
+    assert card["conversation_id"] == conversation and card["turn_id"] == key
+
+
+async def test_running_commands_send_only_the_count_for_this_conversation(tmp_path, monkeypatch):
+    app = App(data_dir=tmp_path / "data", memory_dir=tmp_path / "memory", fake_llm=True)
+    try:
+        conversation = app.agent.conversations.main()
+        rows = [{"id": 1234, "description": "internal working folder"}, {"id": 5678, "description": "private arguments"}]
+        monkeypatch.setattr(app.background, "command_lines", lambda c: {"commands": rows} if c == conversation else {})
+        async def page(**paging):
+            return await app.call("remote.call", {"peer": "example", "method": "agent.history.list",
+                                  "params": {"member_id": 0, "conversation_id": conversation, **paging}})
+        result = await page()
+        assert result == {"oldest": True, "turns": [], "running_commands": 2}
+        assert (await page(after_id=0))["running_commands"] == 2
+        rows.clear()
+        assert "running_commands" not in await page(after_id=0)
+    finally:
+        await app.aclose()
+
+
+async def test_room_handoffs_and_reports_share_only_message_metadata(phone, monkeypatch):
+    app, call = phone
+    member = (await call("members.create", name="Mira"))["member"]["id"]
+    conversation = app.agent.conversations.main(member)
+    key = app.agent._history.add(session_id="room-work", question="internal question", route="worker", text="Shared answer", status="done",
+                                 prefix="", source="worker", member_id=member, conversation_id=conversation)
+    task = dict(member_id=member, member_name="Mira", from_member_id=0, task_id=9, work_turn_id=key,
+                conversation_id=conversation, state="done", title="internal task", request="internal question",
+                result="internal answer", created_at_ms=12, finished_at_ms=18, after_room_message_id=21,
+                evidence=[{"kind": "artifact", "uri": "/private/results"}], source_turn_id=4)
+    own = {**task, "task_id": 10, "own_work": True, "state": "running", "result": ""}
+    report = dict(id=33, member_id=member, arrival_id=22, thread_id=8, room_id=5, text="Public words",
+                  kind="report", created=19, status="done", report=task, attachments=[])
+
+    async def messages(params, *, page_size):
+        return dict(messages=[report], handoffs=[task, own], parent=None, exchange=None)
+
+    monkeypatch.setattr(app.rooms, "_messages", messages)
+    page = await call("rooms.messages", room_id=5, thread_id=8)
+    hand, work = page["handoffs"]
+    assert hand["count"] == 2 and hand["after_room_message_id"] == 21
+    assert work["own_work"] and work["conversation_id"] == conversation
+    assert page["messages"][0]["report"]["task_id"] == 9 and page["messages"][0]["text"] == "Public words"
+    assert all(word not in json.dumps(page) for word in ("internal", "/private/", "evidence", "request", "result"))
+    own.update(work_turn_id=key + 100, conversation_id=conversation + 2)
+    page = await call("rooms.messages", room_id=5, thread_id=8)
+    assert "conversation_id" not in page["handoffs"][1]
+
+
+async def test_room_receipts_hide_internal_routing_and_keep_visible_failures(phone, monkeypatch):
+    app, call = phone
+    intent = dict(id=3, origin_message_id=7, recipient_id=2, recipient_name="Ada", state="blocked", reason="owner",
+                  source_message_id=14, turn_id=23, routing="private")
+    exchange = dict(origin_message_id=7, state="running", reply_intents=[intent, {**intent, "state": "queued"},
+                    {**intent, "id": 4, "recipient_name": "/private/name", "reason": "private error text"}])
+    turn = conversation_turn(scope="room", status="running", text="", permissions=[{"state": "pending"}])
+    message = dict(id=20, origin_message_id=7, room_id=5, thread_id=8, member_id=2, text="", attachments=[],
+                   status="running", turn=turn)
+    async def messages(params, *, page_size):
+        return dict(messages=[message], parent=None, exchange=exchange)
+    monkeypatch.setattr(app.rooms, "_messages", messages)
+    page = await call("rooms.messages", room_id=5, thread_id=8)
+    assert page["messages"][0]["waiting_at_card"] is True and page["messages"][0]["origin_message_id"] == 7
+    assert page["exchange"]["reply_intents"] == [
+        dict(id=3, origin_message_id=7, recipient_id=2, recipient_name="Ada", state="blocked", reason="owner"),
+        dict(id=4, origin_message_id=7, recipient_id=2, state="blocked", reason="worker")]
+    assert "private" not in json.dumps(page)
+
+
+async def test_phone_page_reaches_an_older_turn_with_newer_lines(phone):
+    app, call = phone
+    conversation = app.agent.conversations.main()
+    args = dict(member_id=0, conversation_id=conversation)
+    fields = dict(question="Hello", text="", status="done", prefix="", route="answer", source="app", **args)
+    history = app.agent._history
+    first = history.add(session_id="one", **fields)
+    history.add_message(first, "reply", "Before")
+    hidden = history.add(session_id="two", **dict(fields, source="panel"))
+    last = history.add(session_id="three", **dict(fields, route="owner_input", question="And next week?"))
+    history.add_message(hidden, "reply", "Never shown")
+    params = dict(**args, limit=1)
+    latest = await call("agent.history.list", **params)
+    assert latest.get("continues") is not True
+    history.add_message(first, "reply", "After")
+    latest = await call("agent.history.list", **params)
+    assert latest["continues"] is True
+    assert latest["next_before_id"] == first + 1
+    previous = await call("agent.history.list", **params, before_id=latest["next_before_id"])
+    assert previous["oldest"] and "continues" not in previous
+    turn, = previous["turns"]
+    assert turn["id"] == first and turn["messages"][-1]["after_turn_id"] == last
+    history.add(session_id="four", **dict(fields, question="A new conversation"))
+    page = await call("agent.history.list", **params)
+    assert page.get("continues") is not True
+
+
+def test_phone_public_changes_keep_the_headline_and_withhold_the_detail():
+    turn = conversation_turn(text="Renamed to Explorer", detail="Internal account information")
+    renamed = turn_view(turn)
+    assert renamed["notice"] == {"title_key": "members.renamedNotice", "params": {"p0": "Explorer"}}
+    assert "detail" not in renamed and "Internal" not in json.dumps(renamed)
+    assert "notice" not in turn_view(dict(turn, detail=turn["text"]))
+    assert "notice" not in turn_view(dict(turn, status="running"))
+    created = turn_view(dict(turn, text="Created Guide"))
+    assert created["settled"] is True and "Internal" not in json.dumps(created)
+
+
+def test_phone_hides_the_private_work_log_and_its_arguments():
+    turn = conversation_turn(messages=[
+        dict(kind="thinking", seq=1, after_turn_id=95, at_ms=1900000000001, text="Internal reasoning"),
+        dict(kind="event", seq=2, after_turn_id=96, at_ms=1900000000002, text='{"type":"tool","arguments":"Internal arguments"}'),
+        dict(kind="progress", seq=3, after_turn_id=97, at_ms=1900000000003, text="Reading the timetable"),
+        dict(kind="reply", seq=4, after_turn_id=98, at_ms=1900000000004, text="The ferry leaves at noon"),
+    ])
+    result = turn_view(turn)
+    assert "Internal" not in json.dumps(result)
+    assert result["messages"][-2:] == turn["messages"][-2:]
+    assert result["messages"][0] == dict(kind="thinking", seq=1, after_turn_id=95, at_ms=1900000000001)
+
+
+def test_phone_owner_reviews_and_report_links_have_their_own_place():
+    turn = conversation_turn(review={"id": "review"}, permissions=[{"id": "review", "state": "pending"}],
+                             pages=[dict(id="report", kind="report", title="Ferries", source="Internal"),
+                                    dict(id="widget", kind="page", title="Timetable", content="Internal")])
+    result = turn_view(turn)
+    assert result["cards"] == [dict(open_computer=True, title_key="page.kind", params={}, report="Ferries"),
+                               dict(open_computer=True, title_key="page.kind", params={}, title="Timetable")]
+    assert "Internal" not in json.dumps(result)
+    assert "report" not in turn_view(dict(turn, pages=[dict(kind="report", title="/Internal/private")]))["cards"][0]
+
+
+def test_phone_history_never_sends_unsafe_failure_details_or_repeats_the_failed_line():
+    turn = conversation_turn(status="error", text="Internal model error", failure={"kind": "network"},
+                             unfinished_cause="connection", messages=[
+                                 dict(kind="reply", seq=1, text="Partial words"),
+                                 dict(kind="reply", seq=2, text="Internal model error")])
+    safe = turn_view(turn)
+    assert safe["failure"]["title_key"] == "agent.unfinished.connection"
+    assert safe["messages"] == [turn["messages"][0]]
+    assert "Internal" not in json.dumps(safe)
+
+
+def test_computer_cards_send_display_names_without_any_actions_or_setup_details():
+    turn = conversation_turn(connectors=[dict(name="Mail", url="Internal", id="Internal")],
+                             secrets=[dict(name="Guide", secret="Internal", key=True, state="pending")],
+                             pairings=[dict(platform="telegram", who="Internal", code="Internal")],
+                             connection_proposals=[dict(fields=dict(name="Maps", command="Internal", args=["Internal"]))],
+                             templates=[dict(name="Explorer", findings=[dict(path="Internal")])],
+                             drafts=[dict(mode="card", kind="email", state="draft", body="Internal", offer=dict(name="Leo"))])
+    result = turn_view(turn)
+    assert "Internal" not in json.dumps(result) and "drafts" not in result
+    assert all(card["open_computer"] for card in result["cards"])
+    assert [card.get("title") or card["title_key"] for card in result["cards"]] == [
+        "Mail", "Maps", "cards.keyTitle", "cards.pairTitle", "Explorer", "mail.title", "mail.handover"]
+    assert result["cards"][-1]["params"] == {"p0": "Leo"}
+
+
+def test_an_interruption_and_an_earlier_edit_match_the_phone_contract():
+    from raphael_core.remote import history_view
+
+    stamp = 1900000000000
+    old = conversation_turn(scope="private", version=1, question="When?", text="Friday")
+    edit = conversation_turn(scope="private", version=2, versions=2, question="What time on Friday?", text="At noon",
+                             messages=[dict(seq=1, kind="reply", at_ms=stamp + 5, after_turn_id=93, text="At noon"),
+                                       dict(seq=2, kind="event", at_ms=stamp + 6, after_turn_id=93,
+                                            text=json.dumps(dict(type="next_step", question="Check availability?", options=["Yes", "No"])))])
+    agent = SimpleNamespace(_gate=None, _confirmations=SimpleNamespace(pending=lambda _: None), turn=lambda _: edit,
+                            _history=SimpleNamespace(version_view=lambda *_: old))
+    owner = conversation_turn(id=92, route="owner_input", question="In the afternoon", text="", read_id=93, created_at_ms=stamp + 1)
+    exchange = conversation_turn(id=93, source="member", peer_id=8, scope="exchange", route="exchange", created_at_ms=stamp + 2)
+    queued = conversation_turn(id=94, question="And on Saturday?", status="queued", queue_seq=2, steering=True,
+                               text="", created_at_ms=stamp + 3)
+    rows = [turn_view(queued), turn_view(exchange), turn_view(owner), history_view(agent, edit, {})]
+    pages = sample("agent.history.list")["examples"]
+    page, = (example["result"] for example in pages if example["result"].get("continues"))
+    assert page == dict(oldest=False, next_before_id=92, continues=True, turns=rows[:3], running_commands=1)
+    assert next(example["result"] for example in pages if example["params"].get("before_id") == 92) == dict(
+        oldest=True, turns=rows[3:], running_commands=1)
+
+
+def test_room_work_and_interleaved_replies_match_the_phone_contract():
+    from raphael_core.phone_rooms import page_view
+
+    task = dict(task_id=5, work_turn_id=92, member_id=8, member_name="Mira", from_member_id=7, state="running",
+                created_at_ms=1900000000000, request="Look up the afternoon ferry", after_room_message_id=72)
+    intent = dict(id=8, origin_message_id=72, state="blocked", recipient_id=8, recipient_name="Mira", reason="revoked")
+    reply = dict(id=74, room_id=5, thread_id=8, arrival_id=75, status="running", member_id=7, created=1900000000002,
+                 attachments=[], origin_message_id=72, text="",
+                 turn=conversation_turn(scope="room", status="running", messages=[
+                     dict(kind="reply", seq=1, text="The afternoon ferry"), dict(kind="progress", seq=2, text="Checking fares")]))
+    app = SimpleNamespace(agent=SimpleNamespace(_gate=None, _confirmations=SimpleNamespace(pending=lambda _: None)))
+    projected = page_view(app, dict(messages=[reply], handoffs=[task], exchange=dict(
+        origin_message_id=72, state="running", reply_intents=[intent])), {})
+    assert projected == next(example["result"] for example in sample("rooms.messages")["examples"] if "handoffs" in example["result"])
+
+
+def test_a_resumed_turn_keeps_safe_current_card_data_separate_until_its_words_are_shown():
+    turn = conversation_turn(status="running", pages=[dict(title="Ferry prices", path="Internal", html="Internal")],
+                             pairings=[dict(platform="telegram", code="Internal")],
+                             drafts=[dict(mode="card", kind="email", state="draft", body="The afternoon sailing",
+                                          subject="Ferry", **{"from": {"name": "Office", "provider": "Internal"}})])
+    view = turn_view(turn)
+    assert "cards" not in view and "drafts" not in view
+    assert "Internal" not in json.dumps(view)
+    cards = view["deferred"]
+    assert cards["drafts"][0]["body"] == "The afternoon sailing"
+    assert any(card.get("title") == "Ferry prices" for card in cards["cards"])
+    assert all(card.get("open_computer") for card in cards["cards"])
+    settled = turn_view(dict(turn, status="done"))
+    assert all(settled[key] == value for key, value in cards.items())
+    assert "deferred" not in settled
+
+
+async def test_a_whole_page_of_panel_and_side_messages_does_not_hide_the_last_private_reply(phone):
+    app, call = phone
+    history = app.agent._history
+    conversation = app.agent.conversations.main()
+    fields = dict(question="Hello", text="Hi", status="done", prefix="", route="answer", conversation_id=conversation)
+    first = history.add(session_id="one", source="app", **fields)
+    for index in range(6):
+        history.add(session_id=f"subthread-{index}", source="side" if index % 2 else "panel", **fields)
+    page = await call("agent.history.list", member_id=0, conversation_id=conversation, limit=2)
+    assert page["oldest"] and [row["id"] for row in page["turns"]] == [first]
+
+
+async def test_phone_delta_removes_a_requested_turn_outside_its_visible_history(phone):
+    app, call = phone
+    history = app.agent._history
+    args = dict(member_id=0, conversation_id=app.agent.conversations.main())
+    fields = dict(question="Hello", text="Hi", status="done", prefix="", route="answer", **args)
+    public = history.add(session_id="one", source="app", **fields)
+    hidden = history.add(session_id="two", source="panel", **fields)
+    later = history.add(session_id="three", source="app", **fields)
+    page = await call("agent.history.list", **args, after_id=public, turn_ids=[public, hidden])
+    assert [row["id"] for row in page["turns"]] == [later, public]
+    assert page["removed_ids"] == [hidden]
+
+
+async def test_phone_delta_tracks_interrupted_work_and_closed_pages_in_the_window_store(phone):
+    app, call = phone
+    history = app.agent._history
+    args = dict(member_id=0, conversation_id=app.agent.conversations.main())
+    fields = dict(question="Hello", text="", status="running", prefix="", route="answer", source="app", **args)
+    first = history.add(session_id="work", **fields)
+    history.add_message(first, "reply", "One option")
+    opened = await call("agent.history.list", **args)
+    assert opened["turns"][0]["messages"][0]["text"] == "One option"
+    rows = []
+    for index in range(8):
+        key = history.add(session_id=f"input-{index}", **dict(fields, status="done", route="owner_input",
+                          question=f"Check day {index}"))
+        history.add_message(first, "reply", f"On day {index}")
+        rows.append(key)
+    history.resolve(first, status="done", text="On day 7", prefix="")
+    history.resolve(rows[1], status="withdrawn", text="", prefix="")
+    after = first
+    seen = {}
+    while True:
+        page = await call("agent.history.list", **args, after_id=after, turn_ids=[first, rows[1]], limit=3)
+        assert page["removed_ids"] == [rows[1]]
+        seen.update((row["id"], row) for row in page["turns"])
+        if not page["has_more"]:
+            break
+        assert after < page["next_after_id"]
+        after = page["next_after_id"]
+    assert seen.keys() == {first, *rows} - {rows[1]}
+    assert seen[first]["status"] == "done"
+    assert [line["after_turn_id"] for line in seen[first]["messages"][1:]] == rows
+    assert (await app.call("agent.history.list", args))["turns"][-1]["text"] == seen[first]["text"]
+
+
+def test_phone_thread_boundaries_survive_without_private_event_text():
+    messages = [
+        dict(kind="event", seq=1, after_turn_id=94, text='{"type":"context_compacted","detail":"private data"}'),
+        dict(kind="event", seq=2, after_turn_id=96, text='{"type":"action","arguments":"private data"}'),
+    ]
+    result = turn_view(conversation_turn(question="", text="", messages=messages))
+    assert not result["messages"] and "private data" not in json.dumps(result)
+    assert result["thread_anchor"] is True
+    assert result["last_after_turn_id"] == 96 and result["inline_after_turn_ids"] == [94]
+    assert "thread_anchor" not in turn_view(conversation_turn(question="", text=""))
+
+
+def test_exchange_cards_keep_only_public_headings_and_states():
+    private = "private data"
+    permission = dict(id=private, source="ask", state="allowed", kind="tool", after_seq=3,
+                      facts=dict(area="computer", action="command", description=private, command=private))
+    question = dict(kind="ask_owner", state="answered", id=private, turn_id=91, question=private, result=dict(answer=private))
+    row = conversation_turn(scope="exchange", source="member", route="exchange", peer_id=8, question=private, text=private,
+                            permissions=[permission, dict(permission, state="cancelled")], owner_questions=[question],
+                            connectors=[dict(name="Calendar", app="calendar", secret=private, state="pending")],
+                            secrets=[dict(name="Mail", secret=private, key=True, state="pending")],
+                            computers=[dict(id=private, state="control"), dict(state="ended")])
+    result = turn_view(row)
+    assert private not in json.dumps(result)
+    assert [c.get("kind") or c.get("title") or c.get("title_key") for c in result["cards"]] == [
+        "ask_owner", "Calendar", "cards.keyTitle", "members.panelTab.computer", "permission"]
+    assert all(c["open_computer"] and "id" not in c and "digest" not in c for c in result["cards"])
+    assert result["cards"][0]["state"] == "answered"
+    assert result["cards"][-1]["state"] == "allowed" and result["cards"][-1]["area"] == "computer"
+    waiting = turn_view(dict(row, permissions=[dict(permission, state="pending", digest=private)]))
+    assert private not in json.dumps(waiting)
+    assert waiting["cards"][-1]["state"] == "pending"
+
+
+def test_an_unavailable_decision_cannot_copy_an_unknown_area_or_command():
+    card = dict(id="private data", state="pending", kind="tool", digest="private data",
+                facts=dict(area="private data", action="command", command="private data"))
+    result = turn_view(conversation_turn(status="confirm", permissions=[card]))
+    assert "private data" not in json.dumps(result)
+    assert result["cards"] == [{"open_computer": True, "title_key": "cards.waiting", "params": {},
+                                "kind": "permission", "state": "pending"}]
+
+
+def test_private_receipts_and_hidden_boundaries_match_the_phone_contract():
+    exchange = conversation_turn(scope="exchange", source="member", peer_id=8, route="exchange", status="running",
+                                 question="Private", text="", connectors=[dict(name="Mail", state="pending", url="Private")])
+    running = conversation_turn(id=90, status="running", pages=[dict(title="Ferry fares", path="Private")])
+    event = conversation_turn(id=89, question="", text="", messages=[
+        dict(kind="event", seq=1, after_turn_id=91, text='{"type":"context_compacted","detail":"Private"}')])
+    rows = [turn_view(row) for row in (exchange, running, event)]
+    assert "Private" not in json.dumps(rows)
+    page, = (item["result"] for item in sample("agent.history.list")["examples"] if item["params"].get("limit") == 4)
+    assert page == dict(oldest=True, turns=rows)
+
+
+async def test_main_chat_gets_only_the_receipt_of_a_side_chat_consultation(phone):
+    app, call = phone
+    history = app.agent._history
+    args = dict(member_id=0, conversation_id=app.agent.conversations.main())
+    fields = dict(question="Private request", text="Private answer", status="done", prefix="", source="side",
+                  route="exchange", scope="exchange", detail="Private notes", **args)
+    relay = history.add(session_id="side:private:3:session", peer_id=0, **fields)
+    panel = history.add(session_id="panel:private:3:session", **dict(fields, source="panel"))
+    history.add_message(relay, "reply", "Private words")
+    desktop = await app.call("agent.history.list", args)
+    assert [row["id"] for row in desktop["turns"]] == [relay]
+    page = await call("agent.history.list", **args)
+    assert [row["id"] for row in page["turns"]] == [relay]
+    line = page["turns"][0]
+    assert line["source"] == "side" and line["exchange"]["count"] == 2
+    assert "private" not in json.dumps(page).lower()
+    assert await call("cache.removed", turn_ids=[relay, panel]) == {"turn_ids": [panel]}
+    assert (await call("agent.history.list", **args, after_id=relay, turn_ids=[relay]))["turns"] == [line]
+    assert not (await call("messages.search", query="private"))["hits"]
+
+
+async def test_withdrawing_a_search_hit_before_loading_rejects_that_anchor(phone):
+    app, call = phone
+    history = app.agent._history
+    args = dict(member_id=0, conversation_id=app.agent.conversations.main())
+    fields = dict(question="Hello", text="Hi", prefix="", source="app", route="answer", **args)
+    history.add(session_id="earlier", status="done", **fields)
+    gone = history.add(session_id="gone", status="withdrawn", **fields)
+    assert await call("cache.removed", turn_ids=[gone]) == {"turn_ids": [gone]}
+    with pytest.raises(RpcError):
+        await call("agent.history.list", **args, around_id=gone)
+
+
+def test_handoff_times_and_note_state_do_not_reveal_what_the_members_said():
+    hand = dict(task_id=5, member_id=8, member_name="Mira", from_member_id=7, work_turn_id=92, state="done",
+                inform_only=True, request="Internal notice", result="Internal response", created_at_ms=1900000000000,
+                started_at_ms=1900000000002, finished_at_ms=1900000000003)
+    view = turn_view(conversation_turn(handoffs=[hand]))["handoffs"][0]
+    assert "Internal" not in json.dumps(view)
+    assert view["count"] == 1 and view["inform_only"]
+    assert view["started_at_ms"] == hand["started_at_ms"]

@@ -18,7 +18,19 @@
           "author": "Mira",
           "text": "Tickets for Friday"
         },
-        "attachments": []
+        "attachments": [],
+        "turn_id": 91,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": "done",
+        "answered_at_ms": 1900000003000,
+        "messages": [
+          {
+            "kind": "reply",
+            "text": "At 20:30.",
+            "seq": 1,
+            "at_ms": 1900000003000
+          }
+        ]
       }
     ],
     "reply_count": 1

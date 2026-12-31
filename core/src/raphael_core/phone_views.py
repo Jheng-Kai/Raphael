@@ -1,13 +1,9 @@
-import json
-
+from . import phone_lines
 from .agent import phone_questions
 
 COMPUTER_CARDS = {
-    "connectors": "brains.signinFirst", "secrets": "vault.title", "pairings": "phone.pair",
-    "templates": "cards.waiting", "connection_proposals": "conn.form.type", "computers": "members.panelTab.computer",
-    "review": "cards.waiting", "pages": "page.kind", "handoffs": "work.colleague", "delegates": "work.colleague",
-    "routine": "members.routineLine", "task_step": "composer.block.tasks", "resumed_apps": "cards.connected",
-    "resumed_secrets": "vault.title", "resumed_computers": "members.panelTab.computer",
+    "connectors": "brains.signinFirst", "connection_proposals": "conn.form.type", "secrets": "vault.title",
+    "pairings": "phone.pair", "templates": "cards.waiting", "computers": "members.panelTab.computer", "pages": "page.kind",
 }
 ACTIVITY = {
     "thinking": "work.thinking", "working": "agent.working", "searching": "agent.tool.webSearch",
@@ -68,8 +64,8 @@ def title(key, **params):
     return {"title_key": key, "params": params}
 
 
-def desktop(key):
-    return {**title(key), "open_computer": True}
+def desktop(key, **params):
+    return {**title(key, **params), "open_computer": True}
 
 
 def members_view(result):
@@ -129,13 +125,11 @@ def step_view(step, gate):
 def message_view(item, route=None):
     message = pick(item, "kind seq at_ms after_turn_id")
     kind = item["kind"]
-    if kind in ("reply", "progress", "thinking"):
+    if kind == "thinking":
+        return message if item["text"].strip() else None
+    if kind in ("reply", "progress"):
         return {**message, "text": item["text"]}
-    try:
-        data = json.loads(item["text"])
-    except (ValueError, TypeError):
-        data = None
-    if isinstance(data, dict):
+    if data := phone_lines.record(item):
         if kind == "media":
             if isinstance(data.get("attachment"), dict):
                 return {**message, "attachment": pick(data["attachment"], "id size mime name")}
@@ -149,15 +143,29 @@ def message_view(item, route=None):
                 return {**message, event: pick(data, "proposal_id title reason")}
             if event == "context_compacted" and route == "compact":
                 return {**message, **title("event.compactNothing" if data.get("nothing") else "event.compacted")}
-            if event == "computer_woke":
-                return {**message, **title("work.computer")}
+            if event == "computer_woke" and (notice := phone_lines.name(data.get("text"))):
+                return {**message, "notice": notice}
+            if event == "next_step":
+                choices, question = data.get("options"), data.get("question")
+                if (isinstance(question, str) and isinstance(choices, list) and 1 <= len(choices) <= 2
+                        and all(isinstance(value, str) for value in choices) and not phone_questions.contains_secret((question, choices))):
+                    return {**message, "next_step": pick(data, "question options")}
+            if event == "meeting" and (type(data.get("room_id")) is not int or data["room_id"] < 1):
+                return None
             keys = {"job_set": "members.jobSetNotice", "renamed": "members.renamedNotice", "meeting": "rooms.meetingOpened",
                     "skill_learned": "skills.updatedNotice" if data.get("action") == "updated" else "skills.learnedNotice"}
             if event in ("calendar", "routine") and data.get("action") in ("created", "deleted", "updated"):
                 keys[event] = f"event.{event}.{data['action']}"
-            if isinstance(event, str) and event in keys:
-                return {**message, **title(keys[event], p0=data.get("name", ""))}
+            if isinstance(event, str) and event in keys and (name := phone_lines.name(data.get("name"))):
+                return {**message, **title(keys[event], p0=name)}
     return {**message, **desktop("agent.fileGone")} if kind == "media" else None
+
+
+def failure_view(turn):
+    if not (failure := turn.get("failure")):
+        return {}
+    key = UNFINISHED_CAUSES.get(turn.get("unfinished_cause"), "agent.taskFailed")
+    return {"failure": {"kind": failure["kind"], **title(key), "reason_key": REASONS.get(failure["kind"], "agent.reason.error")}}
 
 
 def owner_view(item):
@@ -168,6 +176,8 @@ def owner_view(item):
                       "created_at_ms after_turn_id after_message_seq")
     if item.get("result"):
         view["result"] = pick(item["result"], "state answer skipped")
+        if item["result"].get("by") == "message":
+            view["result"]["by"] = "message"
     return view
 
 
@@ -191,46 +201,148 @@ def waiting_permissions(app):
     return result
 
 
+def computer_card(kind, key, card):
+    view = desktop(key)
+    if kind == "pages":
+        if label := phone_lines.name(card.get("title")):
+            view["report" if card.get("kind") == "report" else "title"] = label
+    if kind == "pairings":
+        platform = card.get("platform")
+        if platform in ("telegram", "slack", "discord"):
+            return desktop("cards.pairTitle", p0=platform.title())
+    if kind in ("templates", "connectors", "connection_proposals", "secrets"):
+        fields = card.get("fields") if kind == "connection_proposals" else card
+        label = phone_lines.name(fields.get("name")) if isinstance(fields, dict) else ""
+        state = card.get("state")
+        if kind == "secrets" and (state == "pending" or state == "failed" and card.get("error") != "gone"):
+            if card.get("platform") and label:
+                return desktop("cards.botTitle", p0=label)
+            if card.get("key"):
+                return desktop("cards.keyTitle")
+            if label:
+                return desktop("cards.connect", p0=label)
+        if (kind == "connectors" and label and state in ("pending", "failed", "cancelled")
+                and card.get("needs") in ("key", "own_app", "own_server", "own_google")):
+            return desktop("cards.connect", p0=label)
+        if label:
+            view["title"] = label
+    return view
+
+
+def computer_cards(turn):
+    for kind, key in COMPUTER_CARDS.items():
+        delayed = kind in ("pairings", "templates", "connection_proposals", "pages")
+        for card in turn.get(kind, ()):
+            if kind == "computers" and (turn.get("scope") == "room" or card.get("state") != "control"):
+                continue
+            yield computer_card(kind, key, card), delayed or kind == "connectors" and card.get("suggested")
+    for card in (turn.get("task") or {}).get("routine_permissions", ()):
+        if card.get("state") in ("pending", "expired") or card.get("explain") or card.get("save_failed"):
+            yield desktop("members.routineLine"), False
+
+
+def closed_permission(card):
+    state = card.get("state")
+    view = {**desktop("cards.waiting"), "kind": "permission",
+            "state": state if state in ("allowed", "always", "denied", "expired") else "pending"}
+    facts = card.get("facts")
+    if isinstance(facts, dict) and (area := facts.get("area")) in (
+            "computer", "files", "members", "groups", "changes", "tasks", "skills", "routines",
+            "settings", "connections", "payments", "web"):
+        view["area"] = area
+    return view
+
+
+def exchange_view(turn):
+    view = phone_lines.receipt(turn)
+    if not view.get("exchange"):
+        return view
+    questions = [{**desktop("cards.waiting"), "kind": q["kind"], "state": q["state"]}
+                 for q in turn.get("owner_questions", ()) if q.get("kind") in ("ask_owner", "show_page")
+                 and q.get("state") in ("answered", "asked", "cancelled") and (q.get("result") or {}).get("by") != "message"]
+    cards = [q for q in questions if q["state"] != "asked"]
+    held = phone_lines.cards_held(turn)
+    for card, delayed in computer_cards(turn):
+        if not (held and delayed) and card["title_key"] != "page.kind":
+            cards.append(card)
+    review = (turn.get("review") or {}).get("id")
+    for item in turn.get("permissions", ()):
+        if item.get("state") == "pending" and item.get("id") != review or (
+                item.get("state") in ("allowed", "always", "denied", "expired") and item.get("after_seq") is not None):
+            cards.append(closed_permission(item))
+    if not held:
+        cards.extend({**desktop("mail.title"), "kind": row["kind"]} for row in turn.get("drafts", ())
+                     if row.get("mode") == "card" and row.get("kind") in ("email", "slack"))
+        cards.extend(desktop("page.kind") for _ in turn.get("pages", ()))
+    cards.extend(q for q in questions if q["state"] == "asked")
+    if cards:
+        view["cards"] = cards
+    return view
+
+
 def turn_view(turn, gate=None, pending=lambda _: None, waiting=None):
+    if turn.get("scope") == "exchange":
+        return exchange_view(turn)
     result = pick(turn, "id member_id session_id conversation_id created_at_ms question status source "
                         "route quote peer_id steering queue_seq read_id version versions unfinished_cause")
+    result.update(phone_lines.line_views(turn))
+    if phone_lines.delegated(turn.get("route"), turn.get("peer_id"), turn.get("member_id")):
+        if result.pop("question", "").strip():
+            result["exchange"] = phone_lines.exchange(turn)
     if turn["status"] != "confirm":
         result["text"] = turn["text"]
     for key in ("reactions", "member_reactions"):
         if turn.get(key):
             result[key] = turn[key]
     result["attachments"] = [pick(item, "id size mime name") for item in turn["attachments"]]
-    result["messages"] = [view for item in turn["messages"] if (view := message_view(item, turn.get("route")))]
+    sent = phone_lines.sent_messages(turn)
+    result["messages"] = [view for item in sent if (view := message_view(item, turn.get("route")))]
+    phone_lines.position(turn, sent, result)
     result["steps"] = [view for step in turn.get("steps", []) if (view := step_view(step, gate))]
-    if failure := turn.get("failure"):
-        key = UNFINISHED_CAUSES.get(turn.get("unfinished_cause"), "agent.taskFailed")
-        result["failure"] = {"kind": failure["kind"], **title(key),
-                             "reason_key": REASONS.get(failure["kind"], "agent.reason.error")}
-        result["text"] = ""
+    if turn.get("failure"):
+        result.update(failure_view(turn), text="")
     if task := turn.get("task"):
         result["task"] = pick(task, "id state progress progress_at_ms member_id member_name")
         if task.get("state") in TASK_ENDS:
             result["task"].update(title(TASK_ENDS[task["state"]]))
     live = (waiting or {}).get(turn["id"], {})
-    cards = [desktop(key) for kind, key in COMPUTER_CARDS.items() if turn.get(kind)]
-    if turn.get("task", {}) and turn["task"].get("routine_permissions"):
-        cards.append(desktop("members.routineLine"))
+    held = turn.get("scope") != "room" and phone_lines.cards_held(turn)
+    if phone_lines.waiting_at_card(turn) and turn.get("status") == "running":
+        result["waiting_at_card"] = True
+    cards = list(computer_cards(turn))
+    deferred = {}
     for field, project in (("drafts", draft_view), ("owner_questions", owner_view),
                            ("permissions", lambda card: phone_questions.permission_view(card, pending(card.get("id"))))):
         for card in turn.get(field, []):
-            if field == "owner_questions" and card.get("kind") == "ask_owner" and (card.get("result") or {}).get("by") == "message":
+            if field == "drafts" and (card.get("mode") != "card" or turn.get("scope") == "room" and card.get("kind") == "slack"):
                 continue
-            if field == "permissions" and card.get("id") in live:
+            if field == "owner_questions" and not phone_lines.shows_question(turn, card):
+                continue
+            if field == "permissions" and card.get("id") and (card["id"] in live or card["id"] == (turn.get("review") or {}).get("id")):
                 continue
             view = project(card)
             if view is None:
                 continue
             if view.get("open_computer"):
-                cards.append(view)
+                if field == "permissions":
+                    view = closed_permission(card)
+                if field == "drafts" and card.get("kind") in ("email", "slack"):
+                    view["kind"] = card["kind"]
+                cards.append((view, field == "drafts"))
+                if field == "drafts" and card.get("offer") and card.get("state") == "draft":
+                    offer = card["offer"]
+                    label = phone_lines.name(offer.get("name")) if isinstance(offer, dict) else ""
+                    cards.append((desktop("mail.handover", p0=label) if label else desktop("cards.waiting"), True))
             else:
-                result.setdefault(field, []).append(view)
+                destination = deferred if held and field == "drafts" else result
+                destination.setdefault(field, []).append(view)
     if live:
         result.setdefault("permissions", []).extend(live.values())
-    if cards:
-        result["cards"] = cards
+    visible = [card for card, delayed in cards if not held or not delayed]
+    if visible:
+        result["cards"] = visible
+    if len(visible) < len(cards):
+        deferred["cards"] = [card for card, _ in cards]
+    if deferred:
+        result["deferred"] = deferred
     return result

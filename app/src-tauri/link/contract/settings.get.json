@@ -14,6 +14,18 @@
         "zh-TW"
       ]
     },
-    "computer": "Studio"
+    "computer": "Studio",
+    "features": [
+      "messages.control",
+      "messages.revise",
+      "messages.suggest",
+      "side.attachments",
+      "mentions.apps",
+      "composer.history",
+      "agent.history.subagent",
+      "rooms.options",
+      "rooms.board",
+      "rooms.report_file"
+    ]
   }
 }

@@ -86,6 +86,127 @@
       },
       "result": {
         "parent": null,
+        "oldest": true,
+        "messages": [
+          {
+            "id": 74,
+            "arrival_id": 75,
+            "room_id": 5,
+            "thread_id": 8,
+            "member_id": 7,
+            "text": "",
+            "created": 1900000000002,
+            "status": "running",
+            "attachments": [],
+            "origin_message_id": 72,
+            "steps": [],
+            "progress": "Checking fares",
+            "replies": [
+              "The afternoon ferry"
+            ]
+          }
+        ],
+        "exchange": {
+          "origin_message_id": 72,
+          "state": "running",
+          "reply_intents": [
+            {
+              "id": 8,
+              "origin_message_id": 72,
+              "recipient_id": 8,
+              "recipient_name": "Mira",
+              "state": "blocked",
+              "reason": "revoked"
+            }
+          ]
+        },
+        "handoffs": [
+          {
+            "task_id": 5,
+            "work_turn_id": 92,
+            "member_id": 8,
+            "from_member_id": 7,
+            "created_at_ms": 1900000000000,
+            "member_name": "Mira",
+            "state": "running",
+            "count": 1,
+            "after_room_message_id": 72
+          }
+        ]
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "thread_id": 8,
+        "around_id": 72
+      },
+      "result": {
+        "messages": [],
+        "parent": null,
+        "oldest": true,
+        "board": {
+          "count": 1,
+          "work": [
+            {
+              "member_id": 8,
+              "member_name": "Reed",
+              "title": "Check the date",
+              "state": "running"
+            }
+          ],
+          "decisions": [
+            "Take the ferry"
+          ]
+        }
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "thread_id": 8
+      },
+      "result": {
+        "parent": null,
+        "oldest": true,
+        "messages": [
+          {
+            "room_id": 5,
+            "thread_id": 8,
+            "id": 85,
+            "arrival_id": 87,
+            "created": 1900000000400,
+            "member_id": 7,
+            "text": "The notes are ready.",
+            "status": "done",
+            "attachments": [],
+            "reactions": [],
+            "report": {
+              "task_id": 26,
+              "work_turn_id": 83,
+              "member_id": 7,
+              "member_name": "Mira",
+              "state": "done",
+              "conversation_id": 42,
+              "files": [
+                {
+                  "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "name": "Ferry.txt",
+                  "mime": "text/plain"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "thread_id": 8
+      },
+      "result": {
+        "parent": null,
         "messages": [
           {
             "id": 72,

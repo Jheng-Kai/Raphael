@@ -23,6 +23,14 @@
         "name": "timetable",
         "description": "Check departure times."
       }
+    ],
+    "apps": [
+      {
+        "name": "Calendar",
+        "aliases": [
+          "Schedule"
+        ]
+      }
     ]
   }
 }

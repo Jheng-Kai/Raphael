@@ -8,6 +8,7 @@
         "turn_id": 91,
         "task_id": 24,
         "member_id": 7,
+        "conversation_id": 42,
         "kind": "ask_owner",
         "question": "Which days?",
         "options": [
@@ -27,6 +28,7 @@
         "id": "ffffffffffffffffffffffff",
         "task_id": 25,
         "member_id": 7,
+        "conversation_id": 42,
         "tier": "T3",
         "created_at_ms": 1900000000000,
         "expires_at_ms": 1900001800000,

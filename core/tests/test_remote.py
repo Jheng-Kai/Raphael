@@ -60,7 +60,7 @@ async def test_only_named_methods_cross_the_phone_boundary(tmp_path):
         accepted = {method for method in catalog if f'"{method}"' in source}
         assert accepted == {"settings.get", "settings.set", "members.list", "members.picture", "members.read", "conversations.list",
                             "agent.history.side.list", "agent.history.side.read", "agent.history.side.ask",
-                            "agent.history.list", "agent.history.stop", "attachments.upload",
+                            "agent.history.list", "agent.history.stop", "agent.history.subagent", "attachments.upload",
                             "attachments.get", "attachments.info", "owner_questions.answer", "background.waiting.list", "background.answer",
                             "integrations.draft_send", "integrations.draft_discard", "messages.search", "agent.react",
                             "members.create", "members.update", "members.unread", "members.set_avatar",

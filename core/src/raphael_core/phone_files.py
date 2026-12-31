@@ -3,6 +3,7 @@ import base64
 
 from .agent.history import hidden_sql
 from .members.library import delivered_path
+from .phone_messages import side_lines, visible_member
 from .phone_views import pick
 from .protocol import RpcError, invalid_params
 from .services.attachment_store import room_scope
@@ -43,12 +44,37 @@ def room_file(app, key):
     raise invalid_params("unavailable attachment")
 
 
+def side_file(app, key, params):
+    chat = params["chat_id"]
+    scope = params.get("member_id"), params.get("conversation_id")
+    if (not visible_member(app, scope[0]) or type(scope[1]) is not int or "offset" not in params
+            or not isinstance(chat, str) or not chat
+            or app.agent.conversations.get(scope[1], scope[0])["task"]):
+        raise invalid_params("unavailable attachment")
+    for row in app.agent.side_chats._messages(scope, chat):
+        view = row.get("turn")
+        if not view or row.get("from_main") or view.get("source") != "panel":
+            continue
+        turn = app.agent.turn(view["id"])
+        if not turn or turn.lane != (*scope, chat) or not app.agent.side_chats.owns(turn):
+            continue
+        delivered = [*row.get("attachments", ())]
+        if row["state"] == "done":
+            delivered.extend(line["attachment"] for line in side_lines(view) if "attachment" in line)
+        if any(file.get("id") == key for file in delivered):
+            return app.attachment_store.owned_path(key, f"side:{chat}", turn_id=turn.id)
+    raise invalid_params("unavailable attachment")
+
+
 async def download(app, method, params):
     key = params["id"]
-    try:
-        path = private_file(app, key)
-    except RpcError:
-        path = room_file(app, key)
+    if "chat_id" in params:
+        path = side_file(app, key, params)
+    else:
+        try:
+            path = private_file(app, key)
+        except RpcError:
+            path = room_file(app, key)
     meta = app.attachment_store._metadata(path)
     size = path.stat().st_size
     if method == "attachments.info":

@@ -57,6 +57,81 @@
           "membership_state": "ready"
         }
       }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "roles": {
+          "7": "pro",
+          "9": "moderator"
+        }
+      },
+      "result": {
+        "room": {
+          "id": 5,
+          "name": "North pier",
+          "member_ids": [
+            7,
+            9
+          ],
+          "is_team": false,
+          "membership_state": "ready"
+        }
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "default_responder": "everyone"
+      },
+      "result": {
+        "room": {
+          "id": 5,
+          "name": "North pier",
+          "member_ids": [
+            7,
+            9
+          ],
+          "is_team": false,
+          "membership_state": "ready"
+        }
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "hidden": false
+      },
+      "result": {
+        "room": {
+          "id": 5,
+          "name": "North pier",
+          "member_ids": [
+            7,
+            9
+          ],
+          "is_team": false,
+          "membership_state": "ready"
+        }
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "pinned": true
+      },
+      "result": {
+        "room": {
+          "id": 5,
+          "name": "North pier",
+          "member_ids": [
+            7,
+            9
+          ],
+          "is_team": false,
+          "membership_state": "ready"
+        }
+      }
     }
   ]
 }

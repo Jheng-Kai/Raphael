@@ -258,6 +258,332 @@
       "params": {
         "member_id": 7,
         "conversation_id": 42,
+        "limit": 1
+      },
+      "result": {
+        "turns": [
+          {
+            "id": 91,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000000,
+            "question": "When?",
+            "status": "done",
+            "source": "app",
+            "route": "answer",
+            "text": "Friday",
+            "attachments": [],
+            "messages": [],
+            "steps": [],
+            "handoffs": [
+              {
+                "task_id": 5,
+                "member_id": 8,
+                "member_name": "Mira",
+                "from_member_id": 7,
+                "work_turn_id": 92,
+                "state": "done",
+                "count": 2,
+                "created_at_ms": 1900000000000,
+                "finished_at_ms": 1900000002000
+              }
+            ],
+            "delegates": [
+              {
+                "task_id": 7,
+                "name": "Scout",
+                "created_at_ms": 1900000000001,
+                "state": "running",
+                "waiting_owner": 1
+              },
+              {
+                "name": "Reed",
+                "state": "done",
+                "created_at_ms": 1900000000002
+              }
+            ],
+            "forwarded": [
+              {
+                "holder_id": 8,
+                "holder_name": "Mira"
+              }
+            ]
+          }
+        ],
+        "oldest": true
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "limit": 3
+      },
+      "result": {
+        "oldest": false,
+        "next_before_id": 92,
+        "continues": true,
+        "turns": [
+          {
+            "id": 94,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000003,
+            "question": "And on Saturday?",
+            "status": "queued",
+            "source": "app",
+            "route": "answer",
+            "steering": true,
+            "queue_seq": 2,
+            "text": "",
+            "attachments": [],
+            "messages": [],
+            "steps": []
+          },
+          {
+            "id": 93,
+            "member_id": 7,
+            "peer_id": 8,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000002,
+            "scope": "exchange",
+            "source": "member",
+            "route": "exchange",
+            "status": "done",
+            "exchange": {
+              "state": "done",
+              "count": 2,
+              "finished_at_ms": 1900000000002
+            }
+          },
+          {
+            "id": 92,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000001,
+            "question": "In the afternoon",
+            "status": "done",
+            "source": "app",
+            "route": "owner_input",
+            "read_id": 93,
+            "text": "",
+            "attachments": [],
+            "messages": [],
+            "steps": []
+          }
+        ],
+        "running_commands": 1
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "limit": 3,
+        "before_id": 92
+      },
+      "result": {
+        "oldest": true,
+        "turns": [
+          {
+            "id": 91,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000000,
+            "question": "What time on Friday?",
+            "status": "done",
+            "source": "app",
+            "route": "answer",
+            "version": 2,
+            "versions": 2,
+            "text": "At noon",
+            "attachments": [],
+            "messages": [
+              {
+                "kind": "reply",
+                "seq": 1,
+                "at_ms": 1900000000005,
+                "after_turn_id": 93,
+                "text": "At noon"
+              },
+              {
+                "kind": "event",
+                "seq": 2,
+                "at_ms": 1900000000006,
+                "after_turn_id": 93,
+                "next_step": {
+                  "question": "Check availability?",
+                  "options": [
+                    "Yes",
+                    "No"
+                  ]
+                }
+              }
+            ],
+            "steps": [],
+            "previous": [
+              {
+                "version": 1,
+                "created_at_ms": 1900000000000,
+                "source": "app",
+                "question": "When?",
+                "route": "answer",
+                "text": "Friday",
+                "status": "done",
+                "attachments": [],
+                "messages": []
+              }
+            ]
+          }
+        ],
+        "running_commands": 1
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "limit": 1
+      },
+      "result": {
+        "turns": [
+          {
+            "id": 91,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000000,
+            "question": "When?",
+            "status": "done",
+            "source": "app",
+            "route": "answer",
+            "text": "Friday",
+            "attachments": [],
+            "messages": [],
+            "steps": [],
+            "handoffs": [
+              {
+                "task_id": 5,
+                "member_id": 8,
+                "member_name": "Mira",
+                "from_member_id": 7,
+                "work_turn_id": 92,
+                "state": "done",
+                "count": 2,
+                "created_at_ms": 1900000000000,
+                "finished_at_ms": 1900000002000
+              }
+            ],
+            "delegates": [
+              {
+                "task_id": 7,
+                "name": "Scout",
+                "created_at_ms": 1900000000001,
+                "state": "running",
+                "waiting_owner": 1,
+                "work_ref": "2222222222222222222222222222222222222222222222222222222222222222"
+              },
+              {
+                "name": "Reed",
+                "state": "done",
+                "created_at_ms": 1900000000002
+              }
+            ],
+            "forwarded": [
+              {
+                "holder_id": 8,
+                "holder_name": "Mira"
+              }
+            ],
+            "session_id": "sample"
+          }
+        ],
+        "oldest": true
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "limit": 4
+      },
+      "result": {
+        "oldest": true,
+        "turns": [
+          {
+            "id": 91,
+            "member_id": 7,
+            "peer_id": 8,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000000,
+            "scope": "exchange",
+            "source": "member",
+            "route": "exchange",
+            "status": "running",
+            "exchange": {
+              "state": "waiting",
+              "count": 1,
+              "finished_at_ms": 1900000000000
+            },
+            "separate": true,
+            "cards": [
+              {
+                "title_key": "brains.signinFirst",
+                "params": {},
+                "open_computer": true,
+                "title": "Mail"
+              }
+            ]
+          },
+          {
+            "id": 90,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000000,
+            "question": "When?",
+            "status": "running",
+            "source": "app",
+            "route": "answer",
+            "text": "Friday",
+            "attachments": [],
+            "messages": [],
+            "steps": [],
+            "deferred": {
+              "cards": [
+                {
+                  "title_key": "page.kind",
+                  "params": {},
+                  "open_computer": true,
+                  "title": "Ferry fares"
+                }
+              ]
+            }
+          },
+          {
+            "id": 89,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000000,
+            "question": "",
+            "status": "done",
+            "source": "app",
+            "route": "answer",
+            "text": "",
+            "attachments": [],
+            "messages": [],
+            "last_after_turn_id": 91,
+            "inline_after_turn_ids": [
+              91
+            ],
+            "thread_anchor": true,
+            "steps": []
+          }
+        ]
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
         "turn_ids": [
           91
         ],
@@ -414,5 +740,5 @@
     "step_title_key": "agent.working",
     "reason_key": "agent.reason.error"
   },
-  "paging": "For older pages send next_before_id as before_id until oldest is true. Delta pages use has_more and next_after_id."
+  "paging": "For older pages send next_before_id as before_id until oldest is true. When continues is true an earlier turn reaches this page. Read the previous page before placing the latest reply. Delta pages use has_more and next_after_id."
 }

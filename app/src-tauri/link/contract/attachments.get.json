@@ -20,6 +20,22 @@
         "mime": "application/octet-stream",
         "data": "AAECAwQF"
       }
+    },
+    {
+      "params": {
+        "id": "cccccccccccccccccccccccccccccccc.bin",
+        "offset": 2,
+        "length": 3,
+        "member_id": 7,
+        "conversation_id": 42,
+        "chat_id": "88888888888888888888888888888888"
+      },
+      "result": {
+        "mime": "application/octet-stream",
+        "data": "AgME",
+        "size": 6,
+        "offset": 2
+      }
     }
   ]
 }

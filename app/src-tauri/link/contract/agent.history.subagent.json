@@ -1,0 +1,33 @@
+{
+  "method": "agent.history.subagent",
+  "params": {
+    "member_id": 0,
+    "conversation_id": 7,
+    "turn_id": 98,
+    "work_ref": "2222222222222222222222222222222222222222222222222222222222222222"
+  },
+  "result": {
+    "member_id": 0,
+    "conversation_id": 7,
+    "turn_id": 98,
+    "work_ref": "2222222222222222222222222222222222222222222222222222222222222222",
+    "state": "done",
+    "waiting_owner": 0,
+    "goal": "Check dates",
+    "context": "This week",
+    "steps": [
+      {
+        "kind": "progress",
+        "text": "Checking"
+      },
+      {
+        "title_key": "agent.working",
+        "params": {},
+        "outcome": "ok"
+      }
+    ],
+    "report": "Friday",
+    "model_name": "Sample",
+    "effort": "medium"
+  }
+}

@@ -11,9 +11,15 @@ from .members.exchanges import is_pass
 from .members.service import routine_view as routine_details
 from .memory.terms import normalized, query_words
 from .phone_files import delivered_files
+from .phone_lines import delegated
 from .phone_members import routine_view
 from .phone_views import pick
 from .protocol import invalid_params
+
+
+HISTORY = ("((scope='private' AND source!='side') OR (scope='exchange' AND peer_id IS NOT NULL "
+           "AND (source!='side' OR peer_id=member_id))) "
+           f"AND source!='panel' AND NOT {hidden_sql('t')}")
 
 
 def passage(text, words):
@@ -42,9 +48,9 @@ def candidates(conn, query, words):
     turns = history.search(query, limit=None, member_id=None, with_messages=False)
     hits = []
     for turn in turns:
-        if turn.source in ("panel", "side"):
+        if turn.scope != "private" or turn.source in ("panel", "side"):
             continue
-        lines = [turn.question] if turn.source != CONTINUATION else []
+        lines = [] if turn.source == CONTINUATION or delegated(turn.route, turn.peer_id, turn.member_id) else [turn.question]
         if not turn.failure and turn.status != "confirm":
             lines.append(turn.text)
         lines.extend(item["text"] for item in history.messages([turn.id]).get(turn.id, []) if item["kind"] == "reply")
@@ -126,7 +132,7 @@ def removed(app, params):
                       "WHERE m.id=h.parent_message_id AND m.room_id=r.id))",
         "conversation_ids": "SELECT id FROM conversations WHERE id IN (SELECT value FROM json_each(?))",
         "turn_ids": "SELECT id FROM agent_turns t WHERE id IN (SELECT value FROM json_each(?)) "
-                    f"AND scope='private' AND source NOT IN ('panel','side') AND NOT {hidden_sql('t')}",
+                    f"AND {HISTORY}",
     }
     result = {}
     for field, ids in params.items():
@@ -148,9 +154,18 @@ def older_turns(app, params, rows):
         return {"oldest": True}
     previous = app._conn.execute(
         "SELECT max(t.id) FROM agent_turns t WHERE member_id=? AND conversation_id=? AND id<? "
-        f"AND scope='private' AND source NOT IN ('panel','side') AND NOT {hidden_sql('t')}",
+        f"AND {HISTORY}",
         (member, conversation, cursor)).fetchone()[0]
-    return {"oldest": True} if previous is None else {"oldest": False, "next_before_id": previous + 1}
+    if previous is None:
+        return {"oldest": True}
+    continues = app._conn.execute(
+        "SELECT 1 FROM agent_turns t WHERE t.member_id=? AND t.conversation_id=? AND t.id<? "
+        f"AND t.scope='private' AND {HISTORY} AND (t.status IN ('running','confirm','queued') "
+        "OR EXISTS (SELECT 1 FROM agent_messages m WHERE m.turn_id=t.id AND m.after_turn_id>=?) "
+        "OR EXISTS (SELECT 1 FROM owner_questions q WHERE q.turn_id=t.id AND q.after_turn_id>=?) "
+        "OR EXISTS (SELECT 1 FROM agent_inbox i WHERE i.turn_id=t.id AND json_extract(i.payload_json,'$.read_id')>=?)) LIMIT 1",
+        (member, conversation, cursor, cursor, cursor, cursor)).fetchone()
+    return {"oldest": False, "next_before_id": previous + 1, **({"continues": True} if continues else {})}
 
 
 def around(app, params):

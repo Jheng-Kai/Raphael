@@ -2,6 +2,7 @@ import asyncio
 import base64
 
 from .agent.speaker import BUILTIN_TOOL_IDS
+from .phone_lines import name
 from .phone_views import pick
 from .protocol import invalid_params
 from .services.attachments import MAX_IMAGE_BYTES
@@ -32,8 +33,15 @@ async def capabilities(app, member_id):
         raise invalid_params("no such member")
     skills = await app.members.enabled_skill_summaries_async(member_id)
     commands = app.members.capabilities.commands(member_id)
+    apps = []
+    for item in app.members.team_context(member_id)["apps"]:
+        if item.get("state") != "ready" or not (label := name(item.get("name"))):
+            continue
+        aliases = [word for alias in (item.get("aliases") or ()) if (word := name(alias))]
+        apps.append({"name": label, "aliases": aliases[:16]})
     return {"commands": [pick(command, "name description") for command in commands],
-            "instructions": speaker.instructions, "skills": [pick(skill, "name description") for skill in skills],
+            "instructions": speaker.instructions, "skills": [pick(skill, "name description slash_name user_invocable") for skill in skills],
+            "apps": apps,
             "tools": sorted(set(BUILTIN_TOOL_IDS).union(speaker.tools or ()))}
 
 

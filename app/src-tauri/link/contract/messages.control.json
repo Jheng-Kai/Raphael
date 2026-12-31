@@ -1,0 +1,44 @@
+{
+  "method": "messages.control",
+  "params": {
+    "member_id": 7,
+    "conversation_id": 42,
+    "turn_id": 91,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "action": "take_back"
+  },
+  "result": {
+    "taken": true,
+    "read": false
+  },
+  "examples": [
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "turn_id": 91,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "action": "send_now"
+      },
+      "result": {
+        "sent": true
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "turn_id": 91,
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "action": "stop",
+        "chat_id": "88888888888888888888888888888888"
+      },
+      "result": {
+        "stopped": true,
+        "returned": [
+          91
+        ]
+      }
+    }
+  ]
+}

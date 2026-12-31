@@ -29,6 +29,29 @@
         "id": 38,
         "at_ms": 1900000001000
       }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "chat_id": "88888888888888888888888888888888",
+        "question": "",
+        "request_id": "file-1",
+        "attachments": [
+          {
+            "stored_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png",
+            "name": "Plan.png",
+            "mime": "image/png",
+            "size": 68,
+            "data": ""
+          }
+        ]
+      },
+      "result": {
+        "chat_id": "88888888888888888888888888888888",
+        "id": 39,
+        "at_ms": 1900000002000
+      }
     }
   ]
 }

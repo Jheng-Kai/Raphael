@@ -22,7 +22,12 @@
         "waiting": false,
         "root_thread_id": 8,
         "first_unread_id": 72,
-        "read_message_id": 70
+        "read_message_id": 70,
+        "default_responder": "member:7",
+        "roles": {
+          "7": "moderator"
+        },
+        "group_id": 1
       }
     ]
   },

@@ -1,0 +1,12 @@
+{
+  "method": "messages.suggest",
+  "params": {
+    "member_id": 7,
+    "conversation_id": 42,
+    "turn_id": 91,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "result": {
+    "text": "What time does the ferry leave?"
+  }
+}

@@ -5,11 +5,12 @@ import json
 import platform
 from pathlib import Path
 
-from . import keychain
+from . import keychain, phone_messages, phone_reports, phone_work
 from .agent.history import hidden_sql
 from .agent.phone_questions import PHONE, background_card, contains_secret, draft_allowed
 from .protocol import RpcError, invalid_params
 from .phone_files import download, library
+from .phone_lines import command_count
 from .phone_members import capabilities, edit_member, routines
 from .phone_models import models
 from .phone_rooms import rooms
@@ -17,7 +18,7 @@ from .phone_search import older_turns, removed, search
 from .phone_tasks import tasks
 from .phone_voice import Recordings
 from .phone_viewer import Views
-from .phone_views import desktop, members_view, owner_view, pick, turn_view, waiting_permissions
+from .phone_views import desktop, failure_view, members_view, owner_view, pick, turn_view, waiting_permissions
 
 
 SETTINGS = json.loads(Path(__file__).with_name("phone_settings.json").read_text(encoding="utf-8"))
@@ -96,6 +97,49 @@ async def stop(app, params):
     return {**pick(result, "stopped"), **({"returned": returned} if returned else {})}
 
 
+def history_view(agent, row, approvals):
+    result = turn_view(row, agent._gate, agent._confirmations.pending, approvals)
+    result.update(phone_messages.reference(row))
+    phone_work.describe(row, result)
+    versions = result.get("versions", 1)
+    if versions > 1 and row["scope"] == "private" and (turn := agent.turn(row["id"])):
+        previous = []
+        for number in range(1, versions):
+            old = agent._history.version_view(turn, number, versions)
+            if not old or old["source"] in ("side", "panel", "member", "worker") or old["route"] == "exchange":
+                continue
+            view = turn_view(old)
+            previous.append(pick(view, "version created_at_ms source question route text status quote attachments messages failure"))
+        if previous:
+            result["previous"] = previous
+    return result
+
+
+async def history_page(app, params):
+    if "around_id" in params and not private(app, params["around_id"]):
+        raise invalid_params("no private turn")
+    while True:
+        result = await app.call("agent.history.list", params)
+        approvals = waiting_permissions(app)
+        turns = [history_view(app.agent, row, approvals) for row in result["turns"]
+                 if row["source"] != "panel" and
+                 (row["scope"] == "private" and row["source"] != "side" or
+                  row["scope"] == "exchange" and row.get("peer_id") is not None and
+                  (row["source"] != "side" or row["peer_id"] == row["member_id"]))]
+        if "around_id" in params and not any(row["id"] == params["around_id"] for row in turns):
+            raise invalid_params("no visible turn")
+        if result.get("delta"):
+            paging = pick(result, "delta has_more next_after_id")
+            present = {turn["id"] for turn in turns}
+            paging["removed_ids"] = [key for key in dict.fromkeys(params.get("turn_ids", ())) if key not in present]
+            break
+        paging = older_turns(app, params, result["turns"])
+        if turns or paging["oldest"] or "around_id" in params:
+            break
+        params = {**params, "before_id": paging["next_before_id"]}
+    return {**paging, "turns": turns, **command_count(result)}
+
+
 class Remote:
     def __init__(self, app):
         self.app = app
@@ -121,6 +165,14 @@ class Remote:
         method, params, peer = request["method"], request["params"], request["peer"]
         app = self.app
         connection = (peer, request.get("connection"))
+        if method == "rooms.report_file":
+            return await phone_reports.read(app, params)
+        if method == "agent.history.subagent":
+            return await phone_work.read(app, params)
+        if method == "composer.history":
+            return phone_messages.sent(app, params)
+        if method in phone_messages.METHODS:
+            return await phone_messages.call(app, method, params, peer)
         if method == "link.closed":
             await asyncio.gather(self.recordings.close(connection), self.views.close(connection))
             for token in [key for key, owner in self.uploads.items() if owner == connection]:
@@ -136,7 +188,8 @@ class Remote:
             if method == "settings.get" and params:
                 raise invalid_params("unexpected settings fields")
             result = await app.call(method, params)
-            return {"settings": {key: result["settings"][key] for key in SHARED}, "computer": platform.node().split(".")[0]}
+            return {"settings": {key: result["settings"][key] for key in SHARED}, "computer": platform.node().split(".")[0],
+                    **({"features": phone_messages.FEATURES} if method == "settings.get" else {})}
         if method == "voice.transcribe":
             return await self.recordings.call(connection, params)
         if method == "agent.history.side.list":
@@ -151,12 +204,35 @@ class Remote:
                 item["answer"] = row["answer"] if row["state"] == "done" else ""
                 if row["state"] == "waiting":
                     item.update(desktop("cards.waiting"))
+                if view := row.get("turn"):
+                    if not row.get("from_main") and view.get("source") == "panel":
+                        item.update(phone_messages.reference(view, side=True))
+                        item.update(pick(view, "status unfinished_cause steering queue_seq"), **failure_view(view))
+                        item["turn_id"] = view["id"]
+                        item.update(phone_messages.side_versions(app.agent, view, params["chat_id"]))
+                        if row["state"] == "done" and (lines := list(phone_messages.side_lines(view))):
+                            item["messages"] = lines
+                    if row["state"] == "done":
+                        spoken = [m["at_ms"] for m in view.get("messages", ())
+                                  if m["kind"] == "reply" and type(m.get("at_ms")) is int]
+                        if spoken:
+                            item["answered_at_ms"] = max(spoken)
                 messages.append(item)
             return {"messages": messages, "reply_count": sum(row["state"] == "done" for row in messages)}
         if method in ("agent_ask_text", "rooms.send", "rooms.create", "agent.history.side.ask"):
             identifier = hashlib.sha256((peer + ":" + params["request_id"]).encode()).hexdigest()
             if method == "agent.history.side.ask":
+                if set(params) - {"member_id", "conversation_id", "question", "request_id", "quote", "chat_id", "attachments"}:
+                    raise invalid_params("unexpected side fields")
+                chat = params.get("chat_id") or identifier[:32]
+                seen = app.agent.redelivered(f"panel:{chat}:{identifier}#{identifier}")
+                if not seen:
+                    for item in params.get("attachments", []):
+                        self.require_upload(item["stored_id"], peer)
                 result = await app.agent.side_chats.ask({**params, "request_id": identifier}, source="phone")
+                if not seen:
+                    for item in params.get("attachments", []):
+                        self.uploads.pop(item["stored_id"], None)
                 return pick(result, "chat_id id at_ms")
             if method == "rooms.create":
                 return await rooms(app, method, {**params, "request_id": identifier})
@@ -228,19 +304,7 @@ class Remote:
         if method == "messages.search":
             return await search(app, params)
         if method == "agent.history.list":
-            if "around_id" in params and not private(app, params["around_id"]):
-                raise invalid_params("no private turn")
-            result = await app.call(method, params)
-            paging = (pick(result, "delta removed_ids has_more next_after_id") if result.get("delta")
-                      else older_turns(app, params, result["turns"]))
-            if ("next_before_id" in paging and "around_id" not in params and
-                    not any(row["scope"] == "private" and row["source"] not in ("panel", "side") for row in result["turns"])):
-                result = await app.call(method, {**params, "before_id": paging["next_before_id"]})
-                paging = older_turns(app, params, result["turns"])
-            approvals = waiting_permissions(app)
-            turns = [turn_view(row, app.agent._gate, app.agent._confirmations.pending, approvals) for row in result["turns"]
-                     if row["scope"] == "private" and row["source"] not in ("panel", "side")]
-            return {**paging, "turns": turns}
+            return await history_page(app, params)
         if method in ("members.picture", "members.read", "members.unread"):
             return await app.call(method, params)
         if method == "agent.react":

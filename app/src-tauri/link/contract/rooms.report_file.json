@@ -1,0 +1,17 @@
+{
+  "method": "rooms.report_file",
+  "params": {
+    "room_id": 5,
+    "thread_id": 8,
+    "message_id": 85,
+    "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "offset": 0,
+    "length": 6
+  },
+  "result": {
+    "size": 6,
+    "offset": 0,
+    "mime": "text/plain",
+    "data": "RmVycnkK"
+  }
+}

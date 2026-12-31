@@ -1,0 +1,24 @@
+{
+  "method": "composer.history",
+  "params": {
+    "member_id": 7
+  },
+  "result": {
+    "texts": [
+      "When does it leave?",
+      "Find the ferry."
+    ]
+  },
+  "examples": [
+    {
+      "params": {
+        "room_id": 5
+      },
+      "result": {
+        "texts": [
+          "At noon."
+        ]
+      }
+    }
+  ]
+}

@@ -175,6 +175,63 @@ fn viewer_input(p: &Value) -> bool {
     }
 }
 
+fn message(p: &Value, extra: &[&str]) -> bool {
+    let mut names = vec![
+        "member_id",
+        "conversation_id",
+        "chat_id",
+        "turn_id",
+        "revision",
+    ];
+    names.extend_from_slice(extra);
+    fields(p, &names)
+        && number(&p["member_id"])
+        && number(&p["conversation_id"])
+        && p["conversation_id"] != 0
+        && number(&p["turn_id"])
+        && p["turn_id"] != 0
+        && p.get("chat_id").is_none_or(token)
+        && p["revision"]
+            .as_str()
+            .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn responder(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| {
+        matches!(s, "auto" | "everyone")
+            || s.strip_prefix("member:").is_some_and(|id| {
+                !id.is_empty()
+                    && id.bytes().all(|c| c.is_ascii_digit())
+                    && id.parse::<i64>().is_ok()
+            })
+    })
+}
+
+fn roles(value: &Value) -> bool {
+    value.as_object().is_some_and(|roles| {
+        roles.values().filter(|role| *role == "moderator").count() <= 1
+            && roles.iter().all(|(id, role)| {
+                !id.is_empty()
+                    && id.bytes().all(|c| c.is_ascii_digit())
+                    && id.parse::<i64>().is_ok()
+                    && matches!(
+                        role.as_str(),
+                        Some("pro" | "con" | "participant" | "moderator")
+                    )
+            })
+    })
+}
+
+fn retained(value: &Value) -> bool {
+    value.as_array().is_some_and(|files| {
+        files.len() <= TYPED_MAX_ATTACHMENTS
+            && files
+                .iter()
+                .all(|i| i.as_u64().is_some_and(|n| n < TYPED_MAX_ATTACHMENTS as u64))
+            && files.windows(2).all(|w| w[0].as_u64() < w[1].as_u64())
+    })
+}
+
 pub fn check(request: &Request) -> Result<()> {
     let p = &request.params;
     let id = || p["id"].as_str().is_some_and(is_question_id);
@@ -269,21 +326,59 @@ pub fn check(request: &Request) -> Result<()> {
             })
         }
         "rooms.create" => {
-            fields(p, &["name", "member_ids", "request_id"])
-                && request_id()
+            fields(
+                p,
+                &[
+                    "name",
+                    "member_ids",
+                    "request_id",
+                    "group_id",
+                    "default_responder",
+                ],
+            ) && request_id()
+                && p.get("group_id").is_none_or(|id| number(id) && id != 0)
+                && p.get("default_responder").is_none_or(responder)
                 && p.get("name").is_none_or(Value::is_string)
                 && members(&p["member_ids"])
         }
         "rooms.update" => {
             room()
-                && ((fields(p, &["room_id", "name", "member_ids"])
+                && ((fields(p, &["room_id", "name", "member_ids", "default_responder"])
                     && p.as_object().is_some_and(|m| m.len() > 1)
                     && p.get("name").is_none_or(line)
+                    && p.get("default_responder").is_none_or(responder)
                     && p.get("member_ids").is_none_or(members))
+                    || (fields(p, &["room_id", "roles"]) && roles(&p["roles"]))
+                    || (fields(p, &["room_id", "pinned"]) && p["pinned"].is_boolean())
+                    || (fields(p, &["room_id", "hidden"]) && p["hidden"].is_boolean())
                     || (fields(p, &["room_id", "unread"]) && p["unread"] == true)
                     || (fields(p, &["room_id", "read", "read_through"])
                         && p["read"] == true
                         && p.get("read_through").is_none_or(number)))
+        }
+        "rooms.report_file" => {
+            fields(
+                p,
+                &[
+                    "room_id",
+                    "thread_id",
+                    "message_id",
+                    "id",
+                    "offset",
+                    "length",
+                ],
+            ) && ["room_id", "thread_id", "message_id"]
+                .iter()
+                .all(|k| number(&p[*k]) && p[*k] != 0)
+                && p["id"].as_str().is_some_and(|s| {
+                    s.len() == 64
+                        && s.bytes()
+                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                })
+                && number(&p["offset"])
+                && p["length"]
+                    .as_u64()
+                    .is_some_and(|size| (1..=8388608).contains(&size))
         }
         "rooms.messages" => {
             fields(p, &["room_id", "thread_id", "before", "around_id"])
@@ -433,6 +528,48 @@ pub fn check(request: &Request) -> Result<()> {
         "members.skills.list" | "routines.list" | "conversations.list" => {
             fields(p, &["member_id"]) && number(&p["member_id"])
         }
+        "agent.history.subagent" => {
+            fields(p, &["member_id", "conversation_id", "turn_id", "work_ref"])
+                && number(&p["member_id"])
+                && number(&p["conversation_id"])
+                && p["conversation_id"] != 0
+                && number(&p["turn_id"])
+                && p["turn_id"] != 0
+                && p["work_ref"]
+                    .as_str()
+                    .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        }
+        "composer.history" => {
+            (fields(p, &["member_id"]) && number(&p["member_id"]))
+                || (fields(p, &["room_id"]) && number(&p["room_id"]) && p["room_id"] != 0)
+        }
+        "messages.suggest" => message(p, &[]),
+        "messages.control" => {
+            message(p, &["action"])
+                && matches!(
+                    p["action"].as_str(),
+                    Some("take_back" | "send_now" | "stop")
+                )
+        }
+        "messages.revise" => {
+            request_id()
+                && match p["action"].as_str() {
+                    Some("edit") => {
+                        message(p, &["action", "request_id", "text", "keep"])
+                            && p.get("keep").is_none_or(retained)
+                            && p["text"].as_str().is_some_and(|s| {
+                                s.chars().count()
+                                    <= if p.get("chat_id").is_some() {
+                                        16000
+                                    } else {
+                                        TYPED_MAX_CHARS
+                                    }
+                            })
+                    }
+                    Some("regenerate" | "continue") => message(p, &["action", "request_id"]),
+                    _ => false,
+                }
+        }
         "agent.history.side.list" => fields(p, &["member_id", "conversation_id"]) && private(),
         "agent.history.side.read" => {
             fields(p, &["member_id", "conversation_id", "chat_id"])
@@ -449,14 +586,20 @@ pub fn check(request: &Request) -> Result<()> {
                     "question",
                     "quote",
                     "request_id",
+                    "attachments",
                 ],
             ) && private()
+                && attachments(p)
                 && p.get("chat_id").is_none_or(token)
                 && request_id()
                 && quote()
-                && p["question"]
-                    .as_str()
-                    .is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 16000)
+                && p["question"].as_str().is_some_and(|s| {
+                    s.chars().count() <= 16000
+                        && (!s.trim().is_empty()
+                            || p["attachments"]
+                                .as_array()
+                                .is_some_and(|items| !items.is_empty()))
+                })
         }
         "agent.history.list" => {
             fields(
@@ -498,7 +641,19 @@ pub fn check(request: &Request) -> Result<()> {
         "attachments.get" => {
             stored(&p["id"])
                 && (fields(p, &["id"])
-                    || (fields(p, &["id", "offset", "length"])
+                    || ((fields(p, &["id", "offset", "length"])
+                        || (fields(
+                            p,
+                            &[
+                                "id",
+                                "offset",
+                                "length",
+                                "member_id",
+                                "conversation_id",
+                                "chat_id",
+                            ],
+                        ) && private()
+                            && token(&p["chat_id"])))
                         && number(&p["offset"])
                         && number(&p["length"])
                         && p["length"] != 0))
@@ -608,6 +763,49 @@ mod tests {
     }
 
     #[test]
+    fn changes_are_scoped_to_the_selected_revision() {
+        for example in [
+            include_str!("../../link/contract/messages.control.json"),
+            include_str!("../../link/contract/messages.revise.json"),
+            include_str!("../../link/contract/messages.suggest.json"),
+            include_str!("../../link/contract/rooms.report_file.json"),
+            include_str!("../../link/contract/agent.history.subagent.json"),
+            include_str!("../../link/contract/composer.history.json"),
+            include_str!("../../link/contract/rooms.create.json"),
+            include_str!("../../link/contract/rooms.update.json"),
+            include_str!("../../link/contract/agent.history.side.ask.json"),
+            include_str!("../../link/contract/attachments.get.json"),
+        ] {
+            let wire: Value = serde_json::from_str(example).unwrap();
+            let method = wire["method"].as_str().unwrap();
+            let request = |params| {
+                check(&Request {
+                    method: method.into(),
+                    params,
+                })
+            };
+            for item in
+                std::iter::once(&wire).chain(wire["examples"].as_array().into_iter().flatten())
+            {
+                let mut params = item["params"].clone();
+                assert_eq!(request(params.clone()), Ok(()), "{method}");
+                params["path"] = json!("file");
+                assert_eq!(request(params), Err(Error::Invalid));
+                if method.starts_with("messages.") {
+                    for key in ["turn_id", "revision", "member_id", "conversation_id"] {
+                        let mut broken = item["params"].clone();
+                        broken.as_object_mut().unwrap().remove(key);
+                        assert_eq!(request(broken), Err(Error::Invalid));
+                    }
+                    let mut broken = item["params"].clone();
+                    broken["action"] = json!("delete");
+                    assert_eq!(request(broken), Err(Error::Invalid));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn refuses_unneeded_parameters() {
         for (method, params) in [
             ("members.list", json!({"panel_member_id":0})),
@@ -644,6 +842,32 @@ mod tests {
                 json!({"room_id":5,"read":true,"unread":true}),
             ),
             ("rooms.update", json!({"room_id":5,"instructions":"Hi"})),
+            ("rooms.update", json!({"room_id":5,"roles":{"1":"admin"}})),
+            (
+                "rooms.report_file",
+                json!({"room_id":5,"thread_id":8,"message_id":85,"id":"secret","offset":0,"length":5}),
+            ),
+            (
+                "rooms.report_file",
+                json!({"room_id":5,"thread_id":8,"message_id":85,"id":"b".repeat(64),"offset":0,"length":0}),
+            ),
+            (
+                "rooms.report_file",
+                json!({"room_id":5,"thread_id":8,"message_id":85,"id":"b".repeat(64),"offset":0,"length":5,"path":"here"}),
+            ),
+            (
+                "rooms.update",
+                json!({"room_id":5,"roles":{"1":"moderator","2":"moderator"}}),
+            ),
+            ("rooms.update", json!({"room_id":5,"hidden":2})),
+            (
+                "rooms.update",
+                json!({"room_id":5,"pinned":true,"read":true}),
+            ),
+            (
+                "rooms.create",
+                json!({"name":"Day","member_ids":[1,2],"request_id":"hi","default_responder":"optional"}),
+            ),
             ("members.update", json!({"id":7,"instructions":[]})),
             ("members.update", json!({"id":7,"model":"other"})),
             ("members.library", json!({"member_id":1,"offset":-1})),

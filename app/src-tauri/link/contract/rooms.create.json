@@ -19,5 +19,31 @@
       "is_team": false,
       "membership_state": "ready"
     }
-  }
+  },
+  "examples": [
+    {
+      "params": {
+        "name": "Ferry & rail",
+        "member_ids": [
+          7,
+          8
+        ],
+        "request_id": "ferry-1",
+        "default_responder": "auto",
+        "group_id": 1
+      },
+      "result": {
+        "room": {
+          "id": 5,
+          "name": "Ferry & rail",
+          "member_ids": [
+            7,
+            8
+          ],
+          "is_team": false,
+          "membership_state": "ready"
+        }
+      }
+    }
+  ]
 }

@@ -2607,7 +2607,7 @@ class AgentService(TurnViews):
                                                   for row in rows if row["kind"] == "reply")
                 loop.delivery.waiting = lambda: bool(ask.card_shown or ask.owner_question or ask.admin_pending or ask.management_pending or ask.waiting_apps or ask.waiting_secrets)
         if isinstance(loop, CliLoop):
-            loop.prompt_suggestions = bool((not ask.side or ask.side.typed) and ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
+            loop.prompt_suggestions = bool((not ask.side or ask.side.typed) and ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE, "phone")
                                            and (turn := self.turn(ask.turn_id)) and self._prediction_current(turn))
         try:
             return await self._run_narrated(ask, settings, ledger, loop)
@@ -5728,14 +5728,14 @@ class AgentService(TurnViews):
     def _prediction_current(self, turn: Turn) -> bool:
         if turn.chat_id:
             here = "id IN (SELECT turn_id FROM agent_side_chat WHERE member_id=? AND conversation_id=? AND chat_id=?)"
-            place, sources = turn.lane, ("panel", "panel")
+            place, sources = turn.lane, ("panel", "panel", "panel")
         else:
             here = "member_id=? AND conversation_id=? AND scope='private'"
-            place, sources = (turn.member_id, turn.conversation_id), (TYPED, VOICE)
+            place, sources = (turn.member_id, turn.conversation_id), (TYPED, VOICE, "phone")
         queued, args = lane_sql(turn.lane)
         return self._settings.get("next_message_prediction") and not self._conn.execute(
             f"SELECT 1 FROM agent_turns WHERE {here} AND id<>?"
-            " AND (status IN ('running','queued','confirm') OR (id>? AND source IN (?,?)))"
+            " AND (status IN ('running','queued','confirm') OR (id>? AND source IN (?,?,?)))"
             f" AND NOT {silent_sql('agent_turns')} LIMIT 1",
             (*place, turn.id, turn.id, *sources),
         ).fetchone() and not self._conn.execute(
@@ -5745,7 +5745,7 @@ class AgentService(TurnViews):
 
     def _prediction_eligible(self, turn):
         if (turn is None or turn.conversation_id is None or turn.status != "done"
-                or not (turn.scope == "private" and turn.source in (TYPED, VOICE) or sent_here(self._conn, [turn.id]))
+                or not (turn.scope == "private" and turn.source in (TYPED, VOICE, "phone") or sent_here(self._conn, [turn.id]))
                 or turn.route in ("compact", "owner_input", "draft")
                 or not turn.text.strip() or not self._prediction_current(turn)):
             return False
