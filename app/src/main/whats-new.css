@@ -4,7 +4,7 @@
 .nw-list .i { width: 20px; height: 20px; color: var(--text-2); }
 .nw-list b { display: block; font: var(--weight-semibold) var(--fs-sm)/20px var(--ui); color: var(--text); }
 .nw-list p { margin: 2px 0 0; font: var(--fs-xs)/18px var(--ui); color: var(--text-2); text-wrap: pretty; }
-.nw-fixes { display: grid; gap: var(--sp-2); margin: 0; padding-inline-start: 18px; list-style: disc; font: var(--fs-sm)/20px var(--ui); color: var(--text); text-wrap: pretty; }
+.nw-fixes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: 0; padding-inline-start: 18px; list-style: disc; font: var(--fs-sm)/20px var(--ui); color: var(--text); text-wrap: pretty; }
 .nw-fixes > li::marker { color: var(--text-3); }
 .nw-pic { position: relative; height: 190px; overflow: hidden; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-lg); background: var(--panel); font: var(--fs-xs)/18px var(--ui); --nw-ink: var(--on-tint-light); --nw-pull: 76px; }
 .nw-pic[data-member-bubble="dark"] { --nw-ink: var(--on-tint-dark); }
