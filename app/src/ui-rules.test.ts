@@ -53,7 +53,8 @@ test("reply words, dates and inline code stay whole when they fit, with strict p
   expect(agent).toContain(".message-text { white-space: pre-wrap; overflow-wrap: break-word; }");
   expect(agent).not.toMatch(/\.message-text[^{}]*\{[^}]*text-wrap/);
   expect(agent).toContain(".message-text .whole-word { white-space: nowrap; }");
-  expect(agent).toContain(":is(.ans, .message-details) .message-text code:not(pre > code) { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: break-word; }");
+  expect(agent).toContain(":is(.ans, .message-details) .message-text code:not(pre > code) { padding: 0 4px; border-radius: var(--mark-radius); color: var(--text-2); white-space: normal; overflow-wrap: break-word; -webkit-box-decoration-break: clone; box-decoration-break: clone; }");
+  expect(agent).toContain(".message-text .mark-pair { letter-spacing: -0.5em; }");
   expect(agent).toContain(":is(.ans, .message-details, .message-table) .message-link { overflow-wrap: break-word; }");
   expect(rich).toMatch(/\.rich-block \{[^}]*overflow-wrap: break-word;[^}]*line-break: strict;/);
   expect(rich).toContain(".rich-block .message-link { overflow-wrap: break-word; }");

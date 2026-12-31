@@ -173,6 +173,10 @@ const keepMarks = (html: string): string => html.replace(MARKS_AND_CHIP, (whole,
   return `<span class="${link ? "link-hold" : "with-marks"}">${whole}</span>`;
 });
 
+const OPENING = "「『（【《〈〔", CLOSING = "」』）】》〉〕", STOPS = "，。、；：", WORD_TAGS = "(?:</?(?:span|mark|b|strong|em|i|u|s|del)\\b[^>]*>)*";
+const PAIRED = new RegExp(`<code\\b[^>]*>[\\s\\S]*?</code>|<[^>]*>|[${CLOSING}](?=${WORD_TAGS}[${OPENING}${CLOSING}${STOPS}])|[${STOPS}${OPENING}](?=${WORD_TAGS}[${OPENING}])`, "g");
+const closeMarks = (html: string): string => html.replace(PAIRED, part => part.startsWith("<") ? part : `<span class="mark-pair">${part}</span>`);
+
 function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords, inLink = false): string {
   let out = "", at = 0, plain = "";
   const flush = (): void => {
@@ -343,7 +347,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
     }
     plain += text[at++];
   }
-  flush(); return depth ? out : keepMarks(out.replace(LEADING_CHIP, '$1<button type="button" class="btn team-file is-leading"'));
+  flush(); return depth ? out : closeMarks(keepMarks(out.replace(LEADING_CHIP, '$1<button type="button" class="btn team-file is-leading"')));
 }
 
 function textHTML(text: string, words: (line: string) => string, tight = false, typed = false): string {

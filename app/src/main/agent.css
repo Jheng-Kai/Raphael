@@ -194,12 +194,12 @@
 .owner-message .message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner-question .question-text { overflow-wrap: anywhere; }
 .message-text .whole-word { white-space: nowrap; }
+.message-text .mark-pair { letter-spacing: -0.5em; }
 .with-marks { display: inline-block; max-width: 100%; }
 .link-hold { white-space: nowrap; }
 .link-hold .link-name { white-space: normal; }
 .message-table :is(.short, [data-brief]) .link-hold .link-name { white-space: nowrap; }
-:is(.ans, .message-details) .message-text code:not(pre > code) { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: break-word; }
-:is(.ans, .message-details, .message-table) .with-marks code:not(pre > code) { display: inline; overflow-wrap: break-word; }
+:is(.ans, .message-details) .message-text code:not(pre > code) { padding: 0 4px; border-radius: var(--mark-radius); color: var(--text-2); white-space: normal; overflow-wrap: break-word; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 :is(.ans, .message-details, .message-table) .message-link { overflow-wrap: break-word; }
 [data-expandable]:not(.is-expanded) .message-text { max-height: 8lh; overflow: hidden; }
 [data-expandable].is-clipped .message-text { mask-image: linear-gradient(to bottom, black calc(100% - 2lh), transparent); }
@@ -280,13 +280,13 @@ button.message-quote:active { background: color-mix(in srgb, currentColor 10%, t
 :is(.mb-chat, .side-chat)[data-member-bubble="light"] .owner-message .bubble > .btn.message-expand:active:not(:disabled) { background: color-mix(in srgb, black 24%, transparent); }
 .link-chip { font-weight: var(--weight-medium); }
 .message-link.link-chip, .message-link.link-chip:hover { text-decoration: none; }
-.link-chip .link-name { text-decoration: underline 1px color-mix(in srgb, currentColor 22%, transparent); text-underline-offset: 4px; }
+.link-chip .link-name { text-decoration: underline 1px color-mix(in srgb, currentColor 14%, transparent); text-underline-offset: 4px; }
 .link-chip:hover .link-name { text-decoration-color: currentColor; }
 .link-chip[href^="mailto:"] .link-name { text-decoration-color: transparent; }
 .link-chip[href^="mailto:"]:hover .link-name { text-decoration-color: currentColor; }
-.link-chip .link-mark { position: relative; display: inline; padding-inline-start: 23px; }
-.link-chip .link-mark::before { content: ""; position: absolute; top: 50%; left: 0; box-sizing: border-box; width: 18px; height: 18px; margin-top: -9px; border: 1px solid color-mix(in srgb, currentColor 7%, transparent); border-radius: var(--mark-radius); }
-.link-chip .link-mark > * { position: absolute; top: 50%; left: 2.5px; width: 13px; height: 13px; margin-top: -6.5px; }
+.link-chip .link-mark { position: relative; display: inline; padding-inline-start: 21px; }
+.link-chip .link-mark::before { content: ""; position: absolute; top: 50%; left: 0; box-sizing: border-box; width: 16px; height: 16px; margin-top: -8px; border: 1px solid color-mix(in srgb, currentColor 7%, transparent); border-radius: var(--mark-radius); }
+.link-chip .link-mark > * { position: absolute; top: 50%; left: 2.5px; width: 11px; height: 11px; margin-top: -5.5px; }
 .link-chip .link-mark > .i { color: var(--text-2); }
 .link-chip .link-mark.logo-mono[style] { color: var(--brand); }
 .link-chip .link-mark.logo-art .lg-d { display: none; }

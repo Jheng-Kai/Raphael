@@ -189,16 +189,16 @@ test("a link's words take the colour around them over one faint line that grows 
   expect(styles).toContain("\n.message-link { overflow-wrap: anywhere; color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 22%, transparent); text-underline-offset: 4px; cursor: pointer; }");
   expect(styles).toContain("\n.message-link:hover { text-decoration-color: currentColor; }");
   expect(agent).toContain("\n.message-link.link-chip, .message-link.link-chip:hover { text-decoration: none; }");
-  expect(agent).toContain("\n.link-chip .link-name { text-decoration: underline 1px color-mix(in srgb, currentColor 22%, transparent); text-underline-offset: 4px; }");
+  expect(agent).toContain("\n.link-chip .link-name { text-decoration: underline 1px color-mix(in srgb, currentColor 14%, transparent); text-underline-offset: 4px; }");
   expect(agent).toContain("\n.link-chip:hover .link-name { text-decoration-color: currentColor; }");
   expect(agent).toContain("\n.link-chip { font-weight: var(--weight-medium); }");
   expect(agent).not.toMatch(/\.message-link[^{}]*\{[^}]*var\(--link\)/);
 });
 
-test("the mark is a logo of 13 px in a tile of 18 px, the plain glyph quieter than the words", () => {
+test("the mark is a logo of 11 px in a tile of 16 px, the plain glyph quieter than the words", () => {
   const agent = sheet("agent.css");
-  expect(agent).toContain('\n.link-chip .link-mark::before { content: ""; position: absolute; top: 50%; left: 0; box-sizing: border-box; width: 18px; height: 18px; margin-top: -9px; border: 1px solid color-mix(in srgb, currentColor 7%, transparent); border-radius: var(--mark-radius); }');
-  expect(agent).toContain("\n.link-chip .link-mark > * { position: absolute; top: 50%; left: 2.5px; width: 13px; height: 13px; margin-top: -6.5px; }");
+  expect(agent).toContain('\n.link-chip .link-mark::before { content: ""; position: absolute; top: 50%; left: 0; box-sizing: border-box; width: 16px; height: 16px; margin-top: -8px; border: 1px solid color-mix(in srgb, currentColor 7%, transparent); border-radius: var(--mark-radius); }');
+  expect(agent).toContain("\n.link-chip .link-mark > * { position: absolute; top: 50%; left: 2.5px; width: 11px; height: 11px; margin-top: -5.5px; }");
   expect(agent).toContain("\n.link-chip .link-mark > .i { color: var(--text-2); }");
   expect(agent).toContain("\n.link-chip .link-mark.logo-mono[style] { color: var(--brand); }");
 });

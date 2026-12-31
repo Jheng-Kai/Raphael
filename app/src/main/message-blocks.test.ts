@@ -7,7 +7,7 @@ import { chartSVG } from "./message-forms";
 import { continuesRoomMessage } from "./room-message";
 import type { AgentTurn, RoomMessage } from "./types";
 import { emptyTimelineState, pendingTurnHTML, turnHTML, type TurnLook } from "./timeline";
-import { messageClipboardHTML, messageHTML, messagePlainText, messageUrls, parseMessageBlocks, replyTextParts, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
+import { messageClipboardHTML, messageHTML, messagePlainText, ownerMessageHTML, messageUrls, parseMessageBlocks, replyTextParts, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
 
 const table = '| Name | Value | Notes |\n| :--- | :---: | ---: |\n| **Alpha** | `a|b` | [site](https://example.com) |\n| <img src=x onerror=alert(1)> | a\\|b | 中文長句 |';
 test("typed replies preserve order: words, tables and code run on in one bubble, and a diagram and a picture stand between bubbles", () => {
@@ -201,7 +201,7 @@ test("one gap stands between the parts of a reply, more around a heading and a r
   expect(rich).toContain(":is(.ans, .message-details) .message-text > * + :is(*, .rich-block), ");
   expect(rich).toContain(":is(.ans, .message-details) .message-text * + :is(h1, h2, h3, h4, h5, h6, hr):not(.rich-block) { margin-block-start: var(--sp-4); }");
   expect(rich).toContain(":is(.ans, .message-details) .message-text hr:not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-4); }");
-  expect(rich).toContain(":is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-2); }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):not(.rich-block) + :is(*, .rich-block) { margin-block-start: 11px; }");
   expect(own.join("\n")).not.toMatch(/\d(?:\.\d+)?em/);
   expect(rich).toContain(".message-text .message-task:not(.message-tasks *) { position: relative; margin-inline-start: calc(-1 * var(--list-indent, 1.6em)); padding-inline-start: calc(18px + var(--sp-3)); }");
 });
@@ -513,7 +513,6 @@ test("a long code in a nested list keeps its marks in one piece that is never wi
   expect(el.querySelector(".whole-word, .link-hold")).toBeNull();
   const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain(".with-marks { display: inline-block; max-width: 100%; }");
-  expect(css).toContain(":is(.ans, .message-details, .message-table) .with-marks code:not(pre > code) { display: inline; overflow-wrap: break-word; }");
 });
 
 test("a link's marks hold to its icon and last word, and its name flows on as words", () => {
@@ -524,8 +523,24 @@ test("a link's marks hold to its icon and last word, and its name flows on as wo
   expect(el.querySelector(".with-marks")).toBeNull();
   const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain(".link-hold { white-space: nowrap; }\n.link-hold .link-name { white-space: normal; }");
-  expect(css).toContain(".link-chip .link-mark { position: relative; display: inline; padding-inline-start: 23px; }");
-  expect(css).toContain(".link-chip .link-mark > * { position: absolute; top: 50%; left: 2.5px; width: 13px; height: 13px; margin-top: -6.5px; }");
+  expect(css).toContain(".link-chip .link-mark { position: relative; display: inline; padding-inline-start: 21px; }");
+  expect(css).toContain(".link-chip .link-mark > * { position: absolute; top: 50%; left: 2.5px; width: 11px; height: 11px; margin-top: -5.5px; }");
+});
+
+test("two full-width marks side by side close up, in a reply and in the owner's bubble, and never in code or before a chip", () => {
+  const pairs = (el: HTMLElement) => [...el.querySelectorAll(".mark-pair")].map(mark => mark.textContent! + (mark.nextSibling?.textContent ?? "").slice(0, 1));
+  const words = "選「晚一點」，選「早一點」。「可以」「不行」（共 3 位（含我））。他說「『好』」，「好。」";
+  const reply = document.createElement("div"), owner = document.createElement("div");
+  reply.innerHTML = replyContentHTML(words); owner.innerHTML = ownerMessageHTML(words, "", []);
+  for (const el of [reply, owner]) {
+    expect(pairs(el)).toEqual(["」，", "」。", "。「", "」「", "」（", "））", "）。", "「『", "』」", "」，", "，「"]);
+    expect(el.textContent).toBe(words);
+  }
+  reply.innerHTML = replyContentHTML("用 `「」，「」` 就好，`a`。");
+  expect(pairs(reply)).toEqual([]);
+  reply.innerHTML = replyContentHTML("**「好」**，（`a`），「[書](https://example.com/a)」。");
+  expect([...reply.querySelectorAll(".mark-pair")].map(mark => mark.textContent)).toEqual(["」", "，", "）", "，", "」"]);
+  expect(reply.querySelector(".mark-pair .mark-pair, .link-mark .mark-pair")).toBeNull();
 });
 
 test("a closed shopping list keeps the price as written and the list for copying and speech", () => {
