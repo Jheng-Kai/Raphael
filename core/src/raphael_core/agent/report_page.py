@@ -351,8 +351,8 @@ def report_html(title, report, names):
                 + "".join(f" {e(tile[key])}" for key in ("delta", "note") if tile.get(key)) + f"{status(tile)}</li>"
                 for tile in section["tiles"]) + "</ul>")
         elif section["kind"] == "chart":
-            names = [entry.get("name", section.get("title", "")) for entry in section["series"]]
-            head = "<th></th>" + "".join(f"<th>{e(name)}</th>" for name in names)
+            series_names = [entry.get("name", section.get("title", "")) for entry in section["series"]]
+            head = "<th></th>" + "".join(f"<th>{e(name)}</th>" for name in series_names)
             rows = "".join(f"<tr><td>{e(label)}</td>" + "".join(
                 f"<td>{'' if entry['values'][n] is None else e(_figure(entry['values'][n]))}</td>" for entry in section["series"])
                 + "</tr>" for n, label in enumerate(section["labels"]))
