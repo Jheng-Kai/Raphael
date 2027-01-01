@@ -131,8 +131,10 @@ async def test_an_old_edit_replaced_by_a_refresh_does_not_protect_the_current_co
         path.write_bytes((document("weather") + "\nChanged outside Raphael.").encode())
     latest = document("weather") + "\nNew forecast."
     (folder / "SKILL.md").write_bytes(latest.encode())
-    assert not (await updated(rig, package))["skills"][0].get("update_waiting")
-    assert (await read(rig, skill))["text"] == latest
+    after = await updated(rig, package)
+    assert bool(after["skills"][0].get("update_waiting")) == (refreshed is None)
+    expected = latest if refreshed is not None else document("weather") + "\nChanged outside Raphael."
+    assert (await read(rig, skill))["text"] == expected
 
 
 async def test_a_refresh_reads_the_journal_once_until_it_finds_the_older_edit_and_rename(rig, tmp_path, monkeypatch):
@@ -313,3 +315,30 @@ async def test_a_source_with_windows_line_ends_updates_like_any_other(rig, tmp_p
     kept, = (await updated(rig, package))["skills"]
     assert not kept.get("update_waiting")
     assert (await read(rig, skill))["text"].endswith("Kelvin too.")
+
+
+def test_local_revision_normalizes_only_skill_document_line_endings():
+    from raphael_core.members.skill_updates import content_revision
+
+    def revision(key, value):
+        return content_revision([{key: value}])
+
+    assert revision("SKILL.md", b"a\r\n") == revision("SKILL.md", b"a\n")
+    assert revision("image", b"a\r\n") != revision("image", b"a\n")
+
+
+async def test_a_plugin_refresh_preserves_a_direct_edit_to_an_installed_document(rig, tmp_path):
+    folder = tmp_path / "desk"
+    manifest = folder / ".claude-plugin/plugin.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({"name": "desk", "version": "1"}))
+    skill_folder(folder / "skills", "weather")
+    other = skill_folder(folder / "skills", "weekly")
+    package = (await rig.call("skills.library.import", {"source": str(folder), "plugin": True}))["package"]
+    skill = next(item for item in package["skills"] if item["name"].endswith("weather"))
+    path = rig.service.capabilities.set_skill_path(skill["id"])
+    edited = document("weather") + "\nKeep the units."
+    path.write_bytes(edited.encode())
+    (other / "SKILL.md").write_text(document("weekly") + "\nAdd charts.")
+    await updated(rig, package)
+    assert rig.service.capabilities.set_skill_path(skill["id"]).read_bytes() == edited.encode()

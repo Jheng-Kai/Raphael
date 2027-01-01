@@ -69,6 +69,13 @@ def deleted_skills(row):
     return {entry["name"].casefold() for entry in entries}, {folded_path(entry["path"]) for entry in entries if entry["path"]}
 
 
+def mirrored_revisions(homes):
+    path = homes.safe(homes.state(SHARED) / "skills.json")
+    if not path.exists():
+        return {}
+    return {item["id"]: item.get("revision") for item in json.loads(path.read_text(encoding="utf-8"))}
+
+
 def installed_text(path):
     try:
         with path.open("rb") as stream:
@@ -280,6 +287,7 @@ class SkillPackages:
         installed = {}
         aliases = {}
         journals = {}
+        previous = None
         for row in rows:
             info = self._source_info(row)
             path = self.cap.homes.safe(self.cap.library_folder() / str(row["id"]) / "SKILL.md")
@@ -288,13 +296,39 @@ class SkillPackages:
             baseline = info.get("installed_hash")
             if baseline is None:
                 _, written = self.cap._latest_skill_change(journals, SHARED, f"skills/{row['id']}/SKILL.md")
-                edited = written == revision
+                if previous is None:
+                    previous = mirrored_revisions(self.cap.homes)
+                edited = written == revision or written is None and previous.get(row["id"]) != revision
             else:
                 edited = baseline != revision
             installed[row["id"]] = InstalledSkill(path, info, revision, data if edited else None)
             plugin, _, slug = row["name"].rpartition(":")
             aliases.setdefault((plugin.casefold(), info["upstream_name"]), []).append((slug, info.get("renamed", True)))
         return installed, aliases
+
+    def _legacy_aliases(self, installed, aliases, documents):
+        legacy = {}
+        for skill in installed.values():
+            info = skill.info
+            if "renamed" not in info and info.get("upstream_name"):
+                name = info["upstream_name"]
+                legacy.setdefault(normalize_skill_name(name).casefold(), set()).add(name)
+        if not legacy:
+            return
+        incoming = {}
+        for source, files in documents:
+            text = files["SKILL.md"].decode("utf-8-sig")
+            name = parse_skill(text).name
+            plugin = skill_plugin(text, source).casefold()
+            incoming.setdefault((plugin, normalize_skill_name(name).casefold()), set()).add(name)
+        for (plugin, slug), names in incoming.items():
+            candidates = [name for name in legacy.get(slug, ()) if (plugin, name) in aliases]
+            if len(names) == len(candidates) == 1:
+                exact = (plugin, next(iter(names)))
+                if exact not in aliases:
+                    aliases[exact] = aliases.pop((plugin, candidates[0]))
+            elif candidates and not set(candidates) <= names:
+                raise MemberError("taken", "the older skill name matches more than one source")
 
     def _documents_changed(self, installed):
         return any(digest(installed_text(self.cap.homes.safe(item.path))) != item.revision for item in installed.values())
@@ -318,6 +352,7 @@ class SkillPackages:
                 "SELECT id,name FROM member_skills WHERE package_key=? ORDER BY id", (key,))}
             before = self.state(key)
             installed, aliases = await asyncio.to_thread(self._installed_skills, old.values())
+            self._legacy_aliases(installed, aliases, documents)
             if self.state(key) != before:
                 raise MemberError("not_found", "the skill library changed during refresh")
         elif local and local.get("previous"):

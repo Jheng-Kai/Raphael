@@ -12,7 +12,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from ..bots.homes import atomic
+from ..bots.homes import atomic, digest
 from . import skill_git
 from .store import MemberError
 from .skill_errors import oversized_file, oversized_package, too_many_files
@@ -393,6 +393,7 @@ class PluginInstall:
     skipped: list = field(default_factory=list)
     links: list = field(default_factory=list)
     source_revision: object = None
+    documents: dict = field(default_factory=dict)
 
 
 class PluginSets:
@@ -534,6 +535,8 @@ class PluginSets:
 
     async def _install_set(self, source, files, *, enabled=None, skill=None, **options):
         plan = self._plan_set(source, files, **options)
+        for row in plan.old.values():
+            plan.documents[row["id"]] = self.set_skill_path(row["id"])
         folder, info = await stage_files(self._write_set, plan, discard=lambda staged: self._discard_set(staged[0]))
         try:
             identifier = self._commit_set(plan, folder, info, enabled=enabled, skill=skill)
@@ -623,14 +626,33 @@ class PluginSets:
         root.mkdir(parents=True, exist_ok=True)
         folder = Path(tempfile.mkdtemp(prefix="set-", dir=root))
         try:
+            from .skill_packages import installed_text, mirrored_revisions
+            from .capabilities import parse_skill
+
             files = dict(plan.files)
-            for part, *_ in plan.components:
+            previous = json.loads(plan.previous["metadata"]).get("source_hashes", {}) if plan.previous else {}
+            mirrored = mirrored_revisions(self.homes) if plan.previous and not previous else {}
+            changed, sources = {}, {}
+            for row in plan.old.values():
+                identifier = row["id"]
+                old = installed_text(plan.documents[identifier])
+                if old and digest(old) != previous.get(row["set_key"], mirrored.get(identifier)):
+                    if identifier not in plan.retained:
+                        raise MemberError("taken", "an edited plugin skill is missing from the update")
+                    changed[identifier] = old
+            for part, source, _, existing in plan.components:
                 key = part["key"] if part["kind"] == "skill" else f".raphael-commands/{part['key']}/SKILL.md"
                 files[key] = part["text"].encode()
+                sources[source] = digest(files[key])
+                if existing and existing["id"] in changed:
+                    files[key] = changed[existing["id"]]
+                    fields = parse_skill(files[key].decode("utf-8-sig"))
+                    for field in ("description", "disable_model_invocation", "user_invocable"):
+                        part[field] = getattr(fields, field)
             for key, data in files.items():
                 atomic(self.homes.safe(folder / key), data)
             servers = json.loads(json.dumps(plan.servers).replace("${CLAUDE_PLUGIN_ROOT}", str(folder).replace("\\", "/")))
-            info = {"marketplace": plan.marketplace, "target": plan.target, "mcp_servers": servers,
+            info = {"source_hashes": sources, "marketplace": plan.marketplace, "target": plan.target, "mcp_servers": servers,
                     **({"skipped_links": plan.links} if plan.links else {}),
                     **({"revision": plan.source_revision} if plan.source_revision else {}),
                     "fingerprint": local_stamp(Path(plan.source[6:])) if plan.source.startswith("local:") else None}

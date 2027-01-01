@@ -98,3 +98,25 @@ async def test_a_plugins_skill_is_not_renamed_it_is_deleted(rig, tmp_path):
     with pytest.raises(RpcError) as error:
         await rig.call("skills.library.update", {"key": package["key"], "rename": {"id": package["skills"][0]["id"], "name": "mine"}})
     assert error.value.message.startswith("Invalid params: scope: ") and installed["set"]["name"] == "desk"
+
+
+async def test_legacy_renamed_skill_keeps_its_switch_when_the_source_has_spaces(rig, tmp_path):
+    import json
+
+    source = tmp_path / "daily"
+    source.mkdir()
+    (source / "SKILL.md").write_text(document("Daily Brief"), encoding="utf-8")
+    package = (await rig.call("skills.library.import", {"source": str(source)}))["package"]
+    key, identifier = package["key"], package["skills"][0]["id"]
+    await rig.call("skills.library.update", {"key": key, "rename": {"id": identifier, "name": "dispatch"},
+                                             "skill": {"id": identifier, "enabled": False}})
+    path = rig.service.capabilities._path(-1, identifier).parent / ".raphael-source.json"
+    info = json.loads(path.read_text(encoding="utf-8"))
+    info["upstream_name"] = "daily-brief"
+    for field in ("renamed", "source_folder", "installed_hash"):
+        info.pop(field, None)
+    path.write_text(json.dumps(info), encoding="utf-8")
+    updated = (await rig.call("skills.library.update", {"key": key, "refresh": True}))["package"]
+    [skill] = updated["skills"]
+    assert (skill["id"], skill["name"], skill["enabled"]) == (identifier, "dispatch", False)
+    assert json.loads(path.read_text(encoding="utf-8"))["upstream_name"] == "Daily Brief"
