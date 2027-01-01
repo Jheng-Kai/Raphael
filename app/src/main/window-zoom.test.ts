@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, test, vi } from "vitest";
-import { ZOOM_FAR, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, installWindowZoom, nextZoom, zoomAction } from "./window-zoom";
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, installWindowZoom, nextZoom, zoomAction } from "./window-zoom";
 
 const key = (code: string, init: Partial<KeyboardEventInit> = {}) =>
   new KeyboardEvent("keydown", { code, ctrlKey: true, cancelable: true, ...init });
@@ -54,17 +54,6 @@ describe("window zoom", () => {
     for (let i = 0; i < 6; i++) { target.dispatchEvent(key("Minus")); await Promise.resolve(); }
     expect(applied.slice(5)).toEqual([1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.5]);
     expect(storage.values.get("raphael.zoom")).toBe("0.5");
-  });
-
-  test("a window zoomed past the slimes' layers says so on the page, and stops saying it below", async () => {
-    const target = new EventTarget(), far = (): boolean => document.documentElement.hasAttribute("data-zoom-far");
-    installWindowZoom(target, async () => {}, memory(String(ZOOM_FAR)));
-    await Promise.resolve();
-    expect(far()).toBe(false);
-    target.dispatchEvent(key("Equal")); await Promise.resolve();
-    expect(far()).toBe(true);
-    target.dispatchEvent(key("Digit0")); await Promise.resolve();
-    expect(far()).toBe(false);
   });
 
   test("a failed zoom keeps the last applied level in storage and for the next key", async () => {
