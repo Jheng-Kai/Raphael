@@ -47,6 +47,28 @@ def _fal_url(value, job):
     return value
 
 
+async def retry_read(read, interval):
+    for attempt in range(5):
+        try:
+            return await read()
+        except ServiceError as error:
+            status = getattr(error, "status", None)
+            if error.kind == "http_error" and status is not None and status not in (408, 425) and status < 500:
+                raise ServiceError("bad_response", service=error.service) from None
+            if attempt == 4 or error.kind not in ("network", "timeout", "rate_limit", "http_error"):
+                raise
+            delay = max(interval * 2**attempt, getattr(error, "retry_after", 0))
+        await asyncio.sleep(delay)
+
+
+async def job_get(http, service, url, headers, interval, *, content_limit=None):
+    if content_limit is None:
+        return await retry_read(lambda: json_request(http, service, "GET", url, headers=headers), interval)
+    raw, _ = await retry_read(lambda: request(http, service, "GET", url, headers=headers,
+                                             limit=content_limit, timeout=120), interval)
+    return raw
+
+
 async def _cancel(http, service, method, url, headers):
     try:
         async with asyncio.timeout(5):
@@ -68,12 +90,12 @@ async def generate(kind, service, model, prompt, *, http, key, asset, raw_asset,
         cancel_url = _fal_url(data.get("cancel_url") or result_url + "/cancel", job)
         try:
             for _ in range(900):
-                data = await json_request(http, service, "GET", status_url, headers=headers)
+                data = await job_get(http, service, status_url, headers, poll_seconds)
                 status = data.get("status")
                 if progress:
                     progress({"status": status})
                 if status == "COMPLETED":
-                    result = await json_request(http, service, "GET", result_url, headers=headers)
+                    result = await job_get(http, service, result_url, headers, poll_seconds)
                     charge(result)
                     value = result.get("video") if kind == "video" else (result.get("images") or [result.get("image")])[0]
                     if not isinstance(value, dict) or not isinstance(value.get("url"), str):
@@ -92,7 +114,7 @@ async def generate(kind, service, model, prompt, *, http, key, asset, raw_asset,
         charge(data)
         job = _job(data.get("job_id"), service)
         for _ in range(900):
-            data = await json_request(http, service, "GET", "https://api.krea.ai/jobs/" + job, headers=headers)
+            data = await job_get(http, service, "https://api.krea.ai/jobs/" + job, headers, poll_seconds)
             charge(data)
             status = data.get("status")
             if progress:
@@ -136,13 +158,13 @@ async def generate(kind, service, model, prompt, *, http, key, asset, raw_asset,
             if progress:
                 progress({"status": status, "progress": data.get("progress")})
             if status in ("completed", "succeeded"):
-                raw, _ = await request(http, service, "GET", base + "/videos/" + job + "/content", headers=headers,
-                    limit=50 * 1024 * 1024, timeout=120)
+                raw = await job_get(http, service, base + "/videos/" + job + "/content", headers, poll_seconds,
+                                    content_limit=50 * 1024 * 1024)
                 return raw_asset(raw, "video/mp4", kind)
             if status in ("failed", "error", "cancelled", "canceled", "expired"):
                 raise ServiceError("remote_job", service=service)
             await asyncio.sleep(poll_seconds)
-            data = await json_request(http, service, "GET", base + "/videos/" + job, headers=headers)
+            data = await job_get(http, service, base + "/videos/" + job, headers, poll_seconds)
             charge(data)
         raise ServiceError("timeout", service=service)
     except asyncio.CancelledError:

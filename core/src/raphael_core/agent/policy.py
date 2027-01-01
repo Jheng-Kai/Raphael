@@ -206,6 +206,9 @@ class Confirmations:
         self._pending[pending.id] = pending
         return pending
 
+    def active_cards(self):
+        return [key for key in self._pending if self.pending(key)]
+
     def pending(self, identifier):
         pending = self._pending.get(identifier)
         if pending and self._clock() - pending.created_at < pending.wait_s:

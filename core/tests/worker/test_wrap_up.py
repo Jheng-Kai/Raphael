@@ -138,3 +138,10 @@ async def test_a_stop_of_the_owner_or_the_model_asks_for_no_summary():
     host = FakeHost([looking(0)], answer=lambda name, arguments: cancelled.set() or ToolOutcome(True, None, "r"))
     outcome = await run(host, cancelled=cancelled)
     assert outcome.status == "cancelled" and len(host.conversations) == 1
+
+
+async def test_a_limit_on_the_final_report_ends_the_task_without_another_request():
+    host = Recording([Turn(""), Stop("limit_time")])
+    outcome = await run(host)
+    assert (outcome.status, outcome.kind, outcome.final) == ("stopped", "limit_time", "")
+    assert len(host.offered) == 2 and host.offered[-1] == []

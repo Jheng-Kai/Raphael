@@ -83,7 +83,7 @@ export function createHistory(app: AppContext): HistoryPage {
   const more = el.querySelector<HTMLElement>(".more")!;
   const empty = el.querySelector<HTMLElement>(".empty")!;
   const nextPage = typeof IntersectionObserver === "function"
-    ? new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting) && canLoadMore && !pending) void load(true); }, { rootMargin: "400px 0px" })
+    ? new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting) && cursor && !pending) void load(true); }, { rootMargin: "400px 0px" })
     : null;
   nextPage?.observe(more);
 
@@ -91,7 +91,7 @@ export function createHistory(app: AppContext): HistoryPage {
   const deletions = new Deletions();
   const expanded = new Set<number>();
   let query = "";
-  let canLoadMore = false;
+  let cursor: HistoryItem | undefined;
   let failure: (() => string) | null = null;
   let loads = 0;
   let filter: Filter = "all";
@@ -115,12 +115,9 @@ export function createHistory(app: AppContext): HistoryPage {
       empty.hidden = more.hidden = true;
       return;
     }
-    const shown = items.filter(
-      (item) => filter === "all" || (filter === "cleaned") === item.cleaned,
-    );
     const now = Date.now();
     const groups: { label: string; items: HistoryItem[] }[] = [];
-    for (const item of shown) {
+    for (const item of items) {
       const label = dayLabel(item.created_at_ms, now);
       const last = groups[groups.length - 1];
       if (last?.label === label) last.items.push(item);
@@ -140,9 +137,9 @@ export function createHistory(app: AppContext): HistoryPage {
         `</div>`,
     );
 
-    more.hidden = !canLoadMore || shown.length === 0;
-    empty.hidden = shown.length > 0;
-    if (shown.length === 0) {
+    more.hidden = !cursor;
+    empty.hidden = items.length > 0;
+    if (items.length === 0) {
       if (failure) {
         empty.innerHTML = t("history.010", { p0: esc(failure()) });
       } else if (query || filter !== "all") {
@@ -159,21 +156,42 @@ export function createHistory(app: AppContext): HistoryPage {
 
   async function load(append: boolean): Promise<void> {
     const mine = ++loads;
+    const page: HistoryItem[] = [];
+    let next = append ? cursor : undefined;
     pending = true;
-    render();
+    if (items.length) {
+      paintDay();
+      days.setAttribute("aria-busy", "true");
+      more.hidden = true;
+    } else {
+      render();
+    }
     const read = deletions.startRead();
-    const params = historyQuery(query, day, append && items.length > 0 ? items[items.length - 1].created_at_ms : null);
     try {
-      const { items: got } = await api.historyList(params);
-      if (mine !== loads) return;
-      const alive = deletions.filter(read, got);
-      items = append ? [...items, ...alive.filter((g) => !items.some((i) => i.id === g.id))] : alive;
-      canLoadMore = got.length === PAGE_SIZE;
+      do {
+        const params = historyQuery(query, day, next?.created_at_ms ?? null);
+        if (next) params.before_id = next.id;
+        const { items: got } = await api.historyList(params);
+        if (mine !== loads) return;
+        const last = got[got.length - 1];
+        if (next && last && last.id === next.id) {
+          next = undefined;
+          break;
+        }
+        next = got.length === PAGE_SIZE ? last : undefined;
+        for (const item of got) {
+          if (filter === "all" || (filter === "cleaned") === item.cleaned) page.push(item);
+        }
+      } while (next && page.length < PAGE_SIZE);
+      const found = deletions.filter(read, page);
+      if (append) items.push(...found);
+      else items = found;
+      cursor = next;
       failure = null;
     } catch (err) {
       if (mine !== loads) return;
       if (!append) items = [];
-      canLoadMore = false;
+      cursor = undefined;
       failure = () => describeError(err);
     }
     pending = false;
@@ -184,7 +202,7 @@ export function createHistory(app: AppContext): HistoryPage {
     loads++;
     items = [];
     expanded.clear();
-    canLoadMore = false;
+    cursor = undefined;
     failure = null;
     pending = false;
     render();
@@ -246,9 +264,10 @@ export function createHistory(app: AppContext): HistoryPage {
     const target = e.target as Element;
     const tab = target.closest<HTMLElement>("[data-filter]");
     if (tab) {
+      if (filter === tab.dataset.filter) return;
       filter = tab.dataset.filter as Filter;
       el.querySelectorAll<HTMLElement>("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === tab)));
-      render();
+      void load(false);
       return;
     }
     const act = target.closest<HTMLElement>("[data-act]");

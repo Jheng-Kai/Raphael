@@ -1,3 +1,4 @@
+import { updateZh } from "./update-catalogs";
 import { proactiveZh } from "./proactive-catalogs";
 import { rewindZh } from "./rewind-catalogs";
 import { permissionZh } from "./permission-catalogs";
@@ -159,14 +160,7 @@ export const zhTW = {
   "desktop.dockerReady": "Docker Desktop 已準備好",
   "desktop.sendFile": "傳送檔案到電腦",
   "desktop.filePlaced": "已放進電腦的 team 資料夾：{p0}",
-  "update.found": "新版本 {p0}",
-  "update.checking": "正在檢查更新…",
-  "update.current": "目前沒有可用更新",
-  "update.downloading": "正在下載並驗證更新…",
-  "update.restart": "重新啟動以更新",
-  "update.updating": "更新中",
-  "update.now": "更新",
-  "update.toLatest": "正在更新到最新版本…",
+  ...updateZh,
   "members.setUp": "設定",
   "chat.ask.setupTelegram": "幫我設定 Telegram",
   "chat.ask.setupSlack": "幫我設定 Slack",
@@ -191,13 +185,6 @@ export const zhTW = {
   "services.why.pdfOpenrouter": "交給 OpenRouter 的文字辨識，掃描檔也讀得清楚；依頁數計費。",
   "services.why.visionSame": "成員的模型看得懂圖就自己看；看不懂的，由回答模型看，或在這裡另選一個模型。",
   "services.why.visionModel": "成員自己的模型看不懂圖時，才由這個模型看。",
-  "update.openReleases": "開啟發布頁",
-  "update.waiting": "成員忙完就會更新",
-  "update.cancel": "取消更新",
-  "update.unavailable": "這個版本無法使用更新功能",
-  "update.versionError": "更新簽章的版本不符，已拒絕安裝舊版或重播的更新",
-  "update.signatureError": "更新缺少有效簽章或內容已被更動，已拒絕安裝",
-  "update.feedError": "無法取得更新，請稍後重試",
   "zone.title": "時區",
   "zone.auto": "自動偵測",
   "zone.search": "搜尋城市或時區",

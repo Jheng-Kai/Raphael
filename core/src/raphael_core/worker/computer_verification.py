@@ -37,17 +37,15 @@ class ComputerVerification:
         self.owner_has_screen = False
 
     def restore(self, messages):
+        from .context import _json_dict
+        from .loop import called
+
         calls = {}
         for message in messages:
             for call in message.get('tool_calls') or []:
-                function = call.get('function', {})
-                try:
-                    args = json.loads(function.get('arguments', '{}'))
-                except (ValueError, TypeError):
-                    args = {}
-                if not isinstance(args, dict):
-                    args = {}
-                calls[call.get('id')] = (function.get('name', ''), args)
+                function = call.get("function") or {}
+                name, args = called(str(function.get("name", "")), _json_dict(function.get("arguments")))
+                calls[call.get("id")] = (name, args if isinstance(args, dict) else {})
             if message.get('role') == 'tool' and message.get('tool_call_id') in calls:
                 name, args = calls[message['tool_call_id']]
                 content = str(message.get('content', ''))

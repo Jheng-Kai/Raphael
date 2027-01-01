@@ -994,6 +994,7 @@ class App(Router):
         self._service: concurrent.futures.Future[Any] = concurrent.futures.Future()
         self._monitor: LevelMonitor | None = None
         self._starts = 0
+        self._dictation_requests = 0
         self._meter_tasks: set[asyncio.Task[None]] = set()
         self._device_name: str | None = None
         self._stt_engine = "local"
@@ -1382,6 +1383,9 @@ class App(Router):
         return hasattr(self, "agent") and self.agent.spoken.follows(turn_id)
 
     async def call(self, method: str, params: dict | None = None) -> Any:
+        if method == "members.reserve_update" and (params is None or isinstance(params, dict)):
+            if (params or {}).get("release") is not True and (self._dictation_requests or not self._dictation_idle()):
+                return {"reserved": False}
         result = await super().call(method, params)
         if method in CONNECTING and result.get("connected") is True:
             self._tell_proactive("look_soon")
@@ -1758,6 +1762,15 @@ class App(Router):
         return self._monitor
 
     async def _dictation(self, method: str, params: dict) -> Any:
+        if method == "dictation.start" and not self.members.activity.turns_allowed.is_set():
+            raise RpcError(BUSY, "An update is being installed")
+        self._dictation_requests += 1
+        try:
+            return await self._run_dictation(method, params)
+        finally:
+            self._dictation_requests -= 1
+
+    async def _run_dictation(self, method: str, params: dict) -> Any:
         service = await self._wait_for(self._service)
         if method != "dictation.start":
             try:

@@ -3,8 +3,11 @@ import hashlib
 import io
 import json
 import logging
+import re
+import stat
 import time
 import wave
+from contextlib import suppress
 
 import httpx
 
@@ -19,7 +22,20 @@ from .common import ServiceError
 from .tts_providers import EDGE_VOICES, MP3, PROVIDERS, WAV, valid_model, valid_voice
 
 VOICE_CACHE_SECONDS = 300
+PART_CACHE_SECONDS = 3 * 24 * 60 * 60
 log = logging.getLogger(__name__)
+
+
+def expire_speech_parts(cache):
+    cutoff = time.time() - PART_CACHE_SECONDS
+    with suppress(OSError):
+        for part in cache.glob("*.audio"):
+            if not re.fullmatch(r"[0-9a-f]{64}\.(?:0|[1-9][0-9]*)\.audio", part.name):
+                continue
+            with suppress(OSError):
+                info = part.lstat()
+                if stat.S_ISREG(info.st_mode) and info.st_mtime < cutoff:
+                    part.unlink()
 
 
 def speech_chunks(text, limit=2000):
@@ -222,6 +238,7 @@ class SpeechOutput:
                 raise ValueError
         except (OSError, ValueError):
             raise ServiceError("storage") from None
+        await asyncio.to_thread(expire_speech_parts, index.parent)
         try:
             stored_id = index.read_text(encoding="ascii")
             if self.attachments.owned_path(stored_id, scope).stat().st_size:
@@ -233,21 +250,48 @@ class SpeechOutput:
         definition = PROVIDERS[provider]
         mime = definition.mime
         chunks = [part for part in ((text,) if provider == "edge" else speech_chunks(text)) if part.strip()]
-        for chunk in chunks:
-            data = await self.backends[provider](self.http, chunk, model, voice, key)
-            if mime == MP3 and len(chunks) > 1:
-                data = mp3_stream_frames(data)
+        parts = []
+        for number, chunk in enumerate(chunks):
+            part = index.with_suffix(f".{number}.audio") if len(chunks) > 1 else None
+            remaining = file_limit(mime) - (44 if mime == WAV else 0) - len(audio)
+            data = None
+            if part is not None:
+                parts.append(part)
+                try:
+                    if part.is_symlink() or part.is_junction():
+                        raise ServiceError("storage")
+                    if part.stat().st_size > remaining:
+                        raise ServiceError("too_large")
+                    data = await asyncio.to_thread(part.read_bytes)
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    raise ServiceError("storage") from None
             if not data:
-                raise ServiceError("provider_refused")
+                data = await self.backends[provider](self.http, chunk, model, voice, key)
+                if mime == MP3 and part is not None:
+                    data = mp3_stream_frames(data)
+                if not data:
+                    raise ServiceError("provider_refused")
+                if len(data) > remaining:
+                    raise ServiceError("too_large")
+                if part is not None:
+                    try:
+                        await asyncio.to_thread(atomic, part, data)
+                    except OSError:
+                        raise ServiceError("storage") from None
             audio.extend(data)
-            if len(audio) > file_limit(mime) - (44 if mime == WAV else 0):
-                raise ServiceError("too_large")
         name = "speech.wav" if mime == WAV else "speech.mp3"
         if mime == WAV:
             audio = pcm_wav(audio)
         try:
             stored = await self.attachments.save_async(Attachment(name, mime, bytes(audio)), ownership=scope)
             await asyncio.to_thread(atomic, index, stored.stored_id.encode("ascii"))
+            for part in parts:
+                try:
+                    part.unlink(missing_ok=True)
+                except OSError:
+                    pass
             return stored.stored_id
         except (OSError, RpcError):
             raise ServiceError("storage") from None

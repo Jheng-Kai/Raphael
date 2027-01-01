@@ -1,3 +1,4 @@
+import { updateRu } from "./update-catalogs";
 import { proactiveRu } from "./proactive-catalogs";
 import { rewindRu } from "./rewind-catalogs";
 import { permissionRu } from "./permission-catalogs";
@@ -183,14 +184,7 @@ export const ru = {
   "desktop.dockerReady": "Docker Desktop готов",
   "desktop.sendFile": "Отправить файл на компьютер",
   "desktop.filePlaced": "Помещено в папку team компьютера: {p0}",
-  "update.found": "Новая версия {p0}",
-  "update.checking": "Проверка обновлений…",
-  "update.current": "Обновлений нет",
-  "update.downloading": "Загрузка и проверка обновления…",
-  "update.restart": "Перезапустить для обновления",
-  "update.updating": "Обновление…",
-  "update.now": "Обновить",
-  "update.toLatest": "Обновление до последней версии…",
+  ...updateRu,
   "desktop.update": "Обновить",
   "members.setUp": "Настроить",
   "chat.ask.setupTelegram": "Помоги настроить Telegram",
@@ -216,13 +210,6 @@ export const ru = {
   "services.why.pdfOpenrouter": "Распознавание текста OpenRouter хорошо читает и сканы; оплата за страницу.",
   "services.why.visionSame": "Модель участника сама читает изображения; если не умеет, их читает модель ответа, или выберите здесь другую.",
   "services.why.visionModel": "Эта модель читает изображения только для участника, чья модель этого не умеет.",
-  "update.openReleases": "Открыть страницу выпусков",
-  "update.waiting": "Обновление начнётся, когда участники закончат работу",
-  "update.cancel": "Отменить обновление",
-  "update.unavailable": "В этой сборке обновления недоступны",
-  "update.versionError": "Подписанная версия не совпадает. Старые или повторно отправленные обновления отклоняются",
-  "update.signatureError": "Подпись обновления недействительна или файл изменён. Установка отклонена",
-  "update.feedError": "Не удалось проверить обновления. Повторите позже",
   "conn.audit.error": "Ошибка",
   "conn.acct.failed": "Ошибка",
   "zone.title": "Часовой пояс",

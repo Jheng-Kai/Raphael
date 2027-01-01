@@ -1,7 +1,10 @@
 # Adapted from NousResearch/hermes-agent (MIT).
 
 import json
+import logging
+import sqlite3
 import uuid
+from contextlib import contextmanager
 
 from .interruption import CLOSED, CONTINUATION
 from .persona import PREFIXES, fixed_language, phrase
@@ -25,6 +28,8 @@ def _by_lane(conn):
             conn.execute(f"DROP INDEX IF EXISTS {name}")
             conn.execute(f"CREATE {unique}INDEX {name} ON agent_inbox({columns}){where}")
 
+logger = logging.getLogger(__name__)
+
 
 class AgentInbox:
     def __init__(self, conn, history, now_ms):
@@ -32,6 +37,54 @@ class AgentInbox:
         self.boot_id = uuid.uuid4().hex
         self.receipts = ChannelReceipts(conn, now_ms)
         _by_lane(conn)
+        self.failed_saves = {}
+        self._pending_settlements = {}
+
+    def record_result(self, turn_id, session_id, *, status, **fields):
+        if status in ("running", "confirm"):
+            self.history.resolve(turn_id, status=status, **fields)
+            return status
+        for attempt in range(2):
+            try:
+                self.history.resolve(turn_id, status=status, **fields)
+                return status
+            except sqlite3.Error as error:
+                logger.warning("Could not save the turn ending on attempt %d: %s", attempt + 1, type(error).__name__)
+        self.fail_save(turn_id, session_id)
+        return "error"
+
+    def fail_save(self, turn_id, session_id):
+        self.failed_saves[turn_id] = session_id
+        self._close_failed_turn(turn_id, session_id)
+
+    def _close_failed_turn(self, turn_id, session):
+        try:
+            with self.conn:
+                changed = self.conn.execute(
+                    "UPDATE agent_turns SET status='error' WHERE id=? AND session_id=?"
+                    " AND status IN ('queued','running','confirm') RETURNING member_id,conversation_id",
+                    (turn_id, session),
+                ).fetchone()
+                if changed:
+                    self.conn.execute(
+                        "UPDATE agent_inbox SET state='terminal',outcome='failed',settled_at_ms=?"
+                        " WHERE turn_id=? AND state='started' AND boot_id=?",
+                        (self.now_ms(), turn_id, self.boot_id),
+                    )
+        except sqlite3.Error:
+            return None
+        del self.failed_saves[turn_id]
+        return tuple(changed) if changed else None
+
+    def retry_failed_saves(self):
+        recovered = set()
+        for turn_id, session in list(self.failed_saves.items()):
+            if scope := self._close_failed_turn(turn_id, session):
+                recovered.add(scope)
+        for turn_id, (outcome, claim) in list(self._pending_settlements.items()):
+            if self.settle(turn_id, outcome, claim=claim):
+                recovered.add((claim["member_id"], claim["conversation_id"]))
+        return recovered
 
     def find(self, member, conversation, request, chat=None):
         where, args = lane_sql(lane(member, conversation, chat))
@@ -39,11 +92,23 @@ class AgentInbox:
             f"SELECT * FROM agent_inbox WHERE {where} AND request_id=? AND state!='terminal'", (*args, request),
         ).fetchone()
 
+    @contextmanager
+    def message_transaction(self, ask):
+        notify = []
+        with self.conn:
+            yield
+            for answer in ask.pending_answers:
+                if (task_id := answer.save()) is not None:
+                    notify.append((answer.questions.changed, task_id))
+        ask.pending_answers.clear()
+        for changed, task_id in notify:
+            changed(task_id)
+
     def admit(self, ask, payload, claim_files=None):
         existing = self.find(*ask.lane[:2], ask.session_id, *ask.lane[2:])
         if existing and not ask.place and ask.source not in ("telegram", "slack", "discord"):
             return existing, False
-        with self.conn:
+        with self.message_transaction(ask):
             question = ask.original_text if ask.original_text is not None else ask.text
             turn_id = self.history.add(
                 session_id=ask.session_id, question=question,
@@ -70,16 +135,21 @@ class AgentInbox:
         self.conn.execute("UPDATE agent_turn_sequence SET last_id=last_id+1")
         self.conn.execute(
             "UPDATE agent_inbox SET payload_json=json_set(payload_json,'$.read_id',"
-            "(SELECT last_id FROM agent_turn_sequence)) WHERE turn_id=?", (turn_id,),
+            "COALESCE(json_extract(payload_json,'$.original_read_id'),(SELECT last_id FROM agent_turn_sequence)))"
+            " WHERE turn_id=?", (turn_id,),
+        )
+
+    def queued(self, scope):
+        where, args = lane_sql(scope)
+        return self.conn.execute(
+            f"SELECT * FROM agent_inbox WHERE {where} AND state='queued' ORDER BY seq", args,
         )
 
     def claim(self, scope, *, aside=()):
         aside = sorted(aside)
         where, args = lane_sql(scope)
         with self.conn:
-            row = self.conn.execute(
-                f"SELECT * FROM agent_inbox WHERE {where} AND state='queued' ORDER BY seq LIMIT 1", args,
-            ).fetchone()
+            row = self.queued(scope).fetchone()
             if not row:
                 return None
             apart = f" AND turn_id NOT IN ({','.join('?' * len(aside))})" if aside else ""
@@ -110,21 +180,38 @@ class AgentInbox:
 
     def transfer(self, turn_id):
         with self.conn:
-            if not self.conn.execute("UPDATE agent_inbox SET state='steering',boot_id=? WHERE turn_id=? AND state='queued'",
-                                     (self.boot_id, turn_id)).rowcount:
+            if not self.conn.execute(
+                "UPDATE agent_inbox SET state='steering',boot_id=? WHERE turn_id=? AND state='queued'"
+                " AND json_extract(payload_json,'$.original_read_id') IS NULL", (self.boot_id, turn_id),
+            ).rowcount:
                 return False
             self.conn.execute("UPDATE agent_turns SET status='done',route='owner_input' WHERE id=?", (turn_id,))
             return True
 
-    def settle(self, turn_id, outcome):
-        with self.conn:
-            row = self.get(turn_id)
-            if not row or row['state'] == 'terminal':
-                return
-            self.conn.execute(
-                "UPDATE agent_inbox SET state='terminal',outcome=?,settled_at_ms=? WHERE turn_id=?",
-                (outcome, self.now_ms(), turn_id),
-            )
+    def settle(self, turn_id, outcome, *, claim=None):
+        if turn_id in self.failed_saves:
+            return False
+        condition = "state!='terminal'"
+        params = (outcome, self.now_ms(), turn_id)
+        if claim is not None:
+            condition = "state='started' AND request_id=? AND boot_id=?"
+            params += (claim["request_id"], claim["boot_id"])
+        try:
+            with self.conn:
+                settled = self.conn.execute(
+                    "UPDATE agent_inbox SET state='terminal',outcome=?,settled_at_ms=? "
+                    f"WHERE turn_id=? AND {condition}", params,
+                ).rowcount
+        except sqlite3.Error as error:
+            if claim is None:
+                raise
+            logger.warning("Could not settle a finished request: %s", type(error).__name__)
+            self._pending_settlements[turn_id] = outcome, {
+                key: claim[key] for key in ("member_id", "conversation_id", "request_id", "boot_id")
+            }
+            return False
+        self._pending_settlements.pop(turn_id, None)
+        return bool(settled)
 
     def stopping(self, session_id, *, turn_id=None):
         with self.conn:

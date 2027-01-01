@@ -289,7 +289,7 @@ def test_recent_tells_a_message_the_work_read_once_inside_that_work(conn, histor
     assert inbox.settle_steer(read, work)
     history.add_message(work, "reply", "I kept it.")
     [turn] = history.recent(1, unfinished=True)
-    assert (turn.id, turn.additions) == (work, [(1, "Keep it")])
+    assert (turn.id, turn.additions) == (work, [(1, "Keep it", None)])
     assert [t.id for t in history.recent(5)] == [work]
     assert [t.question for t in history.recent(5, without=work)] == ["Keep it"]
 

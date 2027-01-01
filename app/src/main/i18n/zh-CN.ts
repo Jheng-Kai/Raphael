@@ -1,3 +1,4 @@
+import { updateZhCN } from "./update-catalogs";
 import { proactiveZhCN } from "./proactive-catalogs";
 import { rewindZhCN } from "./rewind-catalogs";
 import { permissionZhCN } from "./permission-catalogs";
@@ -183,14 +184,7 @@ export const zhCN = {
   "desktop.dockerReady": "Docker Desktop 已准备好",
   "desktop.sendFile": "发送文件到电脑",
   "desktop.filePlaced": "已放进电脑的 team 文件夹：{p0}",
-  "update.found": "新版本 {p0}",
-  "update.checking": "正在检查更新…",
-  "update.current": "目前没有可用更新",
-  "update.downloading": "正在下载并验证更新…",
-  "update.restart": "重新启动以更新",
-  "update.updating": "更新中",
-  "update.now": "更新",
-  "update.toLatest": "正在更新到最新版本…",
+  ...updateZhCN,
   "desktop.update": "更新",
   "members.setUp": "设置",
   "chat.ask.setupTelegram": "帮我设置 Telegram",
@@ -216,13 +210,6 @@ export const zhCN = {
   "services.why.pdfOpenrouter": "交给 OpenRouter 的文字辨识，扫描档也读得清楚；依页数计费。",
   "services.why.visionSame": "成员的模型看得懂图就自己看；看不懂的，由回答模型看，或在这里另选一个模型。",
   "services.why.visionModel": "成员自己的模型看不懂图时，才由这个模型看。",
-  "update.openReleases": "打开发布页",
-  "update.waiting": "成员忙完后就会更新",
-  "update.cancel": "取消更新",
-  "update.unavailable": "此版本无法使用更新功能",
-  "update.versionError": "更新签章的版本不符，已拒绝安装旧版或重播的更新",
-  "update.signatureError": "更新缺少有效签章或内容已被更动，已拒绝安装",
-  "update.feedError": "无法取得更新，请稍后重试",
   "conn.audit.error": "失败",
   "conn.acct.failed": "失败",
   "zone.title": "时区",

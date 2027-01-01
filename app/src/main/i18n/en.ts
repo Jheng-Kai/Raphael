@@ -1,3 +1,4 @@
+import { updateEn } from "./update-catalogs";
 import { proactiveEn } from "./proactive-catalogs";
 import { rewindEn } from "./rewind-catalogs";
 import { permissionEn } from "./permission-catalogs";
@@ -161,14 +162,7 @@ export const en = {
   "desktop.dockerReady": "Docker Desktop is ready",
   "desktop.sendFile": "Send a file to the computer",
   "desktop.filePlaced": "Put in the computer's team folder: {p0}",
-  "update.found": "New version {p0}",
-  "update.checking": "Checking for updates…",
-  "update.current": "No updates available",
-  "update.downloading": "Downloading and verifying the update…",
-  "update.restart": "Restart to update",
-  "update.updating": "Updating",
-  "update.now": "Update",
-  "update.toLatest": "Updating to the latest version…",
+  ...updateEn,
   "members.setUp": "Set up",
   "chat.ask.setupTelegram": "Help me set up Telegram",
   "chat.ask.setupSlack": "Help me set up Slack",
@@ -193,13 +187,6 @@ export const en = {
   "services.why.pdfOpenrouter": "OpenRouter's text recognition reads even scanned files well; billed per page.",
   "services.why.visionSame": "A member's own model reads its images; for one that cannot, the answer model reads them, or choose another here.",
   "services.why.visionModel": "This model reads images only for a member whose own model cannot.",
-  "update.openReleases": "Open releases page",
-  "update.waiting": "Updates when members finish",
-  "update.cancel": "Cancel update",
-  "update.unavailable": "Updates are unavailable in this build",
-  "update.versionError": "The signed version does not match. Old or replayed updates are refused",
-  "update.signatureError": "The update has no valid signature or was tampered with. Installation refused",
-  "update.feedError": "Could not check for updates. Try again later",
   "zone.title": "Time zone",
   "zone.auto": "Auto-detect",
   "zone.search": "Search cities or time zones",

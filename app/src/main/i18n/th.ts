@@ -1,3 +1,4 @@
+import { updateTh } from "./update-catalogs";
 import { proactiveTh } from "./proactive-catalogs";
 import { rewindTh } from "./rewind-catalogs";
 import { permissionTh } from "./permission-catalogs";
@@ -183,14 +184,7 @@ export const th = {
   "desktop.dockerReady": "Docker Desktop พร้อมแล้ว",
   "desktop.sendFile": "ส่งไฟล์ไปยังคอมพิวเตอร์",
   "desktop.filePlaced": "ใส่ไว้ในโฟลเดอร์ team ของคอมพิวเตอร์แล้ว: {p0}",
-  "update.found": "เวอร์ชันใหม่ {p0}",
-  "update.checking": "กำลังตรวจหาการอัปเดต…",
-  "update.current": "ไม่มีการอัปเดต",
-  "update.downloading": "กำลังดาวน์โหลดและตรวจสอบการอัปเดต…",
-  "update.restart": "เริ่มใหม่เพื่ออัปเดต",
-  "update.updating": "กำลังอัปเดต",
-  "update.now": "อัปเดต",
-  "update.toLatest": "กำลังอัปเดตเป็นเวอร์ชันล่าสุด…",
+  ...updateTh,
   "desktop.update": "อัปเดต",
   "members.setUp": "ตั้งค่า",
   "chat.ask.setupTelegram": "ช่วยตั้งค่า Telegram ให้ฉัน",
@@ -216,13 +210,6 @@ export const th = {
   "services.why.pdfOpenrouter": "การรู้จำข้อความของ OpenRouter อ่านไฟล์สแกนได้ดี คิดค่าบริการต่อหน้า",
   "services.why.visionSame": "โมเดลของสมาชิกอ่านภาพเอง หากอ่านไม่ได้ โมเดลตอบจะอ่านแทน หรือเลือกโมเดลอื่นที่นี่",
   "services.why.visionModel": "โมเดลนี้อ่านภาพเฉพาะให้สมาชิกที่โมเดลของตัวเองอ่านไม่ได้",
-  "update.openReleases": "เปิดหน้าเผยแพร่",
-  "update.waiting": "จะอัปเดตเมื่อสมาชิกทำงานเสร็จ",
-  "update.cancel": "ยกเลิกการอัปเดต",
-  "update.unavailable": "บิลด์นี้ไม่รองรับการอัปเดต",
-  "update.versionError": "เวอร์ชันที่ลงนามไม่ตรงกัน ปฏิเสธการอัปเดตเก่าหรือที่ส่งซ้ำ",
-  "update.signatureError": "การอัปเดตไม่มีลายเซ็นที่ถูกต้องหรือถูกแก้ไข ปฏิเสธการติดตั้ง",
-  "update.feedError": "ตรวจหาการอัปเดตไม่สำเร็จ โปรดลองภายหลัง",
   "conn.audit.error": "ล้มเหลว",
   "conn.acct.failed": "ล้มเหลว",
   "zone.title": "เขตเวลา",

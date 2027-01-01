@@ -1,3 +1,4 @@
+import { updateEs } from "./update-catalogs";
 import { proactiveEs } from "./proactive-catalogs";
 import { rewindEs } from "./rewind-catalogs";
 import { permissionEs } from "./permission-catalogs";
@@ -183,14 +184,7 @@ export const es = {
   "desktop.dockerReady": "Docker Desktop está listo",
   "desktop.sendFile": "Enviar un archivo al ordenador",
   "desktop.filePlaced": "Guardado en la carpeta team del ordenador: {p0}",
-  "update.found": "Nueva versión {p0}",
-  "update.checking": "Buscando actualizaciones…",
-  "update.current": "No hay actualizaciones disponibles",
-  "update.downloading": "Descargando y verificando la actualización…",
-  "update.restart": "Reiniciar para actualizar",
-  "update.updating": "Actualizando",
-  "update.now": "Actualizar",
-  "update.toLatest": "Actualizando a la última versión…",
+  ...updateEs,
   "desktop.update": "Actualizar",
   "members.setUp": "Configurar",
   "chat.ask.setupTelegram": "Ayúdame a configurar Telegram",
@@ -216,13 +210,6 @@ export const es = {
   "services.why.pdfOpenrouter": "El reconocimiento de texto de OpenRouter también lee bien los escaneos; se cobra por página.",
   "services.why.visionSame": "El modelo de cada miembro lee sus imágenes; si no puede, las lee el modelo de respuesta, o elige aquí otro.",
   "services.why.visionModel": "Este modelo lee imágenes solo para un miembro cuyo modelo no puede.",
-  "update.openReleases": "Abrir página de versiones",
-  "update.waiting": "Se actualizará cuando terminen los miembros",
-  "update.cancel": "Cancelar actualización",
-  "update.unavailable": "Esta compilación no admite actualizaciones",
-  "update.versionError": "La versión firmada no coincide. Se rechazan actualizaciones antiguas o repetidas",
-  "update.signatureError": "La actualización no tiene firma válida o fue alterada. Instalación rechazada",
-  "update.feedError": "No se pudieron buscar actualizaciones. Inténtalo más tarde",
   "conn.audit.error": "Fallido",
   "conn.acct.failed": "Fallido",
   "zone.title": "Zona horaria",

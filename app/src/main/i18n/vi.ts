@@ -1,3 +1,4 @@
+import { updateVi } from "./update-catalogs";
 import { proactiveVi } from "./proactive-catalogs";
 import { rewindVi } from "./rewind-catalogs";
 import { permissionVi } from "./permission-catalogs";
@@ -183,14 +184,7 @@ export const vi = {
   "desktop.dockerReady": "Docker Desktop đã sẵn sàng",
   "desktop.sendFile": "Gửi tệp vào máy tính",
   "desktop.filePlaced": "Đã đặt vào thư mục team của máy tính: {p0}",
-  "update.found": "Phiên bản mới {p0}",
-  "update.checking": "Đang kiểm tra cập nhật…",
-  "update.current": "Không có bản cập nhật",
-  "update.downloading": "Đang tải xuống và xác minh bản cập nhật…",
-  "update.restart": "Khởi động lại để cập nhật",
-  "update.updating": "Đang cập nhật",
-  "update.now": "Cập nhật",
-  "update.toLatest": "Đang cập nhật lên phiên bản mới nhất…",
+  ...updateVi,
   "desktop.update": "Cập nhật",
   "members.setUp": "Thiết lập",
   "chat.ask.setupTelegram": "Giúp tôi thiết lập Telegram",
@@ -216,13 +210,6 @@ export const vi = {
   "services.why.pdfOpenrouter": "Nhận dạng văn bản của OpenRouter đọc tốt cả tệp quét; tính phí mỗi trang.",
   "services.why.visionSame": "Mô hình của mỗi thành viên tự đọc ảnh; nếu không đọc được, mô hình trả lời sẽ đọc, hoặc chọn mô hình khác ở đây.",
   "services.why.visionModel": "Mô hình này chỉ đọc ảnh cho thành viên mà mô hình của họ không đọc được.",
-  "update.openReleases": "Mở trang phát hành",
-  "update.waiting": "Sẽ cập nhật khi các thành viên làm xong",
-  "update.cancel": "Hủy cập nhật",
-  "update.unavailable": "Bản dựng này không hỗ trợ cập nhật",
-  "update.versionError": "Phiên bản có chữ ký không khớp. Từ chối bản cập nhật cũ hoặc phát lại",
-  "update.signatureError": "Bản cập nhật không có chữ ký hợp lệ hoặc đã bị sửa. Từ chối cài đặt",
-  "update.feedError": "Không kiểm tra được cập nhật. Hãy thử lại sau",
   "conn.audit.error": "Thất bại",
   "conn.acct.failed": "Thất bại",
   "zone.title": "Múi giờ",
