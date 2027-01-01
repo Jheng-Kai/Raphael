@@ -8,7 +8,7 @@ import { registerDismissal } from "./dismissals";
 import { clearLayerForward } from "./nav-history";
 
 const api = vi.hoisted(() => ({
-  servicesStatus: vi.fn(), servicesSetKey: vi.fn(), servicesClearKey: vi.fn(),
+  servicesStatus: vi.fn(), servicesSetKey: vi.fn(), servicesClearKey: vi.fn(), keychainAskAgain: vi.fn(),
   speechModels: vi.fn(), speechVoices: vi.fn(), speechTest: vi.fn(),
 }));
 const dialogs = vi.hoisted(() => ({ confirmDelete: vi.fn() }));
@@ -26,6 +26,7 @@ import {
   isOn,
   isServiceUrl,
   keyInputId,
+  onboardingAbilitiesHTML,
   serviceRows,
   servicesHTML,
   servicesPageOpen,
@@ -236,7 +237,7 @@ describe("the list", () => {
     expect(loading).toContain(`<div class="d">${t("services.nowUsing", { p0: "Tavily" })}</div>`);
     expect(loading).toContain(`<div class="d">${t("services.readAbout")}</div>`);
     expect([...loading.matchAll(/class="tg"[^>]*>/g)].every((m) => m[0].includes(" disabled"))).toBe(true);
-    expect(visible(servicesHTML({ ...emptyServicesView(), status: "failed" }, PICKER, null))).toContain("無法讀取服務設定");
+    expect(visible(servicesHTML({ ...emptyServicesView(), status: "failed" }, PICKER, null))).toContain("讀不到服務設定");
   });
 
   test("is named in the three languages", () => {
@@ -383,7 +384,7 @@ describe("the page of a capability", () => {
 
   test("while the core has not said, the page's place moves; a failure says so", () => {
     expect(pageOf("search", null, { status: "loading" })).toContain('<div class="page-loading" role="status" aria-label="讀取中…">');
-    expect(visible(pageOf("search", null, { status: "failed" }))).toContain("無法讀取服務設定");
+    expect(visible(pageOf("search", null, { status: "failed" }))).toContain("讀不到服務設定");
   });
 
   test("a page is drawn with no way in of its own: it appears at once", () => {
@@ -912,9 +913,92 @@ describe("what the section does", () => {
     typed(host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!, "BSA-bad");
     press(host, '[data-svc="save"]');
     await flush();
-    expect(toaster.info).toHaveBeenCalled();
+    const said = host.querySelector('[data-svc-line="brave"] + .svc-tested.err[role="alert"]')!;
+    expect(said.textContent!.trim()).not.toBe("");
+    expect(said.querySelector("button")).toBeNull();
+    expect(toaster.info).not.toHaveBeenCalled();
     expect(host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value).toBe("BSA-bad");
     expect(host.innerHTML).not.toContain("BSA-bad");
+    press(host, '[data-svc="back"]');
+    host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value = "";
+    press(host, '[data-svc="back"]');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    press(host, '[data-k="svc-svc:brave"]');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  test.each([
+    ["[-32602] Invalid params: key must be a key (characters)", "金鑰不能空白，也不能換行"],
+    ["[-32603] The key could not be stored", "沒有存成功，請再試一次"],
+  ])("a failed save says its own cause: %s", async (error, words) => {
+    const { host } = await opened("search");
+    press(host, '[data-k="svc-svc:brave"]');
+    api.servicesSetKey.mockRejectedValue(error);
+    typed(host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!, "BSA-1");
+    press(host, '[data-svc="save"]');
+    await flush();
+    expect(host.querySelector(".svc-card > .svc-tested.err")?.textContent).toBe(words);
+  });
+
+  test("a save the Keychain refused says so under the key and asks again, then saves the same typed key, however often it is refused", async () => {
+    const { host } = await opened("search");
+    press(host, '[data-k="svc-svc:brave"]');
+    const field = () => host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!;
+    api.keychainAskAgain.mockResolvedValue({ refused: false });
+    api.servicesSetKey.mockRejectedValueOnce("[-32603] The key could not be stored: keychain_refused")
+      .mockRejectedValueOnce("[-32603] The key could not be stored: keychain_refused").mockResolvedValue({ ok: true });
+    typed(field(), "BSA-typed-key");
+    press(host, '[data-svc="save"]');
+    await flush();
+    for (const after of [status(), status({ braveKey: true })]) {
+      expect(host.querySelector(".svc-card > .svc-tested.err span")?.textContent).toBe("鑰匙圈沒有允許，金鑰還沒存起來。");
+      expect(field().value).toBe("BSA-typed-key");
+      expect(host.innerHTML).not.toContain("BSA-typed-key");
+      api.servicesStatus.mockResolvedValue(after);
+      press(host, '[data-svc="keychain"]');
+      await flush();
+    }
+    expect(api.keychainAskAgain).toHaveBeenCalledTimes(2);
+    expect(api.servicesSetKey.mock.calls).toEqual([["brave", "BSA-typed-key"], ["brave", "BSA-typed-key"], ["brave", "BSA-typed-key"]]);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('[data-svc-line="brave"] .val')?.textContent).toBe("已設定");
+    expect(toaster.info).not.toHaveBeenCalled();
+  });
+
+  test("a removal that failed is said under the key, and after the Keychain is asked again it removes the key without a second question", async () => {
+    const { host } = await opened("search", { braveKey: true });
+    press(host, '[data-k="svc-svc:brave"]');
+    api.keychainAskAgain.mockResolvedValue({ refused: false });
+    api.servicesClearKey.mockRejectedValueOnce("[-32603] The key could not be removed")
+      .mockRejectedValueOnce("[-32603] The key could not be removed: keychain_refused").mockResolvedValue({ ok: true });
+    const said = () => host.querySelector('[data-svc-line="brave"] + .svc-tested.err');
+    press(host, '[data-svc="clear"]');
+    await flush();
+    expect(said()?.textContent).toBe("沒有成功，請再按一次");
+    press(host, '[data-svc="clear"]');
+    await flush();
+    expect(said()?.querySelector("span")?.textContent).toBe("讀不到金鑰，鑰匙圈沒有允許");
+    api.servicesStatus.mockResolvedValue(status());
+    press(host, '[data-svc="keychain"]');
+    await flush();
+    expect(api.servicesClearKey).toHaveBeenCalledTimes(3);
+    expect(dialogs.confirmDelete).toHaveBeenCalledTimes(2);
+    expect(said()).toBeNull();
+    expect(toaster.info).not.toHaveBeenCalled();
+  });
+
+  test("the words and the button stay when asking the Keychain again fails", async () => {
+    const { host } = await opened("search");
+    press(host, '[data-k="svc-svc:brave"]');
+    api.servicesSetKey.mockRejectedValue("[-32603] The key could not be stored: keychain_refused");
+    api.keychainAskAgain.mockRejectedValue(new Error("core gone"));
+    typed(host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!, "BSA-1");
+    press(host, '[data-svc="save"]');
+    await flush();
+    press(host, '[data-svc="keychain"]');
+    await flush();
+    expect(api.servicesSetKey).toHaveBeenCalledOnce();
+    expect(host.querySelector<HTMLButtonElement>('[data-svc="keychain"]')!.disabled).toBe(false);
   });
 
   test("the red unplug icon asks in the shared confirmation, then deletes the key from the vault", async () => {
@@ -1042,11 +1126,15 @@ describe("what the section does", () => {
     press(host, '[data-svc="url"]');
     await flush();
     expect(changeSetting).not.toHaveBeenCalled();
-    expect(toaster.info).toHaveBeenCalledWith("網址要以 http:// 或 https:// 開頭");
+    expect(toaster.info).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-svc-line="searxng"] + .svc-tested.err')?.textContent).toBe("網址要以 http:// 或 https:// 開頭");
+    expect(host.querySelector<HTMLInputElement>("#svc-url")!.value).toBe("ftp://searx.local");
+    expect(document.activeElement).toBe(host.querySelector("#svc-url"));
     typed(host.querySelector<HTMLInputElement>("#svc-url")!, " http://192.168.1.5:8080 ");
     press(host, '[data-svc="url"]');
     await flush();
     expect(changeSetting).toHaveBeenCalledWith("searxng_url", "http://192.168.1.5:8080");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(api.servicesSetKey).not.toHaveBeenCalled();
   });
 
@@ -1092,5 +1180,39 @@ describe("the search page", () => {
     host.innerHTML = pageOf("search", null, { status: status({ choice: "auto" }) });
     expect(host.querySelectorAll(".sgroup")).toHaveLength(1);
     expect([...host.querySelectorAll("[data-svc]")].map((node) => node.getAttribute("data-svc")).filter((act) => act !== "service")).toEqual(["close", "toggle"]);
+  });
+});
+
+describe("services that cannot be read", () => {
+  const brain = BRAIN;
+  const card = (html: string): HTMLElement => {
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    return host;
+  };
+  test.each(["settings", "a service page", "the guide"] as const)("are one card with Retry in place of the rows: %s", (where) => {
+    const failed: Partial<ServicesView> = { status: "failed" };
+    const host = card(where === "settings" ? draw(failed, brain) : where === "a service page" ? pageOf("search", null, failed, brain)
+      : onboardingAbilitiesHTML(view(failed), VISION_ROW, brain));
+    expect(host.querySelectorAll(".unread-card")).toHaveLength(1);
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(host.querySelector(".unread-card span")!.textContent).toBe(t("services.loadFailed"));
+    expect(host.querySelector('.unread-card [data-svc="retry"]')!.textContent).toBe(t("providers.retry"));
+    expect(host.querySelector(".svc-row, .slist, .cs-list")).toBeNull();
+  });
+
+  test("Retry reads again and keeps the keyboard's place", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const panel = createServices({ root: host, visible: () => true, redraw: () => { host.innerHTML = servicesHTML(panel.view(), VISION_ROW, brain); }, brain: () => brain, changeSetting: async () => undefined });
+    host.addEventListener("click", (event) => panel.click(event.target as Element));
+    api.servicesStatus.mockRejectedValueOnce(new Error("fixture")).mockResolvedValue(status());
+    await panel.load();
+    const retry = host.querySelector<HTMLButtonElement>('[data-svc="retry"]')!;
+    retry.focus();
+    retry.click();
+    await vi.waitFor(() => expect(host.querySelector(".unread-card")).toBeNull());
+    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(5);
+    await vi.waitFor(() => expect(document.activeElement?.closest("[data-svc-section]")).not.toBeNull());
+    host.remove();
   });
 });

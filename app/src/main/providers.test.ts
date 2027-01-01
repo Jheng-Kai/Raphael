@@ -7,7 +7,7 @@ import { setLocale, t } from "./i18n";
 const api = vi.hoisted(() => ({
   providersKinds: vi.fn(), providersList: vi.fn(), providersAdd: vi.fn(), providersUpdate: vi.fn(),
   providersRemove: vi.fn(), providersTest: vi.fn(), providersModels: vi.fn(),
-  openLink: vi.fn(),
+  openLink: vi.fn(), keychainAskAgain: vi.fn(),
 }));
 vi.mock("./api", () => api);
 
@@ -716,4 +716,79 @@ test("providers that cannot be read are one card with one line and Retry, and no
   retry.focus(); retry.click(); await flush();
   expect(root.querySelector(".unread-card")).toBeNull();
   expect(document.activeElement?.closest(".pv")).not.toBeNull();
+});
+
+test("a save that failed leaves no message on the page once its dialog is closed", async () => {
+  api.providersList.mockResolvedValue({ providers: [] });
+  const panel = mount(); await panel.load();
+  connect('[data-pv="add"][data-id="openai"]');
+  fill('input[type="password"]', "write-only-secret");
+  api.providersAdd.mockRejectedValue(new Error("fixture"));
+  click('[data-pv="connect"]'); await flush();
+  expect(root.querySelector('#pv-dialog [role="alert"]')).not.toBeNull();
+  click('[data-pv="close"]');
+  expect(root.querySelector('[role="alert"]')).toBeNull();
+  expect(root.textContent).not.toContain(t("providers.error"));
+  expect(panel.view().error).toBeNull();
+});
+
+test("an enable that failed is said on that provider's row and cleared by the next press", async () => {
+  api.providersList.mockResolvedValue({ providers: [{ ...connected, enabled: false }] });
+  api.providersUpdate.mockRejectedValueOnce(new Error("fixture"));
+  const panel = mount(); await panel.load();
+  click('[data-pv="enable"]'); await flush();
+  const line = root.querySelector('.pv-item .d[role="alert"]')!;
+  expect(line.textContent).toBe(t("providers.enableFailed"));
+  expect(line.classList.contains("is-failed")).toBe(true);
+  expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  click('[data-pv="directory"]');
+  expect(root.querySelector(".pv-item .d")!.textContent).toBe(t("providers.off"));
+  expect(root.querySelector(".pv-item [role=\"alert\"]")).toBeNull();
+});
+
+test("a Keychain refusal on save asks again and saves the same typed key, which the page never holds as text", async () => {
+  api.providersList.mockResolvedValue({ providers: [] });
+  api.keychainAskAgain.mockResolvedValue({ refused: false });
+  api.providersAdd.mockRejectedValueOnce(new Error("[-32603] keychain_refused"))
+    .mockResolvedValueOnce({ provider: { ...connected, id: "p9" } });
+  const panel = mount(); await panel.load();
+  connect('[data-pv="add"][data-id="openai"]');
+  fill('input[type="password"]', "write-only-secret");
+  click('[data-pv="connect"]'); await flush();
+  const said = root.querySelector('#pv-dialog .pv-test-status[role="alert"]')!;
+  expect(said.querySelector("span")!.textContent).toBe(t("providers.keychainSave"));
+  expect(said.querySelector('[data-pv="keychain"]')!.textContent).toBe(t("keychain.askAgain"));
+  expect(root.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe("write-only-secret");
+  expect(root.innerHTML).not.toContain("write-only-secret");
+  click('[data-pv="keychain"]'); await flush();
+  expect(api.keychainAskAgain).toHaveBeenCalledOnce();
+  expect(api.providersAdd).toHaveBeenCalledTimes(2);
+  expect(api.providersAdd).toHaveBeenLastCalledWith({ kind: "openai", key: "write-only-secret" });
+  expect(root.querySelector('[data-pv="keychain"]')).toBeNull();
+  expect(root.innerHTML).not.toContain("write-only-secret");
+});
+
+test("the words and the button stay when asking the Keychain again fails", async () => {
+  api.providersTest.mockResolvedValue({ ok: false, kind: "keychain", models: 0 });
+  api.keychainAskAgain.mockRejectedValue(new Error("fixture"));
+  const panel = mount(); await panel.load(); click('[data-pv="open"]'); await flush();
+  click('[data-pv="keychain"]'); await flush();
+  expect(api.providersTest).toHaveBeenCalledTimes(1);
+  expect(root.querySelector<HTMLButtonElement>('[data-pv="keychain"]')!.disabled).toBe(false);
+  expect(root.querySelector(".pv-test-status span")!.textContent).toBe(t("providers.keychain"));
+});
+
+test("a saved provider the Keychain kept back says so on its row and asks again in its dialog, then tests again", async () => {
+  api.providersList.mockResolvedValue({ providers: [{ ...connected, status: "keychain" }] });
+  api.providersTest.mockResolvedValueOnce({ ok: false, kind: "keychain", models: 0 });
+  api.keychainAskAgain.mockResolvedValue({ refused: false });
+  const panel = mount(); await panel.load();
+  expect(root.querySelector(".pv-item .d")!.textContent).toBe(t("providers.keychain"));
+  click('[data-pv="open"]'); await flush();
+  expect(root.querySelector("#pv-dialog")!.getAttribute("data-pv-view")).toBe("models");
+  expect(root.querySelector(".pv-test-status span")!.textContent).toBe(t("providers.keychain"));
+  expect(root.querySelector('[data-pv="repair"], [data-k="pv-repair"]')).toBeNull();
+  click('[data-pv="keychain"]'); await flush();
+  expect(api.providersTest).toHaveBeenCalledTimes(2);
+  expect(root.querySelector('[data-pv="keychain"]')).toBeNull();
 });

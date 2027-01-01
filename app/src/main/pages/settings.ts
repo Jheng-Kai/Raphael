@@ -114,6 +114,7 @@ import {
 interface FocusStop { focus(): void }
 
 const RETENTION_VALUES = /^[1-9]\d*$/;
+const keepsDraft = (input: HTMLInputElement | HTMLTextAreaElement): boolean => !input.disabled || input.closest(".pv-field") !== null;
 
 export function trapSettingsFocus(
   event: Pick<KeyboardEvent, "shiftKey" | "preventDefault">,
@@ -222,10 +223,10 @@ export function createSettings(app: AppContext): SettingsPage {
     askInChat(RAPHAEL_ID, "import-skill", "", { words, attachments });
     return true;
   });
-  const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), brain: () => brain, changeSetting: async (key, value) => { await changeBrain(key, value); } });
+  const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), keychainAsked: refused => { keychainRefused = refused; }, brain: () => brain, changeSetting: async (key, value) => { await changeBrain(key, value); } });
   const cliBrains = createCliBrains({ visible: () => visible, redraw: () => render() });
   const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
-    directoryLead: role => cliDirectoryHTML(cliBrains.view(), role) });
+    directoryLead: role => cliDirectoryHTML(cliBrains.view(), role), keychainAsked: refused => { keychainRefused = refused; } });
   const analysis = createUsageAnalysis({
     api: { usageAnalytics: (range) => api.usageAnalytics(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
@@ -380,7 +381,7 @@ export function createSettings(app: AppContext): SettingsPage {
     const restore = keepView(body, ["data-k", "id", "data-owner"], [".vault-preview", ".pv-scroll", ".pv-body", ".pv-model-scroll"]);
     const ownerDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-owner]:not(:disabled)')).filter(input => input === active).map(input => [input.dataset.owner!, input.value] as const);
     const capOpen = cap.open();
-    const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
+    const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => keepsDraft(input) && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
     const openK = openAnchorKey();
     const variants = openK === "languages" ? popup?.querySelector<HTMLElement>('[data-variant-menu][aria-expanded="true"]')?.dataset.variantMenu : undefined;
     const sub = variants && document.querySelector<HTMLElement>(".lang-variant-menu");
@@ -408,7 +409,7 @@ export function createSettings(app: AppContext): SettingsPage {
     }
     for (const [id, value] of serviceDrafts) {
       const input = id ? el.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
-      if (input && !input.disabled) input.value = value;
+      if (input && keepsDraft(input)) input.value = value;
     }
     syncServiceSaves(body);
     body.scrollTop = scroll;
@@ -965,7 +966,7 @@ export function createSettings(app: AppContext): SettingsPage {
         const button = target.closest<HTMLButtonElement>('[data-act="keychain-ask"]')!;
         if (button.disabled) break;
         button.disabled = true;
-        void api.keychainAskAgain().then(({ refused }) => { keychainRefused = refused; if (visible) render(); }, () => { if (button.isConnected) button.disabled = false; });
+        void api.keychainAskAgain().then(({ refused }) => { keychainRefused = refused; if (visible) render(); void providers.load(); }, () => { if (button.isConnected) button.disabled = false; });
         break;
       }
       case "help":

@@ -244,3 +244,54 @@ test("an inconclusive CLI status never says signed out", () => {
   expect(row.textContent).toContain(t("brains.statusUnknown"));
   expect(row.textContent).not.toContain(t("brains.signedOut"));
 });
+
+test("a disconnect that fails keeps its dialog open and leaves no alert on the page", async () => {
+  api.brainsCli.mockResolvedValue({ clis: CLIS });
+  api.brainsCliDisconnect.mockRejectedValueOnce(new Error("fixture"));
+  const root = document.createElement("div"); document.body.append(root);
+  const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
+  await controller.load();
+  const pressed = controller.click(root.querySelector('[data-cli-disconnect="claude"]')!);
+  document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
+  await vi.waitFor(() => expect(document.querySelector('.mb-delete [role="alert"]')?.textContent).toBe(t("brains.disconnectFailed")));
+  expect(root.querySelector('[role="alert"]')).toBeNull();
+  document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click();
+  await pressed;
+  expect(root.querySelector<HTMLButtonElement>('[data-cli-disconnect="claude"]')!.disabled).toBe(false);
+});
+
+test("a ChatGPT sign-out that fails is said in its dialog, not swallowed", async () => {
+  api.brainsCli.mockResolvedValue({ clis: CLIS });
+  api.chatgptStatus.mockResolvedValue({ signed_in: true, plan_scope_granted: true } as never);
+  api.chatgptSignOut.mockRejectedValueOnce(new Error("fixture"));
+  const root = document.createElement("div"); document.body.append(root);
+  const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
+  await controller.load();
+  const pressed = controller.click(root.querySelector("[data-chatgpt-disconnect]")!);
+  document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
+  await vi.waitFor(() => expect(document.querySelector('.mb-delete [role="alert"]')?.textContent).toBe(t("brains.disconnectFailed")));
+  document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
+  await pressed;
+  expect(api.chatgptSignOut).toHaveBeenCalledTimes(2);
+  expect(document.querySelector(".mb-delete")).toBeNull();
+  api.chatgptStatus.mockResolvedValue({ signed_in: false });
+});
+
+test("a failed CLI sign-in and a failed ChatGPT sign-in are said on their own rows, once, where the button was", async () => {
+  api.brainsCli.mockResolvedValue({ clis: CLIS });
+  api.brainsCliLogin.mockRejectedValueOnce(new Error("fixture"));
+  const root = document.createElement("div"); document.body.append(root);
+  const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()) + cliDirectoryHTML(controller.view()); } });
+  await controller.load();
+  await controller.click(root.querySelector('.cli-accounts [data-cli="codex"]')!);
+  const said = (): Element[] => [...root.querySelectorAll('[role="alert"]')];
+  expect(said().map(line => [line.closest(".cli-card")!.querySelector(".nm")!.textContent, line.textContent, line.classList.contains("is-failed")]))
+    .toEqual([["Codex", t("brains.rowFailed"), true]]);
+  api.chatgptSignIn.mockRejectedValueOnce("[-32603] ChatGPT could not connect");
+  await controller.click(root.querySelector('.cli-accounts [data-chatgpt="sign-in"]')!);
+  expect(said()).toHaveLength(1);
+  expect(said()[0].closest("[data-chatgpt-card]")).not.toBeNull();
+  expect(said()[0].textContent).toContain("連不上 OpenAI");
+  controller.start(); controller.stop();
+  await vi.waitFor(() => expect(controller.view().chatgptError).toBe(""));
+});

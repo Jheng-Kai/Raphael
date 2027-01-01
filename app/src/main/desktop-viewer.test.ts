@@ -1081,14 +1081,14 @@ test('a drop-down on a held host page opens as a menu over it and sends the choi
   expect(rows()).toEqual([]);
 });
 
-test.each(['button', 'escape', ...navInputs] as const)('%s folds a held screen and releases its input lease', async input => {
+test.each(['button', 'escape', 'escape on the screen', ...navInputs] as const)('%s folds a held screen and releases its input lease', async input => {
   panelOpen = true; mounted.show(); await flush(); message('connected');
   api.desktopControl.mockResolvedValueOnce({...running, control:'owner'}).mockResolvedValueOnce(running);
   await takeOver(); message('interactive', {held:true});
   const stream = frame(), collapse = panel().querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!;
-  expect(collapse.hidden).toBe(false);
-  if (input === 'button') collapse.click();
+  expect(collapse.hidden).toBe(false); if (input === 'button') collapse.click();
   else if (input === 'escape') window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}));
+  else if (input === 'escape on the screen') window.dispatchEvent(new MessageEvent('message', {source:stream.contentWindow, origin:'http://127.0.0.1:5000', data:{type:'raphael-desktop-escape'}}));
   else pressLayer(input);
   await flush();
   expect(panel().hasAttribute('data-expanded')).toBe(false);
@@ -1600,7 +1600,7 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
   for (const rule of rules) {
     expect(rule).toContain("width: calc(100% * var(--frame-zoom, 1))");
     expect(rule).toContain("height: calc(100% * var(--frame-zoom, 1))");
-    expect(rule).toContain("color-scheme: normal");
+    expect(rule).toContain("color-scheme: light");
   }
   expect(css("desktop-viewer.css")).toMatch(/\.desktop-screen \{[^}]*overflow: clip/);
   expect(css("card.css")).toMatch(/\.card-computer-screen \{[^}]*overflow: clip/);
@@ -1624,10 +1624,10 @@ test("the large screen keeps its size as each kind of note appears and disappear
     const footBox = shell.querySelector<HTMLElement>(".desktop-foot")!;
     const size = () => {
       const reserve = getComputedStyle(shell).getPropertyValue("--desktop-foot");
-      const parts = /^calc\(calc\(([\d.]+)px \* ([\d.]+) \+ ([\d.]+)px \+ ([\d.]+)px\) \+ ([\d.]+)px \+ 2 \* ([\d.]+)px\)$/.exec(reserve);
+      const parts = /^calc\(calc\(([\d.]+)px \* ([\d.]+)(?: \+ ([\d.]+)px \+ ([\d.]+)px)?\) \+ ([\d.]+)px \+ 2 \* ([\d.]+)px\)$/.exec(reserve);
       expect(parts, reserve).toBeTruthy();
-      const [, font, leading, gap, field, controls, space] = parts!.map(Number);
-      expect(font * leading + gap + field, "one line and the row that tries the skill").toBeGreaterThanOrEqual(2 * font * leading + gap);
+      const [, font, leading, gap, field, controls, space] = parts!.map(part => Number(part ?? 0));
+      if (!screen.hasAttribute("data-host-browser")) expect(font * leading + gap + field, "one line and the row that tries the skill").toBeGreaterThanOrEqual(2 * font * leading + gap);
       const foot = font * leading + gap + field + controls + 2 * space;
       const toolbar = parseFloat(shell.style.getPropertyValue("--host-browser-toolbar-height")) || 0;
       return [[1371, 771], [1470, 923], [700, 400]].map(([w, h]) => {

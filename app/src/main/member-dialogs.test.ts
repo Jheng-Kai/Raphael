@@ -167,3 +167,43 @@ test("Tab from the named dialog enters the first control and Shift+Tab the last"
     }
   } finally { dialog.close(); }
 });
+
+test("a deletion that runs keeps its dialog until it works, says a failure once under the hint and retries", async () => {
+  setLocale("zh-TW");
+  let refuse!: (error: Error) => void;
+  const run = vi.fn(() => new Promise<void>((_resolve, reject) => { refuse = reject; }));
+  const answer = confirmDelete("文書", { run, failed: "沒有中斷成功，請再試一次。" });
+  const dialog = document.querySelector<HTMLElement>(".mb-dialog")!;
+  const red = dialog.querySelector<HTMLButtonElement>('[data-dlg="delete"]')!;
+  const cancel = dialog.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!;
+  for (let round = 1; round <= 2; round++) {
+    red.click();
+    expect([red.disabled, cancel.disabled, red.getAttribute("aria-busy")]).toEqual([true, true, "true"]);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    document.body.click();
+    expect(dialog.isConnected).toBe(true);
+    refuse(new Error("fixture"));
+    await vi.waitFor(() => expect(red.disabled).toBe(false));
+    expect(cancel.disabled).toBe(false);
+    expect(red.hasAttribute("aria-busy")).toBe(false);
+    expect(document.activeElement).toBe(red);
+    const lines = dialog.querySelectorAll('[role="alert"]');
+    expect(lines).toHaveLength(1);
+    expect(dialog.querySelector(".mb-dlg-body")!.lastElementChild).toBe(lines[0]);
+    expect(lines[0].textContent).toBe("沒有中斷成功，請再試一次。");
+    expect(run).toHaveBeenCalledTimes(round);
+  }
+  run.mockImplementationOnce(() => Promise.resolve());
+  red.click();
+  expect(await answer).toBe(true);
+  expect(document.querySelector(".mb-dialog")).toBeNull();
+});
+
+test("Cancel after a deletion that failed answers no", async () => {
+  const answer = confirmDelete("文書", { run: () => Promise.reject(new Error("fixture")), failed: "x" });
+  document.querySelector<HTMLElement>('[data-dlg="delete"]')!.click();
+  await vi.waitFor(() => expect(document.querySelector(".dlg-failed")).not.toBeNull());
+  document.querySelector<HTMLElement>('[data-dlg="cancel"]')!.click();
+  expect(await answer).toBe(false);
+});

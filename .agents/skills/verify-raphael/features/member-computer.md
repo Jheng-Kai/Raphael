@@ -161,9 +161,13 @@ R-PANEL-03 and R-COMP-CHOICE-01. The preview starts where the Library's filter
 row starts, with the same gap below the tabs and the same side insets. The host
 browser's tabs and address bar form the top of its screen card above the 1280:900
 page. The virtual machine's 1280:900 canvas starts at the same height. The
-preview grows down and scrolls within the panel when needed. The Docker setup
-note and contextual page or action feedback can appear below it as needed.
-The larger view keeps its own fitted frame.
+preview takes the panel's width or, in a low window, the size at which it and
+the lines under it still fit, so the panel does not scroll unless its room is
+under 200 px. The Docker setup note and contextual page or action feedback can
+appear below it as needed.
+The larger view keeps the 1280:900 page as large as the window's height allows:
+it starts right under the window strip where it stands clear of the fold and Back
+buttons, below them in a narrow window, and keeps one line for notes above the pill.
 
 On a Mac the window's page zoom (Command with +, - and 0) changes the frame with the rest of the window
 (R-COMP-FRAME-03). The window sends `{type:'raphael-desktop-measure'}` to the viewer when it connects, when its frame
@@ -171,6 +175,10 @@ changes size or comes back into view, and on each resize of the window; the Chro
 answer `{type:'raphael-desktop-size', pixels}`, also when their own size changes. `frame-zoom.ts` compares that with
 the frame's width and resizes the frame only where the zoom did not reach the viewer. Check the right and bottom edges
 of the picture at 70 %, 100 % and 130 %, in the panel, the larger view and a takeover card.
+
+Fold the larger view with two quick clicks on its fold button and with Escape, in full screen, maximized and as a
+plain window: only the view folds, and the window keeps its size (R-COMP-OWNER-INPUT-02). A screen that takes no input
+tells the window of Escape with `{type:'raphael-desktop-escape'}`.
 
 `computer-canvas-place` first measures the real Library filter row, then measures
 the top, left and right edges of the Chrome and virtual machine cards against it,

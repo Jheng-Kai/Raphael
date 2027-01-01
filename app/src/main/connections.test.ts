@@ -2647,3 +2647,17 @@ test("unknown connections use the generic app mark at both sizes without exposin
     }
   }
 });
+
+describe("a timed-out app sign-in", () => {
+  test("is the row's own second line and leaves the grid's rows as they were", () => {
+    const row = CATALOG.find(service => !service.server_id)!;
+    const plain = dom(connectionsHTML(view({})));
+    const late = dom(connectionsHTML(view({ rowTimeout: row.id })));
+    const grids = (page: Document): string[] => [...page.querySelectorAll(".cs-grid")].map(grid => [...grid.children].map(child => child.className).join(" "));
+    expect(grids(late)).toEqual(grids(plain));
+    const line = late.querySelector(`.cs-card [data-id="${row.id}"] .ds`)!;
+    expect([line.textContent, line.classList.contains("is-failed"), line.getAttribute("role")]).toEqual([t("conn.loginAgain"), true, "alert"]);
+    expect(late.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(late.querySelector('.cs-grid .note, .cs-grid [role="group"]')).toBeNull();
+  });
+});

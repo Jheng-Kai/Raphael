@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { faceHTML } from "./members";
 import { CEL_COLUMNS, LOOPS, celCount, celPlace, eyeLaps, loopState } from "./slime-motion";
-import { ZOOM_FAR } from "./window-zoom";
 import { DOTS } from "./slime-dots";
 import { EYES, changeEyes, eyesHTML, gazeToward, lookAgain } from "./slime-eyes";
 import { litRows } from "./lit-row";
@@ -509,12 +508,12 @@ test("only whole-frame cel strips use composited transforms (R-UI-63, R-PERF-01)
   expect(css).not.toMatch(/\.slime-in-between[^{]*\{[^}]*\btransform:/);
 });
 
-test("a strip steps through its poses in linear time over keyframes that stand still, which the system's compositor plays while the window is busy (R-PERF-01)", () => {
+test("a strip steps through its poses on the page itself, over keyframes that stand still (R-PERF-01)", () => {
   const played = (selector: string): string => /animation: ([^;]+);/.exec(rule(selector))![1]!;
   const every = "var(--slime-delay) infinite both";
-  expect(played(".slime-turn")).toBe(`slime-loop-turn calc(var(--loop-body) * var(--slime-tempo) * 2 / var(--loop-rows)) linear ${every}`);
-  expect(played(".slime-cels")).toBe(`slime-loop-rows-8 calc(var(--loop-body) * var(--slime-tempo)) linear ${every}`);
-  expect(played(".slime-sheet")).toBe(`slime-loop-eyes-open calc(5.3s * var(--slime-tempo)) linear ${every}`);
+  expect(played(".slime-turn")).toBe(`slime-loop-turn calc(var(--loop-body) * var(--slime-tempo) * 2 / var(--loop-rows)) steps(1, end) ${every}`);
+  expect(played(".slime-cels")).toBe(`slime-loop-rows-8 calc(var(--loop-body) * var(--slime-tempo)) steps(1, end) ${every}`);
+  expect(played(".slime-sheet")).toBe(`slime-loop-eyes-open calc(5.3s * var(--slime-tempo)) steps(1, end) ${every}`);
   expect(rule('.slime-cels[data-rows="4"]')).toContain("animation-name: slime-loop-rows-4;");
   const turn = holds("slime-loop-turn", "transform");
   for (const state of Object.keys(LOOPS) as (keyof typeof LOOPS)[]) {
@@ -542,12 +541,19 @@ test("a searching slime shows one of its four eyes at every moment of a blink, a
   for (const name of ["half", "shut", "wide", "first", "second"]) expect(rule(`.slime-sheet[data-look="${name}"]`)).toContain(`animation-name: slime-loop-eyes-${name};`);
 });
 
-test("a sheet too large for one layer steps on the page itself, so no part of a slime is ever missing", () => {
-  expect(css).toContain("@media (min-resolution: 1.5dppx) {\n  @container (width > 40px) {\n    :is(.slime-turn, .slime-cels, .slime-sheet) { animation-timing-function: steps(1, end); }\n  }\n}");
-  expect(css).toContain("html[data-zoom-far] :is(.slime-turn, .slime-cels, .slime-sheet) { animation-timing-function: steps(1, end); }");
-  const layer = 2048, side = 1.5 * Math.max(CEL_COLUMNS, ...(Object.keys(LOOPS) as (keyof typeof LOOPS)[]).map(state => celCount(state) / CEL_COLUMNS));
-  expect(72 * side * ZOOM_FAR).toBeLessThanOrEqual(layer);
-  expect(40 * side * ZOOM_FAR * 2).toBeLessThanOrEqual(layer);
+test("the thinking dots and the slime that shrinks into them keep their pace, drawn by the page (R-PERF-01)", () => {
+  const [, pulse, once] = /animation-timing-function: linear\(([^)]+)\), (linear\(0, 1\));/.exec(rule(".slime-dots > :nth-child(n)"))!;
+  const points = pulse!.split(",").map(Number), eased = (x: number): number => {
+    let low = 0, high = 1;
+    for (let round = 0; round < 40; round++) { const t = (low + high) / 2; if (1.26 * (1 - t) ** 2 * t + 1.74 * (1 - t) * t * t + t ** 3 < x) low = t; else high = t; }
+    return 3 * (1 - low) * low * low + low ** 3;
+  };
+  expect([points[0], points[points.length - 1], once]).toEqual([0, 1, "linear(0, 1)"]);
+  for (let step = 0; step <= 100; step++) {
+    const place = step / 100 * (points.length - 1), at = Math.min(points.length - 2, Math.floor(place));
+    expect(Math.abs(points[at]! + (points[at + 1]! - points[at]!) * (place - at) - eased(step / 100)), `${step}%`).toBeLessThan(0.01);
+  }
+  expect(rule('.slime-dots + .slime[data-state="thinking"]')).toMatch(/animation-timing-function: linear\(0, 1\); \}$/);
 });
 
 test("a slime's box is a whole number of pixels, whatever the window works out", () => {

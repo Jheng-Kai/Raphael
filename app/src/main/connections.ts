@@ -326,6 +326,7 @@ function appRowHTML(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
   const summary = words(s.summary);
   const line = here ? `<span class="sub wait">${esc(t(s.auth === "none" ? "conn.connecting" : "conn.loggingIn"))}</span>`
+    : v.rowTimeout === s.id && !s.server_id ? `<span class="ds is-failed" role="alert">${esc(t("conn.loginAgain"))}</span>`
     : summary ? `<span class="ds">${esc(summary)}</span>` : "";
   const state = s.server_id ? joinControl(s, v) : "";
   return (
@@ -339,13 +340,7 @@ function appRowHTML(s: StoreService, v: ConnectionsView): string {
   );
 }
 
-function appRowsHTML(apps: StoreService[], v: ConnectionsView): string {
-  return apps.map(s => {
-    const row = appRowHTML(s, v);
-    return v.rowTimeout === s.id && !s.server_id
-      ? `<div role="group" aria-label="${esc(s.name)}">${row}${timeoutHTML()}</div>` : row;
-  }).join("");
-}
+const appRowsHTML = (apps: StoreService[], v: ConnectionsView): string => apps.map(s => appRowHTML(s, v)).join("");
 
 const gridHTML = (apps: StoreService[], v: ConnectionsView): string => `<div class="cs-grid">${appRowsHTML(apps, v)}</div>`;
 const sectionHeadHTML = (title: string, action = ""): string => `<div class="cs-sec-head"><h2>${esc(title)}</h2>${action}</div>`;
