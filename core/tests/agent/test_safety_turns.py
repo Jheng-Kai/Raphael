@@ -99,7 +99,7 @@ def test_memory_reads_only_the_owners_own_words_for_this_turn_before_any_skill(m
 
     rig = make_rig()
     ask = SimpleNamespace(turn_id=4, nested=False, page_call=None, source="app", original_text="好 繼續",
-                          text="好 繼續\n" + "技能說明" * 600, draft_text=None, attachments=[], side=None)
+                          text="好 繼續\n" + "技能說明" * 600, draft_text=None, attachments=[], side=None, passed_on=False)
     assert rig.service._owner_request(ask) == "好 繼續"
     assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": " 換成新配色 "}))) == "換成新配色"
     assert rig.service._owner_request(SimpleNamespace(**(ask.__dict__ | {"original_text": None, "text": "Look at this", "draft_text": ""}))) == ""

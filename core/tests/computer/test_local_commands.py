@@ -364,7 +364,7 @@ async def test_stop_selects_one_turns_jobs_in_a_shared_session(local):
     host.execute.side_effect = run
     ask = SimpleNamespace(speaker=SimpleNamespace(id=1), session_id="shared", conversation_id=10, source="app",
                           scope="private", nested=False, memory_untrusted=False, steps=[], attachments=[],
-                          side=None, background_owner=False, page_call=None)
+                          side=None, passed_on=False, background_owner=False, page_call=None)
     try:
         for ask.turn_id in (1, 2):
             with command_scope(ask_context(ask)):

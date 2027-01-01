@@ -153,7 +153,7 @@ def test_the_local_tools_door_asks_the_services_question():
     assert not any(here(source) for source in ("telegram", "slack", "discord", "connector", "reaction"))
     assert not any((here("app", peer=1), here("overlay", peer=1), here("app", scope="room"), here("app", scope="exchange"),
                     here("app", background_owner=True), here("app", page_call="page"),
-                    here("app", side=SidePlace(conversation_id=1, chat="side", relay=True)), here("app", side=SidePlace(conversation_id=1, chat="side", from_main=True))))
+                    here("app", passed_on=True), here("app", side=SidePlace(conversation_id=1, chat="side", from_main=True))))
 
 
 @pytest.fixture
