@@ -1,4 +1,5 @@
 export const updateZh = {
+  "update.restartApp": "重新啟動拉斐爾",
   "update.found": "新版本 {p0}",
   "update.checking": "正在檢查更新…",
   "update.current": "目前沒有可用更新",
@@ -18,6 +19,7 @@ export const updateZh = {
 };
 
 export const updateEn = {
+  "update.restartApp": "Restart Raphael",
   "update.found": "New version {p0}",
   "update.checking": "Checking for updates…",
   "update.current": "No updates available",
@@ -37,6 +39,7 @@ export const updateEn = {
 };
 
 export const updateJa = {
+  "update.restartApp": "Raphael を再起動",
   "update.found": "新しいバージョン {p0}",
   "update.checking": "更新を確認中…",
   "update.current": "利用可能な更新はありません",
@@ -56,6 +59,7 @@ export const updateJa = {
 };
 
 export const updateZhCN = {
+  "update.restartApp": "重启拉斐尔",
   "update.found": "新版本 {p0}",
   "update.checking": "正在检查更新…",
   "update.current": "目前没有可用更新",
@@ -75,6 +79,7 @@ export const updateZhCN = {
 };
 
 export const updateDe = {
+  "update.restartApp": "Raphael neu starten",
   "update.found": "Neue Version {p0}",
   "update.checking": "Updates werden gesucht…",
   "update.current": "Keine Updates verfügbar",
@@ -94,6 +99,7 @@ export const updateDe = {
 };
 
 export const updateEs = {
+  "update.restartApp": "Reiniciar Raphael",
   "update.found": "Nueva versión {p0}",
   "update.checking": "Buscando actualizaciones…",
   "update.current": "No hay actualizaciones disponibles",
@@ -113,6 +119,7 @@ export const updateEs = {
 };
 
 export const updateFr = {
+  "update.restartApp": "Redémarrer Raphael",
   "update.found": "Nouvelle version {p0}",
   "update.checking": "Recherche de mises à jour…",
   "update.current": "Aucune mise à jour disponible",
@@ -132,6 +139,7 @@ export const updateFr = {
 };
 
 export const updateId = {
+  "update.restartApp": "Mulai ulang Raphael",
   "update.found": "Versi baru {p0}",
   "update.checking": "Memeriksa pembaruan…",
   "update.current": "Tidak ada pembaruan tersedia",
@@ -151,6 +159,7 @@ export const updateId = {
 };
 
 export const updateIt = {
+  "update.restartApp": "Riavvia Raphael",
   "update.found": "Nuova versione {p0}",
   "update.checking": "Controllo aggiornamenti…",
   "update.current": "Nessun aggiornamento disponibile",
@@ -170,6 +179,7 @@ export const updateIt = {
 };
 
 export const updateKo = {
+  "update.restartApp": "Raphael 다시 시작",
   "update.found": "새 버전 {p0}",
   "update.checking": "업데이트 확인 중…",
   "update.current": "사용 가능한 업데이트가 없습니다",
@@ -189,6 +199,7 @@ export const updateKo = {
 };
 
 export const updatePtBR = {
+  "update.restartApp": "Reiniciar o Raphael",
   "update.found": "Nova versão {p0}",
   "update.checking": "Verificando atualizações…",
   "update.current": "Nenhuma atualização disponível",
@@ -208,6 +219,7 @@ export const updatePtBR = {
 };
 
 export const updateRu = {
+  "update.restartApp": "Перезапустить Raphael",
   "update.found": "Новая версия {p0}",
   "update.checking": "Проверка обновлений…",
   "update.current": "Обновлений нет",
@@ -227,6 +239,7 @@ export const updateRu = {
 };
 
 export const updateTh = {
+  "update.restartApp": "เริ่ม Raphael ใหม่",
   "update.found": "เวอร์ชันใหม่ {p0}",
   "update.checking": "กำลังตรวจหาการอัปเดต…",
   "update.current": "ไม่มีการอัปเดต",
@@ -246,6 +259,7 @@ export const updateTh = {
 };
 
 export const updateTr = {
+  "update.restartApp": "Raphael’i yeniden başlat",
   "update.found": "Yeni sürüm {p0}",
   "update.checking": "Güncellemeler denetleniyor…",
   "update.current": "Güncelleme yok",
@@ -265,6 +279,7 @@ export const updateTr = {
 };
 
 export const updateVi = {
+  "update.restartApp": "Khởi động lại Raphael",
   "update.found": "Phiên bản mới {p0}",
   "update.checking": "Đang kiểm tra cập nhật…",
   "update.current": "Không có bản cập nhật",

@@ -1179,7 +1179,9 @@ See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) fo
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the
 same prefix; `delete` with `skill` removes one skill of a package, and an import of several skills
 leaves out those whose names are taken and lists them as `skipped`. Refresh replaces the source snapshot, preserves retained switches
-and removes obsolete files. Local import and refresh copy files without execution.
+and removes obsolete files. A deleted skill stays out of updates to that package or plugin (R-SKILL-46).
+An edited document stays in place. A waiting update names the skill and offers to replace that version (R-SKILL-47).
+Local import and refresh copy files without execution.
 A skill imported by its own link stays in Skills even when its repository is a plugin (R-SKILL-44).
 Press Update in Team skills to refresh an installed package; several update at once (R-SKILL-41). A member's request
 to refresh or reimport one needs the owner's approval in every permission mode,
@@ -1546,3 +1548,5 @@ npm run look -- member-template-save-cancelled member-template-published member-
 Inspect every contact sheet and, at light 720 and dark 1120, the legacy card’s primary save action, the toast of a bad file, and the empty name's red edge and line.
 
 Starting a meeting validates the posting member and room membership before writing. Its room, agenda, roles and first exchange commit together. New group names are unique after case folding. An ambiguous legacy group mention asks the sender to use its displayed name followed by `#` and the group ID. The room tests cover rollback and routing, and `team-mentions.test.ts` checks the qualified chip.
+
+A library refresh keeps local edits and shows the available version beside the affected skill. Replacing it requires an explicit choice. A renamed skill keeps its switch and matches its original source spelling (R-SKILL-25).

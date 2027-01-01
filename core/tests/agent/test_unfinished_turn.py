@@ -318,7 +318,8 @@ async def test_an_interrupted_cli_can_continue_its_session_before_a_context_chec
     if prior_checkpoint:
         rig.loop.sessions.put_context(5, rig.loop.model, "kept-session", {"turn": 6}, 7)
     await rig.loop.run()
-    assert rig.calls[0]["session"] == "kept-session" and rig.calls[0]["user"] == RESUME
+    assert rig.calls[0]["session"] == "kept-session"
+    assert all(part in rig.calls[0]["user"] for part in (QUESTION, "Delivered.", RESUME))
 
 
 @pytest.mark.parametrize("different_brain", [False, True])

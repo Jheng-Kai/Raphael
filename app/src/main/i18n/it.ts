@@ -1,3 +1,5 @@
+import { accountIt } from "./account-catalogs";
+import { skillEditsIt } from "./skill-edit-catalogs";
 import { updateIt } from "./update-catalogs";
 import { proactiveIt } from "./proactive-catalogs";
 import { rewindIt } from "./rewind-catalogs";
@@ -184,6 +186,8 @@ export const it = {
   "desktop.dockerReady": "Docker Desktop è pronto",
   "desktop.sendFile": "Invia un file al computer",
   "desktop.filePlaced": "Messo nella cartella team del computer: {p0}",
+  ...accountIt,
+  ...skillEditsIt,
   ...updateIt,
   "desktop.update": "Aggiorna",
   "members.setUp": "Configura",
@@ -528,7 +532,7 @@ export const it = {
   "missing.docker": "Il computer richiede Docker Desktop. Scaricalo e installalo dalla scheda Computer.",
   "missing.hidden": "Al momento non è possibile leggere personaggi e gruppi nascosti. Se fallisce di nuovo, riavvia Raphael.",
   "missing.routines": "Al momento non è possibile leggere le routine. Riapri i dettagli e riprova.",
-  "missing.startup": "Raphael non ha completato l’avvio, quindi le impostazioni non sono disponibili. Chiudi la finestra e riavvia; segnala se persiste.",
+  "missing.startup": "Raphael non si è avviato. Le impostazioni non sono disponibili.",
   "missing.newerDatabase": "Questi dati sono stati creati con una versione più recente di Raphael. Aggiorna Raphael per aprirli.",
   "missing.databaseRecovery": "Raphael non è riuscito ad aprire i dati. Chiudi Raphael prima di spostare o ripristinare i file.",
   "missing.databaseRecoveryPath": "File del database: {p0}",

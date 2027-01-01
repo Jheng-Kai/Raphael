@@ -1,3 +1,5 @@
+import { accountTh } from "./account-catalogs";
+import { skillEditsTh } from "./skill-edit-catalogs";
 import { updateTh } from "./update-catalogs";
 import { proactiveTh } from "./proactive-catalogs";
 import { rewindTh } from "./rewind-catalogs";
@@ -184,6 +186,8 @@ export const th = {
   "desktop.dockerReady": "Docker Desktop พร้อมแล้ว",
   "desktop.sendFile": "ส่งไฟล์ไปยังคอมพิวเตอร์",
   "desktop.filePlaced": "ใส่ไว้ในโฟลเดอร์ team ของคอมพิวเตอร์แล้ว: {p0}",
+  ...accountTh,
+  ...skillEditsTh,
   ...updateTh,
   "desktop.update": "อัปเดต",
   "members.setUp": "ตั้งค่า",
@@ -528,7 +532,7 @@ export const th = {
   "missing.docker": "คอมพิวเตอร์ต้องใช้ Docker Desktop ดาวน์โหลดและติดตั้งได้จากแท็บคอมพิวเตอร์",
   "missing.hidden": "ตอนนี้อ่านตัวละครและกลุ่มที่ซ่อนไว้ไม่ได้ หากยังล้มเหลว ให้รีสตาร์ต Raphael",
   "missing.routines": "ตอนนี้อ่านงานประจำไม่ได้ เปิดรายละเอียดอีกครั้งแล้วลองใหม่",
-  "missing.startup": "Raphael เริ่มไม่สำเร็จจึงใช้การตั้งค่าไม่ได้ ปิดหน้าต่างแล้วเริ่มใหม่ หากยังมีปัญหาให้รายงาน",
+  "missing.startup": "เริ่ม Raphael ไม่สำเร็จ จึงเปิดการตั้งค่าไม่ได้",
   "missing.newerDatabase": "ข้อมูลนี้สร้างด้วย Raphael เวอร์ชันใหม่กว่า โปรดอัปเดต Raphael เพื่อเปิดข้อมูล",
   "missing.databaseRecovery": "Raphael เปิดข้อมูลไม่ได้ โปรดปิด Raphael ก่อนย้ายหรือกู้คืนไฟล์",
   "missing.databaseRecoveryPath": "ไฟล์ฐานข้อมูล: {p0}",

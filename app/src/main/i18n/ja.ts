@@ -1,3 +1,5 @@
+import { accountJa } from "./account-catalogs";
+import { skillEditsJa } from "./skill-edit-catalogs";
 import { updateJa } from "./update-catalogs";
 import { proactiveJa } from "./proactive-catalogs";
 import { rewindJa } from "./rewind-catalogs";
@@ -162,6 +164,8 @@ export const ja = {
   "desktop.dockerReady": "Docker Desktop の準備ができました",
   "desktop.sendFile": "ファイルをコンピューターに送る",
   "desktop.filePlaced": "コンピューターの team フォルダーに入れました：{p0}",
+  ...accountJa,
+  ...skillEditsJa,
   ...updateJa,
   "members.setUp": "設定",
   "chat.ask.setupTelegram": "Telegram の設定を手伝って",

@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 132
+LATEST = 135
 
 
 def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
@@ -1224,13 +1224,13 @@ SCHEMA_V129 = {
     "connector_suggestions": ["app TEXT PK", "dismissed_at_ms INTEGER NOT NULL"],
 }
 SCHEMA_V130 = {**SCHEMA_V129, "proactive_proposals": [*SCHEMA_V129["proactive_proposals"], "liked_at_ms INTEGER"]}
-SCHEMA_V131 = {**SCHEMA_V130, "proactive_tasks": [
-    "id INTEGER PK", "title TEXT NOT NULL", "goal TEXT NOT NULL DEFAULT ''", "conversation_id INTEGER NOT NULL", "proposal_id INTEGER",
+SCHEMA_V135 = {**SCHEMA_V130, "skill_packages": [*SCHEMA_V130["skill_packages"], "deleted_skills TEXT NOT NULL DEFAULT '[]'"],
+    "proactive_tasks": ["id INTEGER PK", "title TEXT NOT NULL", "goal TEXT NOT NULL DEFAULT ''", "conversation_id INTEGER NOT NULL", "proposal_id INTEGER",
     "state TEXT NOT NULL DEFAULT 'running'", "plan_turn_id INTEGER", "run_turn_id INTEGER", "report_turn_id INTEGER",
-    "created_at_ms INTEGER NOT NULL", "started_at_ms INTEGER", "finished_at_ms INTEGER"]}
-
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132)
-
+    "created_at_ms INTEGER NOT NULL", "started_at_ms INTEGER", "finished_at_ms INTEGER"],
+    "computer_private_pages": [*(f"{name} TEXT PK NOT NULL" for name in ("host", "unit", "seat", "page", "tab")),
+                               "origins TEXT NOT NULL", "refs TEXT NOT NULL", "window_id INTEGER"]}
+PENDING_UPGRADES = (63, 64, *range(67, 105), *range(107, 136))
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
     path = tmp_path / "v109.db"
@@ -1363,7 +1363,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
         ("clear_conversation_summary_progress",),
     ).fetchone()[0] == 1
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V131.items():
+    for table, columns in SCHEMA_V135.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry = conn.execute("SELECT kind,label,hint,origin,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1528,7 +1528,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V131) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V135) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1554,7 +1554,7 @@ def test_connect_creates_the_latest_schema(conn):
         "attachment_owners_scope",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V131.items():
+    for table, columns in SCHEMA_V135.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [

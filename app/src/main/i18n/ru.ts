@@ -1,3 +1,5 @@
+import { accountRu } from "./account-catalogs";
+import { skillEditsRu } from "./skill-edit-catalogs";
 import { updateRu } from "./update-catalogs";
 import { proactiveRu } from "./proactive-catalogs";
 import { rewindRu } from "./rewind-catalogs";
@@ -184,6 +186,8 @@ export const ru = {
   "desktop.dockerReady": "Docker Desktop готов",
   "desktop.sendFile": "Отправить файл на компьютер",
   "desktop.filePlaced": "Помещено в папку team компьютера: {p0}",
+  ...accountRu,
+  ...skillEditsRu,
   ...updateRu,
   "desktop.update": "Обновить",
   "members.setUp": "Настроить",
@@ -528,7 +532,7 @@ export const ru = {
   "missing.docker": "Компьютеру нужен Docker Desktop. Скачайте и установите его на вкладке «Компьютер».",
   "missing.hidden": "Скрытых персонажей и группы сейчас не удаётся прочитать. Если сбой повторится, перезапустите Raphael.",
   "missing.routines": "Сейчас не удаётся прочитать регулярные задачи. Откройте подробности снова и повторите попытку.",
-  "missing.startup": "Raphael не завершил запуск, настройки недоступны. Закройте окно и перезапустите; сообщите, если проблема остаётся.",
+  "missing.startup": "Не удалось запустить Raphael. Настройки недоступны.",
   "missing.newerDatabase": "Эти данные созданы более новой версией Raphael. Обновите Raphael, чтобы открыть их.",
   "missing.databaseRecovery": "Raphael не удалось открыть данные. Закройте Raphael перед перемещением или восстановлением файлов.",
   "missing.databaseRecoveryPath": "Файл базы данных: {p0}",

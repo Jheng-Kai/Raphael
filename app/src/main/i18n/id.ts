@@ -1,3 +1,5 @@
+import { accountId } from "./account-catalogs";
+import { skillEditsId } from "./skill-edit-catalogs";
 import { updateId } from "./update-catalogs";
 import { proactiveId } from "./proactive-catalogs";
 import { rewindId } from "./rewind-catalogs";
@@ -184,6 +186,8 @@ export const id = {
   "desktop.dockerReady": "Docker Desktop siap",
   "desktop.sendFile": "Kirim file ke komputer",
   "desktop.filePlaced": "Disimpan di folder team komputer: {p0}",
+  ...accountId,
+  ...skillEditsId,
   ...updateId,
   "desktop.update": "Perbarui",
   "members.setUp": "Siapkan",
@@ -528,7 +532,7 @@ export const id = {
   "missing.docker": "Komputer memerlukan Docker Desktop. Unduh dan pasang dari tab Komputer.",
   "missing.hidden": "Karakter dan grup yang disembunyikan tidak bisa dibaca sekarang. Jika masih gagal, mulai ulang Raphael.",
   "missing.routines": "Rutinitas tidak bisa dibaca sekarang. Buka lagi detailnya lalu coba lagi.",
-  "missing.startup": "Raphael gagal menyelesaikan startup sehingga pengaturan tidak tersedia. Tutup jendela dan mulai ulang; laporkan jika berlanjut.",
+  "missing.startup": "Raphael gagal dimulai sehingga pengaturan tidak dapat dibuka.",
   "missing.newerDatabase": "Data ini dibuat oleh versi Raphael yang lebih baru. Perbarui Raphael untuk membukanya.",
   "missing.databaseRecovery": "Raphael tidak dapat membuka datanya. Tutup Raphael sebelum memindahkan atau memulihkan berkas.",
   "missing.databaseRecoveryPath": "Berkas basis data: {p0}",

@@ -1,3 +1,5 @@
+import { accountZh } from "./account-catalogs";
+import { skillEditsZh } from "./skill-edit-catalogs";
 import { updateZh } from "./update-catalogs";
 import { proactiveZh } from "./proactive-catalogs";
 import { rewindZh } from "./rewind-catalogs";
@@ -160,6 +162,8 @@ export const zhTW = {
   "desktop.dockerReady": "Docker Desktop 已準備好",
   "desktop.sendFile": "傳送檔案到電腦",
   "desktop.filePlaced": "已放進電腦的 team 資料夾：{p0}",
+  ...accountZh,
+  ...skillEditsZh,
   ...updateZh,
   "members.setUp": "設定",
   "chat.ask.setupTelegram": "幫我設定 Telegram",

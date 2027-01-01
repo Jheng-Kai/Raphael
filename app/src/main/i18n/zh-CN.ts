@@ -1,3 +1,5 @@
+import { accountZhCN } from "./account-catalogs";
+import { skillEditsZhCN } from "./skill-edit-catalogs";
 import { updateZhCN } from "./update-catalogs";
 import { proactiveZhCN } from "./proactive-catalogs";
 import { rewindZhCN } from "./rewind-catalogs";
@@ -184,6 +186,8 @@ export const zhCN = {
   "desktop.dockerReady": "Docker Desktop 已准备好",
   "desktop.sendFile": "发送文件到电脑",
   "desktop.filePlaced": "已放进电脑的 team 文件夹：{p0}",
+  ...accountZhCN,
+  ...skillEditsZhCN,
   ...updateZhCN,
   "desktop.update": "更新",
   "members.setUp": "设置",
@@ -528,7 +532,7 @@ export const zhCN = {
   "missing.docker": "电脑需要 Docker Desktop，请在电脑页签下载并完成安装。",
   "missing.hidden": "目前无法读取已隐藏的角色与群组；再试一次仍然失败时，请重新启动拉斐尔。",
   "missing.routines": "目前无法读取例行任务，请重新打开详细信息再试。",
-  "missing.startup": "拉斐尔未能完成启动，目前无法打开设置，请关闭窗口后重新启动；仍失败时请回报问题。",
+  "missing.startup": "拉斐尔启动失败，暂时无法打开设置。",
   "missing.newerDatabase": "这份数据由较新版本的 Raphael 创建。请更新 Raphael 后再打开。",
   "missing.databaseRecovery": "Raphael 无法打开数据。移动或恢复文件前，请先关闭 Raphael。",
   "missing.databaseRecoveryPath": "数据库文件：{p0}",

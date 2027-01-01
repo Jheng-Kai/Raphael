@@ -162,7 +162,7 @@ export const brainsCli = (refresh = false): Promise<{ clis: CliBrain[] }> => cor
 export const chatgptStatus = (): Promise<ChatGptStatus> => core("chatgpt.status");
 export const chatgptSignIn = (language: string): Promise<ChatGptStatus> => core("chatgpt.sign_in", { enable_plan: true, language });
 export const chatgptCancel = (): Promise<{ cancelled: boolean }> => core("chatgpt.cancel");
-export const chatgptSignOut = (): Promise<{ signed_out: boolean }> => core("chatgpt.sign_out");
+export const chatgptSignOut = (): Promise<{ signed_out: boolean; remote_revocation_confirmed: boolean; warning: string }> => core("chatgpt.sign_out");
 export const chatgptModels = (): Promise<{ models: unknown[] }> => core("chatgpt.models");
 export const brainsCliLogin = (id: CliBrainId, options: { again?: boolean; cancel?: boolean } = {}): Promise<{ started: boolean; reconnected?: boolean; running?: boolean }> => core("brains.cli_login", { id, ...options });
 export const brainsCliDisconnect = (id: CliBrainId): Promise<{ disconnected: true }> => core("brains.cli_disconnect", { id });
@@ -517,7 +517,7 @@ export const speechSay = (text: string, language: string): Promise<{ id?: string
   core("speech.say", { text, language });
 
 export interface UpdateView { state: "idle" | "checking" | "downloading" | "ready" | "waiting" | "installing" | "error"; version: string; notes: string; error: string; installed?: string; }
-export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel"): Promise<UpdateView> => invoke("update_control", { action });
+export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel" | "restart"): Promise<UpdateView> => invoke("update_control", { action });
 export const openTeamFile = (path: string, memberId?: number): Promise<void> => invoke("open_team_file", { path, memberId });
 export const checkMessagePaths = (member_id: number, paths: string[]): Promise<{ allowed: string[] }> =>
   core("computer.message_paths", { member_id, paths });

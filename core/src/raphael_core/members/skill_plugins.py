@@ -569,11 +569,16 @@ class PluginSets:
         _, parts = plugin_parts(files, existing_names={key: row["name"].partition(":")[2] for key, row in old.items()})
         own = self.conn.execute("SELECT name FROM member_skills WHERE member_id=-1 AND (set_id IS NULL OR set_id IS NOT ?)", (previous["id"] if previous else None,))
         taken = {r[0].casefold() for r in own}
-        from .skill_packages import taken_by
+        from .skill_packages import SkillPackages, deleted_skills, taken_by
 
+        deleted_names, deleted_paths = deleted_skills(SkillPackages(self).row(f"set:{previous['id']}")) if previous else (set(), set())
         skipped, refused, left, gone = [], None, [], []
         for part in parts:
             name = stored_skill_name(part["name"], manifest["name"])
+            path = str(PurePosixPath(part["key"]).parent) if part["kind"] == "skill" else part["key"]
+            if folded_path(path) in deleted_paths or path not in old and name.casefold() in deleted_names:
+                gone.append(part)
+                continue
             if name.casefold() not in taken:
                 left.append(part)
                 continue
@@ -585,7 +590,7 @@ class PluginSets:
             gone.append(part)
         if not left and refused:
             raise refused
-        if skipped:
+        if gone:
             files = without_skipped(files, parts, gone)
             parts = left
         by_name = {row["name"].casefold(): row for row in old.values()}
@@ -723,6 +728,8 @@ class PluginSets:
 
             files, identity = await fetch_plugin(source)
             source = source.strip()
+        if set_id is not None:
+            identity = previous["identity"]
         return await self._install_set_async(source, files, marketplace=marketplace or "", target=target, access=access,
                                              expected_id=set_id, require_new=require_new, required_skill=required_skill,
                                              enabled=enabled, skill=skill, identity=identity, expected=expected)
@@ -755,7 +762,19 @@ class PluginSets:
         return await unchanged(row["source"], info.get("revision"))
 
     async def import_tree(self, tree, *, access=None):
-        return await self._install_set_async(tree.source, tree.files, access=access, require_new=True, identity=tree.identity)
+        identity = tree.identity
+        if tree.source.startswith("local:"):
+            identity = await asyncio.to_thread(self._local_plugin_identity, tree.source)
+        return await self._install_set_async(tree.source, tree.files, access=access, require_new=True, identity=identity)
+
+    def _local_plugin_identity(self, source):
+        try:
+            folder, root = location(self.skill_home, source)
+        except MemberError:
+            return source
+        if root.name == "cache" and len(folder.relative_to(root).parts) == 3:
+            return "local:" + str(folder.parent)
+        return source
 
     def _local_plugin_snapshot(self, source, update=False):
         from .skill_layouts import folder_is_plugin, normalized
@@ -765,14 +784,11 @@ class PluginSets:
             raise MemberError("not_found" if not folder.exists() else "source",
                               f"{folder} is not a plugin: it has no .claude-plugin/plugin.json",
                               reason="source" if not folder.exists() else "no_manifest", file=str(folder))
-        try:
-            cached = location(self.skill_home, source)[1].name == "cache"
-        except MemberError:
-            cached = False
         files = normalized(local_files(folder), folder.name)
         if files is None:
             raise MemberError("source", f"{folder} lists no plugin of its own", reason="no_manifest", file=str(folder))
-        return "local:" + str(folder), files, None if cached else "local:" + str(folder)
+        source = "local:" + str(folder)
+        return source, files, self._local_plugin_identity(source)
 
     async def add_marketplace(self, repo):
         data = await catalog(repo)

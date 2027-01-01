@@ -1,3 +1,5 @@
+import { accountEn } from "./account-catalogs";
+import { skillEditsEn } from "./skill-edit-catalogs";
 import { updateEn } from "./update-catalogs";
 import { proactiveEn } from "./proactive-catalogs";
 import { rewindEn } from "./rewind-catalogs";
@@ -162,6 +164,8 @@ export const en = {
   "desktop.dockerReady": "Docker Desktop is ready",
   "desktop.sendFile": "Send a file to the computer",
   "desktop.filePlaced": "Put in the computer's team folder: {p0}",
+  ...accountEn,
+  ...skillEditsEn,
   ...updateEn,
   "members.setUp": "Set up",
   "chat.ask.setupTelegram": "Help me set up Telegram",

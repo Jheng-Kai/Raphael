@@ -17,7 +17,13 @@ class Ripgrep:
             if args[0] == "exec" and "sh" in args and any("exec timeout" in str(arg) and " rg " in str(arg) for arg in args):
                 script = next(index for index, arg in enumerate(args) if " rg " in str(arg))
                 self.seen.append(args[script + 2:])
-                return self.answers.pop(0)
+                result = self.answers.pop(0)
+                stdout = kwargs.get("stdout")
+                if stdout is None:
+                    return result
+                if result.stdout:
+                    stdout(result.stdout.encode())
+                return Result(result.code, stderr=result.stderr, truncated=result.truncated)
             return await original(runtime, args, **kwargs)
         runtime.__call__ = call
         runtime.run = call
