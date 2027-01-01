@@ -878,7 +878,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     if (!connected) void openStream();
   });
   collapseButton.addEventListener('click', collapse);
-  const escapes = (): boolean => panel.hasAttribute('data-expanded') && review.hidden;
+  const escapes = (): boolean => panel.hasAttribute('data-expanded') && !!review.hidden;
   window.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.defaultPrevented && escapes()) { event.preventDefault(); collapse(); }
   });
