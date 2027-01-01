@@ -6,16 +6,20 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import httpx
 import keyring
 import keyring.errors
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from raphael_core import keychain
+from raphael_core.brain.openrouter import OpenRouterClient, OpenRouterError
 from raphael_core.brain.providers.registry import ProviderRegistry
 from raphael_core.brain.providers.secrets import ProviderCredentialStore
 from raphael_core.brain.secrets import CredentialKeyStore
 from raphael_core.integrations.vault import CredentialVault
+from raphael_core.protocol import RpcError
+from raphael_core.router import Router
 from raphael_core.services.keys import credential_keys
 
 
@@ -548,3 +552,50 @@ def test_a_door_that_never_asks_still_uses_the_keyring_per_item(memory_keyring, 
 def test_only_the_owner_can_read_or_write_the_sealed_file(asking, sealed):
     asking.write("app", "key", "synthetic")
     assert sealed.stat().st_mode & 0o777 == 0o600
+
+
+async def test_a_provider_whose_key_the_keychain_refuses_never_says_the_key_is_invalid(asking, sealed, conn, monkeypatch):
+    good = []
+
+    def answer(request):
+        if request.headers.get("Authorization") not in good:
+            return httpx.Response(401, json={"error": "wrong key"})
+        return httpx.Response(200, json={"data": [{"id": "qwen3:8b"}]})
+
+    good.append("Bearer saved-key")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+        keys = CredentialKeyStore()
+        registry, router = ProviderRegistry(conn, OpenRouterClient(keys.get, http=http), keys, http=http), Router()
+        registry.register(router)
+        pid = (await router.call("providers.add", {"kind": "openai", "key": "saved-key"}))["provider"]["id"]
+
+        async def status():
+            return next(row["status"] for row in (await router.call("providers.list"))["providers"] if row["id"] == pid)
+
+        assert await router.call("providers.test", {"id": pid}) == {"ok": True, "models": 1}
+        asking.seal(sealed)
+        refused = {"ok": False, "kind": "keychain", "models": 0}
+        with monkeypatch.context() as patch:
+            refuse(asking, patch)
+            assert await router.call("providers.test", {"id": pid}) == refused
+            assert await status() == "keychain"
+            registry.record_result(pid, OpenRouterError(401, "auth", "wrong key"))
+            assert await status() == "auth"
+            registry.record_result(pid, OpenRouterError(0, "auth", "unread"))
+            assert await status() == "keychain"
+            assert await router.call("providers.test", {"id": pid, "name": "Renamed"}) == refused
+            assert (await router.call("providers.test", {"id": pid, "key": "typed-key"}))["kind"] == "auth"
+            good.append("Bearer typed-key")
+            for method, params in (("update", {"id": pid, "key": "typed-key"}), ("add", {"kind": "openai", "key": "typed-key"})):
+                with pytest.raises(RpcError) as raised:
+                    await router.call(f"providers.{method}", params)
+                assert "keychain_refused" in str(raised.value) and "typed-key" not in str(raised.value)
+        asking.ask_again()
+        assert await status() == "unknown"
+        assert registry._secret(pid).get() == "saved-key"
+        await router.call("providers.update", {"id": pid, "key": "typed-key"})
+        assert registry._secret(pid).get() == "typed-key"
+        assert (await router.call("providers.test", {"id": pid}))["ok"] and await status() == "ok"
+        good.clear()
+        assert (await router.call("providers.test", {"id": pid}))["kind"] == "auth" and await status() == "auth"
+        await registry.aclose()

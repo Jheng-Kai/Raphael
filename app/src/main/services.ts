@@ -11,7 +11,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
 import { speechFailure } from "./reply-speech";
 import type { BrainSettings, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
-import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, pageBar, row, sel, settingsSection, st, tg, toaster } from "./ui";
+import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, pageBar, row, sel, settingsSection, tg, toaster, unreadCardHTML } from "./ui";
 
 export const CAPABILITIES = [
   { kind: "search", icon: "search", enabled: "web_search_enabled", setting: "web_search_service", on: true, label: () => t("services.search"), about: () => t("services.searchAbout") },
@@ -273,7 +273,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
       `<h2 id="svc-dlg-title">${esc(name)}</h2>`,
       tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`));
   if (!status) {
-    const body = v.status === "failed" ? `<div class="alert core-note" role="alert">${st("err", t("services.loadFailed"))}</div>` : loadingHTML(t("conn.loading"));
+    const body = v.status === "failed" ? unreadServices() : loadingHTML(t("conn.loading"));
     return head + body;
   }
   const rows = serviceRows(entry.kind, status, brain, names).map(option => {
@@ -382,17 +382,20 @@ function speechTestHTML(v: ServicesView): string {
 
 export function servicesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
   if (v.open && capability(v.open.kind)) return pageHTML(v, visionRow, brain, names);
+  if (v.status === "failed") return unreadSection("sgroup");
   const rows = CAPABILITIES.map((entry) => settingsItemHTML(entry, v, brain, names));
-  return settingsSection(t("services.title"), rows, "", " data-svc-section") + servicesLoadError(v);
+  return settingsSection(t("services.title"), rows, "", " data-svc-section");
 }
 
-const servicesLoadError = (v: ServicesView): string =>
-  v.status === "failed" ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
+const unreadServices = (): string => unreadCardHTML(t("services.loadFailed"), ' data-svc="retry" data-k="svc-retry"');
+
+const unreadSection = (cls: string): string => `<section class="${cls}" data-svc-section><h2>${esc(t("services.title"))}</h2>${unreadServices()}</section>`;
 
 export function onboardingAbilitiesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
   if (servicesPageOpen(v)) return servicesHTML(v, visionRow, brain, names);
+  if (v.status === "failed") return unreadSection("sgroup svc");
   const rows = CAPABILITIES.map((entry) => onboardingItemHTML(entry, v, brain, names)).join("");
-  return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${servicesLoadError(v)}</section>`;
+  return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div></section>`;
 }
 
 export const servicesPageOpen = (v: ServicesView | null | undefined): boolean => !!v?.open && !!capability(v.open.kind);
@@ -453,6 +456,13 @@ export function createServices(host: ServicesHost): ServicesPanel {
       if (typeof status !== "object") status = "failed";
     }
     redraw();
+  }
+
+  async function retry(button: HTMLElement): Promise<void> {
+    const document = button.ownerDocument, held = document.activeElement === button;
+    await load();
+    if (!held || document.activeElement !== document.body) return;
+    (host.root.querySelector<HTMLElement>('[data-svc="retry"]') ?? host.root.querySelector<HTMLElement>("[data-svc-section] button:not(:disabled), #svc-dialog button:not(:disabled)"))?.focus({ preventScroll: true });
   }
 
   async function set(key: keyof BrainSettings, value: string | boolean): Promise<void> {
@@ -675,6 +685,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
     const id = button.dataset.id ?? "";
     const service = button.dataset.service ?? "";
     switch (button.dataset.svc) {
+      case "retry":
+        void retry(button);
+        return true;
       case "speech-model":
       case "speech-voice": {
         const option = speechOption();

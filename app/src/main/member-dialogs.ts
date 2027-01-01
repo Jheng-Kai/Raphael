@@ -146,7 +146,9 @@ export function openDialog(o: DialogOptions): Dialog {
 
 export interface ConfirmWords { title: string; hint: string; action: string }
 
-export function confirmDelete(name: string, options: { member?: boolean; words?: ConfirmWords } = {}): Promise<boolean> {
+export interface ConfirmOptions { member?: boolean; words?: ConfirmWords; run?: () => Promise<unknown>; failed?: string }
+
+export function confirmDelete(name: string, options: ConfirmOptions = {}): Promise<boolean> {
   return confirmIn(name, options, false);
 }
 
@@ -154,9 +156,33 @@ export function confirmAsk(words: ConfirmWords): Promise<boolean> {
   return confirmIn("", { words }, true);
 }
 
-function confirmIn(name: string, options: { member?: boolean; words?: ConfirmWords }, ask: boolean): Promise<boolean> {
+function confirmIn(name: string, options: ConfirmOptions, ask: boolean): Promise<boolean> {
   return new Promise((resolve) => {
     let answer = false;
+    let running = false;
+    const attempt = async (dialog: Dialog, red: HTMLButtonElement, run: () => Promise<unknown>): Promise<void> => {
+      const buttons = [...dialog.el.querySelectorAll<HTMLButtonElement>(".mb-dlg-act button")];
+      const hold = (on: boolean): void => {
+        running = on;
+        for (const button of buttons) button.disabled = on;
+        if (on) red.setAttribute("aria-busy", "true");
+        else red.removeAttribute("aria-busy");
+      };
+      dialog.el.querySelector(".dlg-failed")?.remove();
+      hold(true);
+      dialog.el.focus({ preventScroll: true });
+      try {
+        await run();
+      } catch {
+        hold(false);
+        dialog.el.querySelector(".mb-dlg-body")!.insertAdjacentHTML("beforeend", `<p class="dlg-failed" role="alert">${esc(options.failed ?? "")}</p>`);
+        red.focus({ preventScroll: true });
+        return;
+      }
+      running = false;
+      answer = true;
+      dialog.close();
+    };
     openDialog({
       title: options.words?.title ?? t("members.deleteConfirm", { p0: name }),
       body: `<p>${esc(options.words?.hint ?? t(options.member ? "members.deleteForever" : "members.deleteHint"))}</p>`,
@@ -164,7 +190,12 @@ function confirmIn(name: string, options: { member?: boolean; words?: ConfirmWor
       cls: ask ? "mb-confirm mb-delete mb-ask" : "mb-confirm mb-delete",
       noClose: true,
       actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(options.words?.action ?? t("members.delete")), attrs: ' data-dlg="delete"' } },
-      onAct(act, _target, dialog) {
+      canClose: () => !running,
+      onAct(act, target, dialog) {
+        if (act === "delete" && options.run) {
+          if (!running) void attempt(dialog, target as HTMLButtonElement, options.run);
+          return;
+        }
         answer = act === "delete";
         dialog.close();
       },

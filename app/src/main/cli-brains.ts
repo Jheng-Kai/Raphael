@@ -5,7 +5,7 @@ import { getLocale, t } from "./i18n";
 import { providerMark } from "./provider-marks";
 import { confirmDelete, openDialog } from "./member-dialogs";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, MainEvent } from "./types";
-import { btn, dotted, esc, iconButton } from "./ui";
+import { btn, dotted, esc, iconButton, unreadCardHTML } from "./ui";
 import { CLIS } from "./cli-list";
 
 export { CLIS };
@@ -13,11 +13,12 @@ export interface CliBrainsView {
   clis: readonly CliBrain[];
   state: "loading" | "ready" | "failed";
   busy: CliBrainId | null;
-  error: boolean;
+  failed: CliBrainId | null;
+  failedIn: string;
   chatgpt: ChatGptStatus | null;
   chatgptError: string;
 }
-export const emptyCliBrainsView = (): CliBrainsView => ({ clis: [], state: "loading", busy: null, error: false, chatgpt: null, chatgptError: "" });
+export const emptyCliBrainsView = (): CliBrainsView => ({ clis: [], state: "loading", busy: null, failed: null, failedIn: "", chatgpt: null, chatgptError: "" });
 export const CHATGPT_USAGE_URL = "https://chatgpt.com/settings/usage";
 export const CLAUDE_USAGE_URL = "https://claude.ai/settings/usage";
 
@@ -62,11 +63,11 @@ export function cliModels(clis: readonly CliBrain[], availableOnly = true): Cata
   });
 }
 const disconnectButton = (name: string, attrs: string): string => iconButton("unplug", `${t("brains.disconnect")} ${name}`, attrs, "cli-disconnect", { danger: true });
-const askDisconnect = (name: string): Promise<boolean> =>
-  confirmDelete(name, { words: { title: t("confirm.disconnectTitle", { p0: name }), hint: t("brains.disconnectHint", { p0: name }), action: t("brains.disconnect") } });
-const accountRow = (mark: string, name: string, status: string, action: string, directory: boolean, attrs = ""): string =>
+const askDisconnect = (name: string, run: () => Promise<unknown>): Promise<boolean> =>
+  confirmDelete(name, { words: { title: t("confirm.disconnectTitle", { p0: name }), hint: t("brains.disconnectHint", { p0: name }), action: t("brains.disconnect") }, run, failed: t("brains.disconnectFailed") });
+const accountRow = (mark: string, name: string, status: string, action: string, directory: boolean, failure: string, attrs = ""): string =>
   `<div class="${directory ? "pv-card" : "row row-open"} cli-card"${attrs}><span class="ic">${providerMark(mark)}</span>` +
-  `<span class="tx lbl"><span class="nm t">${esc(name)}</span><span class="ds d">${esc(dotted(status))}</span></span>${action}</div>`;
+  `<span class="tx lbl"><span class="nm t">${esc(name)}</span>${failure ? `<span class="ds d is-failed" role="alert">${esc(failure)}</span>` : `<span class="ds d">${esc(dotted(status))}</span>`}</span>${action}</div>`;
 
 function chatgptCardHTML(v: CliBrainsView, k = ""): string {
   const account = v.chatgpt;
@@ -79,14 +80,13 @@ function chatgptCardHTML(v: CliBrainsView, k = ""): string {
     btn(esc(t("common.cancel")), "", ` data-chatgpt="cancel" data-k="${k}chatgpt:cancel"`) : signedIn && account?.plan_scope_granted !== false ?
     disconnectButton("ChatGPT", ` data-chatgpt-disconnect data-k="${k}chatgpt-disconnect"`) :
     btn(esc(t("brains.chatgptSignIn")), "", ` data-chatgpt="sign-in" data-k="${k}chatgpt:sign-in"`);
-  return accountRow("openai", "ChatGPT", status, action, !!k, " data-chatgpt-card");
+  return accountRow("openai", "ChatGPT", status, action, !!k, v.failedIn === k ? v.chatgptError : "", " data-chatgpt-card");
 }
 export function cliBrainsHTML(v: CliBrainsView): string {
-  return `<section class="sgroup cli-accounts"><h2>${esc(t("brains.accounts"))}</h2>` + (v.state === "failed" ? unreadCard() : `<div class="slist">${cliCardsHTML(v)}</div>`) + `${v.error ? `<p class="note" role="alert">${esc(t("missing.unknown"))}</p>` : ""}${v.chatgptError ? `<p class="note" role="alert">${esc(v.chatgptError)}</p>` : ""}</section>`;
+  return `<section class="sgroup cli-accounts"><h2>${esc(t("brains.accounts"))}</h2>` + (v.state === "failed" ? unreadCard() : `<div class="slist">${cliCardsHTML(v)}</div>`) + `</section>`;
 }
 
-const unreadCard = (k = ""): string =>
-  `<div class="empty-card unread-card" role="alert"><span>${esc(t("brains.unread"))}</span>${btn(esc(t("providers.retry")), "sm", ` data-cli-retry data-k="${k}cli-retry"`)}</div>`;
+const unreadCard = (k = ""): string => unreadCardHTML(t("brains.unread"), ` data-cli-retry data-k="${k}cli-retry"`);
 
 const ROLE_SUBSCRIPTIONS: Record<string, readonly string[]> = { cleanup: ["chatgpt"], image: ["codex"], stt: [], video: [] };
 
@@ -109,7 +109,7 @@ function cliCardsHTML(v: CliBrainsView, k = "", only?: readonly string[]): strin
     const action = v.state !== "ready" ? "" : cli?.available ?
       disconnectButton(known.name, ` data-cli-disconnect="${known.id}" data-k="${k}cli-disconnect:${known.id}"${v.busy ? " disabled" : ""}`) :
       btn(esc(label), "", ` data-cli="${known.id}" data-k="${k}cli:${known.id}" aria-label="${esc(label + " " + known.name)}"${v.busy ? " disabled" : ""}`);
-    return accountRow(known.mark, known.name, version ? `${status} · v${version}` : status, action, !!k);
+    return accountRow(known.mark, known.name, version ? `${status} · v${version}` : status, action, !!k, v.failed === known.id && v.failedIn === k ? t("brains.rowFailed") : "");
   }).join("");
 }
 
@@ -132,11 +132,20 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
     if (host.visible()) host.redraw();
   }
   async function disconnect(id: CliBrainId): Promise<void> {
-    if (value.busy) return;
-    value = { ...value, busy: id, error: false }; host.redraw();
+    if (value.busy) throw new Error("busy");
+    value = { ...value, busy: id }; host.redraw();
     try { await api.brainsCliDisconnect(id); await load(); }
-    catch { value = { ...value, error: true }; }
     finally { value = { ...value, busy: null }; if (host.visible()) host.redraw(); }
+  }
+  function forget(): void {
+    if (!value.failed && !value.chatgptError) return;
+    value = { ...value, failed: null, chatgptError: "" };
+    host.redraw();
+  }
+  function keepPlace(button: HTMLButtonElement): void {
+    const document = button.ownerDocument;
+    if (document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>(`[data-k="${button.dataset.k}"], .cli-accounts button:not(:disabled)`)?.focus({ preventScroll: true });
   }
   async function signIn(): Promise<void> {
     value = { ...value, chatgpt: { signed_in: false, ...value.chatgpt, signing_in: true }, chatgptError: "" }; host.redraw();
@@ -164,14 +173,14 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
     });
   }
   async function retry(button: HTMLButtonElement): Promise<void> {
-    const document = button.ownerDocument, held = document.activeElement === button;
+    const held = button.ownerDocument.activeElement === button;
     await load(true);
-    if (!held || document.activeElement !== document.body) return;
-    document.querySelector<HTMLElement>(`[data-k="${button.dataset.k}"], .cli-accounts button:not(:disabled)`)?.focus({ preventScroll: true });
+    if (held) keepPlace(button);
   }
   async function chatgptClick(button: HTMLButtonElement): Promise<void> {
     if (button.dataset.chatgptDisconnect !== undefined) {
-      if (await askDisconnect("ChatGPT")) await api.chatgptSignOut().catch(() => undefined).then(() => load());
+      await askDisconnect("ChatGPT", async () => { await api.chatgptSignOut(); await load(); });
+      keepPlace(button);
     } else if (button.dataset.chatgpt === "cancel") {
       await api.chatgptCancel().catch(() => undefined);
       value = { ...value, chatgpt: value.chatgpt && { ...value.chatgpt, signing_in: false }, chatgptError: "" };
@@ -185,6 +194,7 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
     load,
     start() {
       if (timer) clearInterval(timer);
+      value = { ...value, failed: null, chatgptError: "" };
       void load();
       timer = setInterval(() => { poll.run(); }, 120_000);
     },
@@ -194,22 +204,32 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
       const again = target.closest<HTMLButtonElement>("button[data-cli-retry]");
       if (again) { await retry(again); return true; }
       const account = target.closest<HTMLButtonElement>("button[data-chatgpt], button[data-chatgpt-disconnect]");
-      if (account) { await chatgptClick(account); return true; }
+      if (account) {
+        forget();
+        value = { ...value, failedIn: account.dataset.k?.startsWith("dir:") ? "dir:" : "" };
+        await chatgptClick(account);
+        return true;
+      }
       const button = target.closest<HTMLButtonElement>("button[data-cli], button[data-cli-disconnect]");
       const known = CLIS.find((c) => c.id === (button?.dataset.cli ?? button?.dataset.cliDisconnect));
       if (!known) return false;
       if (value.busy || value.state !== "ready") return true;
+      forget();
+      value = { ...value, failedIn: button?.dataset.k?.startsWith("dir:") ? "dir:" : "" };
       const cli = value.clis.find((c) => c.id === known.id);
       if (button?.dataset.cliDisconnect) {
-        if (cli?.available && await askDisconnect(known.name)) await disconnect(known.id);
+        if (cli?.available) {
+          await askDisconnect(known.name, () => disconnect(known.id));
+          keepPlace(button);
+        }
         return true;
       }
       if (cli?.available) return true;
-      value = { ...value, busy: known.id, error: false }; host.redraw();
+      value = { ...value, busy: known.id }; host.redraw();
       try {
         if (cli?.installed) { await api.brainsCliLogin(known.id); await load(); }
         else await api.openExternalUrl(known.install);
-      } catch { value = { ...value, error: true }; }
+      } catch { value = { ...value, failed: known.id }; }
       finally { value = { ...value, busy: null }; if (host.visible()) host.redraw(); }
       return true;
     },

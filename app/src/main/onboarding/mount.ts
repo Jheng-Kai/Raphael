@@ -84,7 +84,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   const savedServers = new Map<string, string>();
   let inventoryChanged = false;
   let waitingService: { id: string } | null = null;
-  let connectFailed: string | null = null;
+  let connectFailed: { id: string; words: string } | null = null;
   let query = "";
   let composio: ComposioView = emptyComposioView();
   let composioError: (() => string) | null = null;
@@ -154,7 +154,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       case "slime":
         return firstSlimeHTML({ name: firstName, avatar: firstSlime, busy: firstSaving });
       case "tools":
-        return toolsHTML(accounts.view(), accountsError(), providers.view(), toolsQuery);
+        return toolsHTML(accounts.view(), providers.view(), toolsQuery);
       case "services":
         return servicesHTML(servicesView());
       case "abilities":
@@ -163,8 +163,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   }
 
   const abilitiesInnerHTML = (): string => onboardingAbilitiesHTML(abilities.view(), modelRowHTML(visionLook(), "", { label: t("speech.model"), cls: "svc-row" }), brain, id => modelDisplayName(typeof catalog === "object" ? catalog : null, id));
-
-  const accountsError = (): string => accounts.view().chatgptError;
 
   function footHTML(): string {
     const waiting = finishing || (flow.step === "slime" && (firstSaving || !cleanName(firstName)));
@@ -466,11 +464,11 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         const serverId = "server" in result ? result.server.id : (result.connector?.id ?? `composio:${id}`);
         added(id, serverId);
       } else if (result.error !== "cancelled") {
-        connectFailed = t("onboarding.connFailed");
+        connectFailed = { id, words: t("onboarding.connFailed") };
       }
     } catch (err) {
       if (waitingService !== attempt) return;
-      connectFailed = describeError(err);
+      connectFailed = { id, words: describeError(err) };
     }
     waitingService = null;
     refreshInventory();

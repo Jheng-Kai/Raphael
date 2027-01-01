@@ -14,7 +14,7 @@ import type { AppState, ProviderKind, StoreService } from "../types";
 import { RAPHAEL_SLIME } from "../raphael";
 import { slimeFaceHTML } from "../slime";
 import { slimePickerHTML } from "../slime-tabs";
-import { btn, esc, fieldHTML, ico, st } from "../ui";
+import { btn, esc, fieldHTML, ico, st, unreadCardHTML } from "../ui";
 
 export type GuideStep = "welcome" | "slime" | "tools" | "services" | "abilities";
 
@@ -47,12 +47,12 @@ export const head = (title: string, step?: Exclude<GuideStep, "welcome" | "slime
 
 const tick = (word: string): string => `<span class="ob-tick" role="img" aria-label="${esc(word)}">${ico("check")}</span>`;
 
-function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; status?: boolean; control?: string; aside?: string; on?: string; wide?: boolean; entry?: boolean; why?: string; short?: string }): string {
+function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; status?: boolean; control?: string; aside?: string; on?: string; wide?: boolean; entry?: boolean; why?: string; short?: string; failed?: boolean }): string {
   const line = o.lineHTML ?? (o.line ? esc(o.line) : "");
   return (
     `<div class="ob-tile${o.wide || o.entry ? " wide" : ""}${o.entry ? " entry" : ""}${o.on ? " on" : ""}" data-item="${esc(o.id)}">` +
     `<span class="ob-ic">${o.mark}</span>` +
-    `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds${o.why || o.short ? " is-state" : ""}"${o.why || o.short ? ` title="${esc(o.why || o.short!)}"` : ""}${o.status ? ' role="status"' : ""}>${line}</span>` : ""}` +
+    `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds${o.why || o.short ? " is-state" : ""}${o.failed ? " is-failed" : ""}"${o.why || o.short ? ` title="${esc(o.why || o.short!)}"` : ""}${o.failed ? ' role="alert"' : o.status ? ' role="status"' : ""}>${line}</span>` : ""}` +
     `${o.why ? `<span class="ob-sr" id="ob-why-${esc(o.id)}">${esc(o.why)}</span>` : ""}</span>` +
     (o.aside ? `<span class="ob-aside-act">${o.aside}</span>` : "") +
     `<span class="ob-ctl">${o.control ?? ""}${o.on ? tick(o.on) : ""}</span>` +
@@ -99,6 +99,7 @@ export interface ToolCard {
   name: string;
   line: string;
   ready: boolean;
+  failed?: boolean;
   action: { label: string; attrs: string } | null;
 }
 
@@ -110,12 +111,14 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
   const chatgpt = v.chatgpt;
   const signing = !!chatgpt?.signing_in;
   const signedIn = !!chatgpt?.signed_in && !signing && chatgpt.plan_scope_granted !== false;
+  const chatgptLine = waiting ? waitLine : signing ? t("brains.chatgptSigning") : signedIn ? chatgpt?.email || t("brains.usingPlan") : chatgpt?.signed_in ? t("brains.chatgptNoPlan") : t("brains.signedOut");
   const cards: ToolCard[] = [
     {
       id: "chatgpt",
       mark: providerMark("openai"),
       name: "ChatGPT",
-      line: waiting ? waitLine : signing ? t("brains.chatgptSigning") : signedIn ? chatgpt?.email || t("brains.usingPlan") : chatgpt?.signed_in ? t("brains.chatgptNoPlan") : t("brains.signedOut"),
+      line: v.chatgptError || chatgptLine,
+      failed: !!v.chatgptError,
       ready: !waiting && signedIn,
       action: waiting || signedIn ? null : signing ? { label: t("common.cancel"), attrs: ' data-chatgpt="cancel" data-k="chatgpt:cancel"' } : { label: t("providers.connect"), attrs: ' data-chatgpt="sign-in" data-k="chatgpt:sign-in"' },
     },
@@ -125,11 +128,13 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
     const ready = !waiting && !!cli?.available;
     const label = t(cli?.installed ? "providers.connect" : "brains.install");
     const version = ready ? versionOf(cli?.version) : "";
+    const failed = v.failed === known.id;
     cards.push({
       id: known.id,
       mark: providerMark(known.mark),
       name: known.name,
-      line: waiting ? waitLine : [cliStatus(cli), version].filter(Boolean).join(" · "),
+      line: failed ? t("brains.rowFailed") : waiting ? waitLine : [cliStatus(cli), version].filter(Boolean).join(" · "),
+      failed,
       ready,
       action: waiting || ready ? null : { label, attrs: ` data-cli="${known.id}" data-k="cli:${known.id}" aria-label="${esc(`${label} ${known.name}`)}"${v.busy ? " disabled" : ""}` },
     });
@@ -138,7 +143,7 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
 }
 
 const toolTile = (card: ToolCard): string =>
-  tile({ id: card.id, mark: card.mark, name: card.name, line: card.line, on: card.ready ? t("brains.ready") : undefined, control: !card.ready && card.action ? btn(esc(card.action.label), "sm", card.action.attrs) : "" });
+  tile({ id: card.id, mark: card.mark, name: card.name, line: card.line, failed: card.failed, on: card.ready ? t("brains.ready") : undefined, control: !card.ready && card.action ? btn(esc(card.action.label), "sm", card.action.attrs) : "" });
 
 function keyEntry(o: { id: string; placeholder: string; label: string; busy: boolean; invalid: boolean; cancel: string; paste: string }): string {
   return (
@@ -192,14 +197,13 @@ export function toolsListHTML(accounts: CliBrainsView, providers: ProvidersView 
     const shown = group === "agents" ? inGroup : inGroup.sort(inOrder);
     return shown.length ? `<h3 class="ob-section">${esc(groupTitle(group))}</h3>${toolGrid(shown, ` data-ob-group="${group}"`)}` : "";
   }).join("") +
-    (providers.state === "failed" ? alert(st("err", t("providers.error"))) : "");
+    (providers.state === "failed" ? `<h3 class="ob-section">${esc(t("models.providers"))}</h3>` + unreadCardHTML(t("providers.unread"), ' data-pv="retry" data-k="pv-retry"') : "");
 }
 
-export function toolsHTML(accounts: CliBrainsView, accountError: string, providers: ProvidersView = emptyProvidersView(), query = ""): string {
+export function toolsHTML(accounts: CliBrainsView, providers: ProvidersView = emptyProvidersView(), query = ""): string {
   return (
     head(t("onboarding.toolsTitle"), "tools") +
     `<div class="ob-main"><div class="ob-find">${fieldHTML(t("conn.search"), query, { icon: "search", id: "ob-tools-find" })}</div>` +
-    (accountError ? alert(st("err", accountError)) : "") +
     `<div data-ob-tools>${toolsListHTML(accounts, providers, query)}</div>` +
     `</div>` + providersAddHTML(providers)
   );
@@ -221,7 +225,7 @@ export interface ServicesState {
   inventory: InventoryView;
   savedServers: ReadonlyMap<string, string>;
   waiting: string | null;
-  failed: string | null;
+  failed: { id: string; words: string } | null;
   query?: string;
   composio?: ComposioView;
   server?: ServerEntry | null;
@@ -258,6 +262,7 @@ function stateReason(state: AppState, error: string | null | undefined, button: 
 
 function serviceTile(s: StoreService, v: ServicesState): string {
   const mark = entryIcon(s, "md");
+  const failed = v.failed?.id === s.id ? v.failed.words : "";
   const own = ownServerForm(s.id);
   if (v.waiting === s.id) {
     return tile({ id: s.id, mark, name: s.name, lineHTML: st("idle", t("onboarding.connWaiting")), short: t("onboarding.connWaiting"), control: btn(esc(t("common.cancel")), "sm", ' data-ob="conn-cancel"') });
@@ -275,18 +280,18 @@ function serviceTile(s: StoreService, v: ServicesState): string {
     const action = !repair ? "retry-inventory" : own ? "server-open"
       : s.needs === "key" || s.needs === "own_app" ? "conn-setup" : s.auth === "none" ? "retry-inventory" : "conn-login";
     const label = t(action === "conn-login" ? "conn.relogin" : action === "retry-inventory" ? "onboarding.retry" : "conn.join");
-    return tile({ ...base, status: true, lineHTML: shortStateHTML(state), why: stateReason(state, app?.error, label, action === "retry-inventory"),
+    return tile({ ...base, status: true, failed: !!failed, lineHTML: failed ? esc(failed) : shortStateHTML(state), why: stateReason(state, app?.error, label, action === "retry-inventory"),
       control: btn(esc(label), "sm", ` data-ob="${action}" data-service="${esc(s.id)}" aria-label="${esc(`${label} ${s.name}`)}" aria-describedby="ob-why-${esc(s.id)}"${v.waiting || v.server?.busy ? " disabled" : ""}`) });
   }
   const need = own ? t("store.needsOwnServer") : s.needs === "key" ? t("setup.needsKey") : s.needs === "own_app" ? t("setup.needsOwnApp") : "";
   if (need) {
     const act = own ? "server-open" : "conn-setup";
-    return tile({ id: s.id, mark, name: s.name, line: need, control: btn(esc(t("conn.join")), "sm", ` data-ob="${act}" data-service="${esc(s.id)}" aria-label="${esc(`${t("conn.join")} ${s.name}`)}"${v.waiting || v.server?.busy ? " disabled" : ""}`) });
+    return tile({ id: s.id, mark, name: s.name, line: failed || need, failed: !!failed, control: btn(esc(t("conn.join")), "sm", ` data-ob="${act}" data-service="${esc(s.id)}" aria-label="${esc(`${t("conn.join")} ${s.name}`)}"${v.waiting || v.server?.busy ? " disabled" : ""}`) });
   }
   return (
     `<button type="button" class="btn ob-tile pick" data-item="${esc(s.id)}" data-ob="conn-login" data-id="${esc(s.id)}" data-service="${esc(s.id)}"` +
     ` aria-label="${esc(`${t("onboarding.connLogin")} ${s.name}`)}"${v.waiting ? " disabled" : ""}>` +
-    `<span class="ob-ic">${mark}</span><span class="ob-tx"><span class="nm">${esc(s.name)}</span><span class="ds">${esc(summaryOf(s))}</span></span>` +
+    `<span class="ob-ic">${mark}</span><span class="ob-tx"><span class="nm">${esc(s.name)}</span>${failed ? `<span class="ds is-failed" role="alert">${esc(failed)}</span>` : `<span class="ds">${esc(summaryOf(s))}</span>`}</span>` +
     `<span class="ob-ctl"><span class="btn sm ob-get" aria-hidden="true">${esc(t("onboarding.connLogin"))}</span></span></button>`
   );
 }
@@ -348,7 +353,7 @@ export function servicesHTML(v: ServicesState): string {
 }
 
 export function servicesListHTML(v: ServicesState): string {
-  return servicesHeading(v) + `<div class="ob-grid" data-ob-services>${serviceTilesHTML(v)}</div>` + (v.failed ? alert(st("err", v.failed)) : "");
+  return servicesHeading(v) + `<div class="ob-grid" data-ob-services>${serviceTilesHTML(v)}</div>`;
 }
 
 export function abilitiesHTML(services: string): string {

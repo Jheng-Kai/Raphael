@@ -26,6 +26,7 @@ import {
   isOn,
   isServiceUrl,
   keyInputId,
+  onboardingAbilitiesHTML,
   serviceRows,
   servicesHTML,
   servicesPageOpen,
@@ -236,7 +237,7 @@ describe("the list", () => {
     expect(loading).toContain(`<div class="d">${t("services.nowUsing", { p0: "Tavily" })}</div>`);
     expect(loading).toContain(`<div class="d">${t("services.readAbout")}</div>`);
     expect([...loading.matchAll(/class="tg"[^>]*>/g)].every((m) => m[0].includes(" disabled"))).toBe(true);
-    expect(visible(servicesHTML({ ...emptyServicesView(), status: "failed" }, PICKER, null))).toContain("無法讀取服務設定");
+    expect(visible(servicesHTML({ ...emptyServicesView(), status: "failed" }, PICKER, null))).toContain("讀不到服務設定");
   });
 
   test("is named in the three languages", () => {
@@ -383,7 +384,7 @@ describe("the page of a capability", () => {
 
   test("while the core has not said, the page's place moves; a failure says so", () => {
     expect(pageOf("search", null, { status: "loading" })).toContain('<div class="page-loading" role="status" aria-label="讀取中…">');
-    expect(visible(pageOf("search", null, { status: "failed" }))).toContain("無法讀取服務設定");
+    expect(visible(pageOf("search", null, { status: "failed" }))).toContain("讀不到服務設定");
   });
 
   test("a page is drawn with no way in of its own: it appears at once", () => {
@@ -1092,5 +1093,39 @@ describe("the search page", () => {
     host.innerHTML = pageOf("search", null, { status: status({ choice: "auto" }) });
     expect(host.querySelectorAll(".sgroup")).toHaveLength(1);
     expect([...host.querySelectorAll("[data-svc]")].map((node) => node.getAttribute("data-svc")).filter((act) => act !== "service")).toEqual(["close", "toggle"]);
+  });
+});
+
+describe("services that cannot be read", () => {
+  const brain = BRAIN;
+  const card = (html: string): HTMLElement => {
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    return host;
+  };
+  test.each(["settings", "a service page", "the guide"] as const)("are one card with Retry in place of the rows: %s", (where) => {
+    const failed: Partial<ServicesView> = { status: "failed" };
+    const host = card(where === "settings" ? draw(failed, brain) : where === "a service page" ? pageOf("search", null, failed, brain)
+      : onboardingAbilitiesHTML(view(failed), VISION_ROW, brain));
+    expect(host.querySelectorAll(".unread-card")).toHaveLength(1);
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(host.querySelector(".unread-card span")!.textContent).toBe(t("services.loadFailed"));
+    expect(host.querySelector('.unread-card [data-svc="retry"]')!.textContent).toBe(t("providers.retry"));
+    expect(host.querySelector(".svc-row, .slist, .cs-list")).toBeNull();
+  });
+
+  test("Retry reads again and keeps the keyboard's place", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const panel = createServices({ root: host, visible: () => true, redraw: () => { host.innerHTML = servicesHTML(panel.view(), VISION_ROW, brain); }, brain: () => brain, changeSetting: async () => undefined });
+    host.addEventListener("click", (event) => panel.click(event.target as Element));
+    api.servicesStatus.mockRejectedValueOnce(new Error("fixture")).mockResolvedValue(status());
+    await panel.load();
+    const retry = host.querySelector<HTMLButtonElement>('[data-svc="retry"]')!;
+    retry.focus();
+    retry.click();
+    await vi.waitFor(() => expect(host.querySelector(".unread-card")).toBeNull());
+    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(5);
+    await vi.waitFor(() => expect(document.activeElement?.closest("[data-svc-section]")).not.toBeNull());
+    host.remove();
   });
 });

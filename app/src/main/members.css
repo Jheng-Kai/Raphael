@@ -173,6 +173,7 @@
 .mb-delete .mb-dlg-head > h2 { font: var(--weight-semibold) var(--fs-sm)/21px var(--display); }
 .mb-confirm.mb-delete .mb-dlg-body { padding: var(--sp-2) var(--sp-4) 0; line-height: 21px; color: var(--text); text-wrap: pretty; }
 .mb-delete .mb-dlg-act { padding: var(--sp-5) var(--sp-4) var(--sp-3); }
+.mb-delete .mb-dlg-body .dlg-failed { margin-top: var(--sp-2); color: var(--err); }
 .mb-delete .mb-dlg-act .btn { flex: 1 1 0; min-width: max-content; }
 .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri { border-color: var(--close); background: var(--close); color: var(--on-close); }
 .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled) { border-color: var(--close); background: var(--close); filter: brightness(0.9); }

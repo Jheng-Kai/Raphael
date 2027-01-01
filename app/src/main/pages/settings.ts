@@ -225,7 +225,7 @@ export function createSettings(app: AppContext): SettingsPage {
   const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), brain: () => brain, changeSetting: async (key, value) => { await changeBrain(key, value); } });
   const cliBrains = createCliBrains({ visible: () => visible, redraw: () => render() });
   const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
-    directoryLead: role => cliDirectoryHTML(cliBrains.view(), role) });
+    directoryLead: role => cliDirectoryHTML(cliBrains.view(), role), keychainAsked: refused => { keychainRefused = refused; } });
   const analysis = createUsageAnalysis({
     api: { usageAnalytics: (range) => api.usageAnalytics(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
@@ -965,7 +965,7 @@ export function createSettings(app: AppContext): SettingsPage {
         const button = target.closest<HTMLButtonElement>('[data-act="keychain-ask"]')!;
         if (button.disabled) break;
         button.disabled = true;
-        void api.keychainAskAgain().then(({ refused }) => { keychainRefused = refused; if (visible) render(); }, () => { if (button.isConnected) button.disabled = false; });
+        void api.keychainAskAgain().then(({ refused }) => { keychainRefused = refused; if (visible) render(); void providers.load(); }, () => { if (button.isConnected) button.disabled = false; });
         break;
       }
       case "help":
