@@ -53,6 +53,11 @@ def begin(browser, params):
     tab = next((tab for tab in browser.tabs.values() if frame in tab.frames or frame == tab.target), None)
     if tab is not None:
         member, workspace, batch = tab.member, tab.workspace, tab.download_batch
+        for index, (url, original) in enumerate(tab.pending_downloads):
+            if params.get("url") == url:
+                tab.pending_downloads.pop(index)
+                batch = original
+                break
     elif frame in browser.popup_downloads:
         member, workspace, batch = browser.popup_downloads[frame]
     else:

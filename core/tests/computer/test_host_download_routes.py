@@ -226,3 +226,36 @@ async def test_a_late_room_task_download_belongs_to_the_task_turn_unless_stopped
             assert statements.tools.attachments.owned_path(file["id"], scope).read_bytes() == b"%PDF-1.7 room"
     finally:
         await statements.tools.aclose()
+
+
+async def test_a_download_announced_after_a_second_click_keeps_its_original_turn(tmp_path, conn, monkeypatch):
+    from raphael_core.computer import host_downloads
+
+    statements = Statements(tmp_path, conn)
+    browser = statements.browser
+    url = "https://files.example.test/report"
+    guid = str(uuid4())
+    monkeypatch.setattr(host_downloads, "DOWNLOAD_WAIT", 0.01)
+
+    async def navigate(browser, tab, url):
+        return False
+
+    monkeypatch.setattr(host_page, "navigate", navigate)
+    try:
+        with attachment_access("conversation:3", 1):
+            result = await host_call(statements.tools, "browser_navigate", {"url": url})
+        assert json.loads(result.text)["status"] == "download_started"
+        first = browser.tabs["tab"].download_batch
+        assert await statements.ask_for_one("conversation:5") == ["statement-1.pdf"]
+        assert browser.tabs["tab"].download_batch is not first
+        browser._event("Browser.downloadWillBegin", {
+            "guid": guid, "frameId": "top", "url": url, "suggestedFilename": "first.pdf"}, None)
+        assert browser.downloads[guid].batch is first
+        staged(browser, guid, b"%PDF-1.7 first")
+        browser._event("Browser.downloadProgress", {"guid": guid, "state": "completed"}, None)
+        await downloads_placed(browser)
+        assert "downloads" not in await statements.look("conversation:5")
+        file, = (await statements.look("conversation:3"))["downloads"]
+        assert file["name"] == "first.pdf" and file["attached"]
+    finally:
+        await statements.tools.aclose()

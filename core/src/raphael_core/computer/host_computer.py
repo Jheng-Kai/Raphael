@@ -626,6 +626,9 @@ class HostComputerTools:
                 data, blocks = await self.upload(member, browser, tab, arguments, approver), []
             else:
                 data, blocks = await self.page_call(browser, tab, name, arguments, approver)
+            if (batch and data.get("status") == "download_started" and not batch.started.is_set()
+                    and name in ("browser_open", "browser_navigate")):
+                tab.pending_downloads.append((arguments["url"], batch))
             if name == "browser_open":
                 browser.owner_closed_current.pop(member, None)
             if name not in VIEWPORT_TOOLS or reads:

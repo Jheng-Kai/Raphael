@@ -650,6 +650,7 @@ class Tab:
     turn_id: int | None = None
     work: tuple | None = None
     download_batch: host_downloads.DownloadBatch | None = field(default=None, repr=False)
+    pending_downloads: list[tuple[str, host_downloads.DownloadBatch]] = field(default_factory=list, repr=False)
     finished: bool = False
     disconnected: bool = False
     cast: Screencast | None = field(default=None, repr=False)
