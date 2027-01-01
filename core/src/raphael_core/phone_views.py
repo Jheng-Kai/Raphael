@@ -249,7 +249,10 @@ def computer_cards(turn):
         for card in turn.get(kind, ()):
             if kind == "computers" and (turn.get("scope") == "room" or card.get("state") != "control"):
                 continue
-            yield computer_card(kind, key, card), delayed or kind == "connectors" and card.get("suggested")
+            view = computer_card(kind, key, card)
+            if kind == "secrets" and (secret := phone_lines.secret(card)):
+                view["secret"] = secret
+            yield view, delayed or kind == "connectors" and card.get("suggested")
     for card in (turn.get("task") or {}).get("routine_permissions", ()):
         if card.get("state") in ("pending", "expired") or card.get("explain") or card.get("save_failed"):
             yield desktop("members.routineLine"), False

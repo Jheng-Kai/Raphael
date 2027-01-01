@@ -22,12 +22,19 @@ def in_history(app, turn_id):
         f"SELECT 1 FROM agent_turns t WHERE t.id=? AND NOT {hidden_sql('t')} AND {IN_HISTORY}", (turn_id,)).fetchone() is not None
 
 
-def in_room(app, turn_id):
+def room_messages(app, turn_id, *, visible_only=False):
     rows = app._conn.execute(
         "SELECT m.* FROM room_messages m JOIN rooms r ON r.id=m.room_id "
         "JOIN room_threads h ON h.room_id=r.id AND h.id=m.thread_id JOIN agent_turns t ON t.id=m.turn_id "
-        f"WHERE m.turn_id=? AND NOT {hidden_sql('t')}", (turn_id,)).fetchall()
-    return any(listed(app.rooms._message(row)) for row in rows)
+        f"WHERE m.turn_id=? AND NOT {hidden_sql('t')} AND (?=0 OR r.hidden=0)", (turn_id, visible_only)).fetchall()
+    for row in rows:
+        message = app.rooms._message(row)
+        if listed(message):
+            yield message
+
+
+def in_room(app, turn_id):
+    return any(room_messages(app, turn_id))
 
 
 def in_side_chat(app, turn_id, params):

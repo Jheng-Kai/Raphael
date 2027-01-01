@@ -52,6 +52,9 @@ class Router:
             logger.warning("%s was cancelled from outside", method)
             raise RpcError(INTERNAL_ERROR, f"{method} was cancelled") from exc
         except Exception as exc:
+            if method == "integrations.card_save" or method == "remote.call" and wire_params.get("method") == "secrets.save":
+                logger.error("%s failed: %s", method, type(exc).__name__)
+                raise RpcError(INTERNAL_ERROR, "Could not save the secret") from None
             logger.exception("Handler for %s failed", method)
             raise RpcError(INTERNAL_ERROR, str(exc) or type(exc).__name__) from exc
         try:

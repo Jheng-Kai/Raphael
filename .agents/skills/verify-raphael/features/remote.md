@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-R-REMOTE-01 through R-REMOTE-17 cover pairing, removal, sleep prevention, private and group messages, search, member profiles, routines, delivered files, one-time answers, streaming dictation, the member computer viewer, shared preferences, model choices, fast mode, plan usage, pages and reports, tasks, side chats, the lines between messages, message actions and the contract examples. The phone app itself is a repository of its own and reads the link crate and its examples from here.
+R-REMOTE-01 through R-REMOTE-18 cover pairing, removal, sleep prevention, private and group messages, search, member profiles, routines, delivered files, one-time answers, streaming dictation, the member computer viewer, shared preferences, model choices, fast mode, plan usage, pages and reports, tasks, side chats, the lines between messages, exchanges, secret cards, message actions and the contract examples. The phone app itself is a repository of its own and reads the link crate and its examples from here.
 
 ## How to get to it (user POV)
 
@@ -32,6 +32,8 @@ With Settings open, change the owner name on the paired phone and then in the wi
 
 Start, skip, like and dismiss ideas in Tasks. Open a running task, its own conversation and a completed result. Check an answer routes to the waiting step. Open a private side chat from a quote, reply and check the count. Mark a group unread. Search for a routine or a file from a later library page. Check a removed delivery cannot be read again.
 
-Hand work to a colleague, start a helper, let a member answer another and leave a command running. Compare the lines and their places with the window, before and after the work ends. Open the helper's page and the exchange. Only names, states, counts and times stand on the phone. Queue two messages, take one back and send the other now. Edit the last message, ask again and page through its versions. Change it on the computer first and check the phone's older edit is refused. Repeat in a side chat with a picture attached. In a group open the board and a file of the report, change the first responder and the roles.
+Hand work to a colleague, start a helper, let a member answer another and leave a command running. Compare the lines and their places with the window, before and after the work ends. Open the helper's page and the exchange. History shows names, states, counts and times. Open a line in a conversation, between the main and side chats and in a group. Compare the words and file names with the window. A note has no reply and a member's own private work stays out. Queue two messages, take one back and send the other now. Edit the last message, ask again and page through its versions. Change it on the computer first and check the phone's older edit is refused. Repeat in a side chat with a picture attached. In a group open the board and a file of the report, change the first responder and the roles.
+
+Ask for a key, login or bot token. Compare the cards in the conversation, exchange, room and thread. Open the guide, close a waiting card, retry a failed save and reconnect after saving. Check that the work resumes once and the value never appears in history. Connection forms, sign-in pages, payment and pairing still need the computer.
 
 Compare the paired phone's usage with the window's: each program's windows and credits and the OpenRouter spend, with and without a key limit. ChatGPT is not listed. Opening the usage on the phone starts no program; asking for a live read does. Switch fast mode on the phone and watch the bolt in the window's composer, then switch it in the window and check the phone. Try a model without fast mode.

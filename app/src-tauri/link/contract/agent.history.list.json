@@ -589,6 +589,104 @@
       "params": {
         "member_id": 7,
         "conversation_id": 42,
+        "limit": 1
+      },
+      "result": {
+        "oldest": true,
+        "turns": [
+          {
+            "id": 95,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000004,
+            "source": "app",
+            "status": "done",
+            "route": "answer",
+            "question": "Draw the route",
+            "text": "Choose a map.",
+            "messages": [],
+            "attachments": [],
+            "steps": [],
+            "cards": [
+              {
+                "open_computer": true,
+                "title_key": "cards.keyTitle",
+                "params": {},
+                "secret": {
+                  "id": "a1a1a1a1a1a1a1a1",
+                  "kind": "key",
+                  "name": "MAP_TILES_API_KEY",
+                  "purpose": "Draw the ferry route",
+                  "state": "pending",
+                  "resumed": false
+                }
+              },
+              {
+                "open_computer": true,
+                "title_key": "vault.title",
+                "params": {},
+                "secret": {
+                  "id": "b2b2b2b2b2b2b2b2",
+                  "kind": "login",
+                  "name": "https://ferry.example",
+                  "state": "pending",
+                  "resumed": false
+                }
+              },
+              {
+                "open_computer": true,
+                "title_key": "cards.botTitle",
+                "params": {
+                  "p0": "Telegram"
+                },
+                "secret": {
+                  "id": "c3c3c3c3c3c3c3c3",
+                  "kind": "bot",
+                  "name": "Telegram",
+                  "platform": "telegram",
+                  "link": "https://t.me/BotFather",
+                  "state": "pending",
+                  "resumed": false
+                }
+              },
+              {
+                "open_computer": true,
+                "title_key": "cards.connect",
+                "params": {
+                  "p0": "Ferry Maps"
+                },
+                "secret": {
+                  "id": "d4d4d4d4d4d4d4d4",
+                  "kind": "service",
+                  "name": "Ferry Maps",
+                  "label": "MAP_TILES_API_KEY",
+                  "state": "pending",
+                  "resumed": false
+                }
+              },
+              {
+                "open_computer": true,
+                "title_key": "cards.connect",
+                "params": {
+                  "p0": "Composio"
+                },
+                "secret": {
+                  "id": "e5e5e5e5e5e5e5e5",
+                  "kind": "composio",
+                  "name": "Composio",
+                  "state": "pending",
+                  "resumed": false
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
         "turn_ids": [
           91
         ],

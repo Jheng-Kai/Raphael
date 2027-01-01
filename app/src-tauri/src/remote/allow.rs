@@ -19,6 +19,25 @@ fn number(value: &Value) -> bool {
     value.as_u64().is_some_and(|v| v <= i64::MAX as u64)
 }
 
+fn positive(value: &Value) -> bool {
+    number(value) && value != 0
+}
+
+fn exchange_ids(value: &Value) -> bool {
+    value
+        .as_array()
+        .is_some_and(|ids| (1..=30).contains(&ids.len()) && ids.iter().all(positive))
+}
+
+fn secret_id(value: &Value) -> bool {
+    value.as_str().is_some_and(|id| {
+        id.len() == 16
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    })
+}
+
 fn attachment(name: &Value, mime: &Value) -> bool {
     name.as_str().is_some_and(|v| {
         !v.trim().is_empty()
@@ -513,6 +532,26 @@ pub fn check(request: &Request) -> Result<()> {
                 && p.get("limit")
                     .is_none_or(|n| n.as_u64().is_some_and(|v| (1..=100).contains(&v)))
         }
+        "exchanges.read" => {
+            (fields(p, &["member_id", "conversation_id", "turn_ids"])
+                && number(&p["member_id"])
+                && positive(&p["conversation_id"])
+                && exchange_ids(&p["turn_ids"]))
+                || (fields(p, &["room_id", "thread_id", "task_ids"])
+                    && positive(&p["room_id"])
+                    && p.get("thread_id").is_none_or(positive)
+                    && exchange_ids(&p["task_ids"]))
+        }
+        "secrets.save" => {
+            fields(p, &["id", "value"])
+                && secret_id(&p["id"])
+                && p["value"]
+                    .as_str()
+                    .is_some_and(|s| (1..=8192).contains(&s.chars().count()))
+        }
+        "secrets.resume" | "secrets.close" | "secrets.guide" => {
+            fields(p, &["id"]) && secret_id(&p["id"])
+        }
         "pages.read" => {
             fields(
                 p,
@@ -812,6 +851,99 @@ mod tests {
         assert_eq!(request("members.list", json!({})), Ok(()));
         for method in ["remote.read", "remote.write", "remote.call"] {
             assert!(!crate::commands::is_allowed_method(method));
+        }
+    }
+
+    #[test]
+    fn exchanges_and_secret_cards_take_only_the_displayed_identifiers() {
+        let request = |method: &str, params| {
+            check(&Request {
+                method: method.into(),
+                params,
+            })
+        };
+        let id = "a".repeat(16);
+        for method in [
+            "secrets.save",
+            "secrets.resume",
+            "secrets.close",
+            "secrets.guide",
+        ] {
+            let mut params = json!({"id":id});
+            if method == "secrets.save" {
+                params["value"] = json!("\u{1f30a}".repeat(8192));
+            }
+            assert_eq!(request(method, params.clone()), Ok(()));
+            for invalid in [
+                json!(1),
+                json!("abc"),
+                json!("g".repeat(16)),
+                json!("A".repeat(16)),
+            ] {
+                params["id"] = invalid;
+                assert_eq!(request(method, params.clone()), Err(Error::Invalid));
+            }
+            assert_eq!(
+                request(method, json!({"id":id,"value":"","name":"Maps"})),
+                Err(Error::Invalid)
+            );
+            if method != "secrets.save" {
+                assert_eq!(
+                    request(method, json!({"id":id,"value":"extra"})),
+                    Err(Error::Invalid)
+                );
+            }
+        }
+        for value in [
+            json!(""),
+            json!("a".repeat(8193)),
+            json!(false),
+            json!({"username":"Sam"}),
+        ] {
+            assert_eq!(
+                request("secrets.save", json!({"id":id,"value":value})),
+                Err(Error::Invalid)
+            );
+        }
+        for method in [
+            "integrations.card_save",
+            "integrations.card_close",
+            "integrations.card_resume",
+            "connectors.toolkit",
+        ] {
+            assert_eq!(request(method, json!({"id":id})), Err(Error::Unauthorized));
+        }
+        for (mut place, field) in [
+            (json!({"member_id":0,"conversation_id":1}), "turn_ids"),
+            (json!({"room_id":1}), "task_ids"),
+        ] {
+            place[field] = json!((1..=30).collect::<Vec<_>>());
+            assert_eq!(request("exchanges.read", place.clone()), Ok(()));
+            for bad in [
+                json!([]),
+                json!([0]),
+                json!([-1]),
+                json!([true]),
+                json!(1),
+                json!([1, "2"]),
+                json!(vec![1; 31]),
+            ] {
+                place[field] = bad;
+                assert_eq!(
+                    request("exchanges.read", place.clone()),
+                    Err(Error::Invalid)
+                );
+            }
+        }
+        for params in [
+            json!({"room_id":1,"thread_id":0,"task_ids":[1]}),
+            json!({"room_id":1,"turn_ids":[1]}),
+            json!({"room_id":1,"member_id":0,"task_ids":[1]}),
+            json!({"conversation_id":1,"turn_ids":[1]}),
+            json!({"member_id":0,"conversation_id":0,"turn_ids":[1]}),
+            json!({"member_id":0,"conversation_id":1,"task_ids":[1]}),
+        ] {
+            assert_eq!(request("exchanges.read", params), Err(Error::Invalid));
         }
     }
 

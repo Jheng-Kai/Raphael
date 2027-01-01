@@ -34,5 +34,72 @@
       }
     ],
     "reply_count": 1
-  }
+  },
+  "examples": [
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "chat_id": "88888888888888888888888888888888"
+      },
+      "result": {
+        "messages": [
+          {
+            "id": 37,
+            "at_ms": 1900000000000,
+            "question": "When is the last ferry?",
+            "answer": "At 20:30.",
+            "state": "done",
+            "from_main": false,
+            "quote": {
+              "author": "Mira",
+              "text": "Tickets for Friday"
+            },
+            "attachments": [],
+            "turn_id": 91,
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "done",
+            "answered_at_ms": 1900000003000,
+            "messages": [
+              {
+                "kind": "reply",
+                "text": "At 20:30.",
+                "seq": 1,
+                "at_ms": 1900000003000
+              }
+            ],
+            "handoffs": [
+              {
+                "source": "side",
+                "work_turn_id": 93,
+                "member_id": -2,
+                "from_member_id": -1,
+                "created_at_ms": 1900000001000,
+                "state": "done",
+                "count": 2
+              }
+            ]
+          },
+          {
+            "id": 38,
+            "at_ms": 1900000004000,
+            "question": "",
+            "answer": "",
+            "state": "done",
+            "from_main": true,
+            "quote": null,
+            "attachments": [],
+            "source": "main",
+            "work_turn_id": -38,
+            "turn_id": 97,
+            "exchange": {
+              "state": "done",
+              "count": 2
+            }
+          }
+        ],
+        "reply_count": 2
+      }
+    }
+  ]
 }

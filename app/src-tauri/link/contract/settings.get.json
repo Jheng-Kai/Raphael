@@ -28,7 +28,9 @@
       "rooms.report_file",
       "usage.allowances",
       "members.set_fast",
-      "pages.read"
+      "pages.read",
+      "exchanges.read",
+      "secrets.save"
     ]
   }
 }

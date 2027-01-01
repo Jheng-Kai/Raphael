@@ -69,6 +69,10 @@ impl CoreApi for Core {
                     json!({"target":"9".repeat(32),"version":1,"seq":1,"mime":"image/jpeg","data":"/9j/2Q=="}),
                 )
             }
+            "remote.call" if params["method"] == "secrets.save" => Err(RpcError::new(
+                -32603,
+                params["params"]["value"].as_str().unwrap(),
+            )),
             "remote.call" if params["method"] == "members.picture" => {
                 self.reading.notify_one();
                 std::future::pending().await
@@ -207,6 +211,22 @@ async fn disabled_has_no_endpoint_and_removal_closes_every_stream() {
     .unwrap();
 }
 
+#[tokio::test]
+async fn a_failed_save_returns_only_an_error_code_and_leaves_no_device_record() {
+    let core = Core::default();
+    let request = Request {
+        method: "secrets.save".into(),
+        params: json!({"id":"a".repeat(16),"value":"ferry-card-marker"}),
+    };
+    allow::check(&request).unwrap();
+    assert_eq!(
+        requests::forward(&core, &request, "example", 1).await,
+        Err(Error::Invalid)
+    );
+    assert!(core.document.lock().await.is_null());
+    assert!(core.writes.lock().await.is_empty());
+}
+
 #[test]
 fn the_phone_contract_uses_only_valid_requests_and_numeric_event_identifiers() {
     use std::{fs, path::Path};
@@ -260,7 +280,7 @@ fn the_phone_contract_uses_only_valid_requests_and_numeric_event_identifiers() {
             }
         }
     }
-    assert_eq!(methods, 71);
+    assert_eq!(methods, 76);
 }
 
 #[tokio::test]

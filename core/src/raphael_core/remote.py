@@ -5,7 +5,7 @@ import json
 import platform
 from pathlib import Path
 
-from . import keychain, phone_messages, phone_pages, phone_reports, phone_work
+from . import keychain, phone_exchanges, phone_messages, phone_pages, phone_reports, phone_secrets, phone_work
 from .agent.history import hidden_sql
 from .agent.phone_questions import PHONE, background_card, contains_secret, draft_allowed
 from .protocol import RpcError, invalid_params
@@ -167,6 +167,10 @@ class Remote:
         method, params, peer = request["method"], request["params"], request["peer"]
         app = self.app
         connection = (peer, request.get("connection"))
+        if method == "exchanges.read":
+            return phone_exchanges.read(app, params)
+        if method in phone_secrets.METHODS:
+            return await phone_secrets.call(app, method, params)
         if method == "rooms.report_file":
             return await phone_reports.read(app, params)
         if method == "agent.history.subagent":
@@ -204,6 +208,7 @@ class Remote:
                 item = pick(row, "id at_ms question state from_main quote")
                 item["attachments"] = [pick(file, "id name size mime") for file in row["attachments"]]
                 item["answer"] = row["answer"] if row["state"] == "done" else ""
+                phone_exchanges.side_line(app, row, item)
                 if row["state"] == "waiting":
                     item.update(desktop("cards.waiting"))
                 if view := row.get("turn"):

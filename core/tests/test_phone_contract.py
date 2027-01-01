@@ -968,6 +968,11 @@ async def test_phone_history_pages_and_rechecks_only_public_exchange_receipts(ph
     assert previous["oldest"] and receipt["id"] == key and receipt["peer_id"] == 5
     assert receipt["exchange"]["state"] == "done" and receipt["exchange"]["count"] == 2
     assert "private" not in json.dumps(receipt).lower()
+    assert await call("exchanges.read", **args, turn_ids=[key]) == {
+        "exchanges": [dict(work_turn_id=key, request="Private request", result="Private wording", files=[])]}
+    for ids in ([silent], [side], [last], [key, silent], [], [key] * 31, [True], [-1]):
+        with pytest.raises(RpcError):
+            await call("exchanges.read", **args, turn_ids=ids)
     assert await call("cache.removed", turn_ids=[key, silent, side]) == {"turn_ids": [silent, side]}
     change = await call("agent.history.list", **args, after_id=last, turn_ids=[key])
     assert change["turns"] == [receipt] and not change["removed_ids"]
@@ -1434,6 +1439,10 @@ async def test_main_chat_gets_only_the_receipt_of_a_side_chat_consultation(phone
     line = page["turns"][0]
     assert line["source"] == "side" and line["exchange"]["count"] == 2
     assert "private" not in json.dumps(page).lower()
+    assert await call("exchanges.read", **args, turn_ids=[relay]) == {
+        "exchanges": [dict(work_turn_id=relay, request="Private request", result="Private words", files=[])]}
+    with pytest.raises(RpcError):
+        await call("exchanges.read", **args, turn_ids=[panel])
     assert await call("cache.removed", turn_ids=[relay, panel]) == {"turn_ids": [panel]}
     assert (await call("agent.history.list", **args, after_id=relay, turn_ids=[relay]))["turns"] == [line]
     assert not (await call("messages.search", query="private"))["hits"]
@@ -1459,3 +1468,133 @@ def test_handoff_times_and_note_state_do_not_reveal_what_the_members_said():
     assert "Internal" not in json.dumps(view)
     assert view["count"] == 1 and view["inform_only"]
     assert view["started_at_ms"] == hand["started_at_ms"]
+
+
+async def test_only_visible_lines_open_their_exchanges(phone, tmp_path):
+    app, call = phone
+    history = app.agent._history
+    store = app.background._store
+    member = (await call("members.create", name="Mira"))["member"]["id"]
+    args = dict(member_id=0, conversation_id=app.agent.conversations.main())
+    fields = dict(question="Which pier?", text="Other text", detail="Hidden detail", status="done", prefix="", **args)
+    source = history.add(session_id="owner", route="answer", source="app", **dict(fields, question="Plan a trip."))
+    task, _ = store.accept_handoff(source=app.agent.turn(source), parent=None, assignee=member, model="sample",
+                                   request="Check the crossing.", stage="check", mode="consult", done_when="checked", language="en")
+    work = store.get(task).turn_id
+    folder = tmp_path / "private"
+    folder.mkdir()
+    file = folder / "Ferry.pdf"
+    file.write_text("Private")
+    store.verify_artifact(task, "sample", file, workspace=tmp_path.resolve(), mime="application/pdf")
+    store.finish(task, "done", prefix="", text="Friday.", detail=None, reason=None)
+    store.accept_handoff(source=app.agent.turn(source), parent=None, assignee=0, model="sample",
+                         request="Own work", stage="mine", mode="work", done_when="ready", language="en")
+    key = history.add(session_id="internal", source="member", route="exchange", peer_id=member, **fields)
+    for kind, line in (("reply", " North. "), ("thinking", "Reasoning"), ("progress", "Progress"), ("reply", "Gate two.")):
+        history.add_message(key, kind, line)
+    page = await call("agent.history.list", **args)
+    assert all(text not in str(page) for text in ("Check the crossing.", "Which pier?", "Gate two.", "Ferry.pdf", "Own work"))
+    first, second = sample("exchanges.read")["result"]["exchanges"]
+    result = await call("exchanges.read", **args, turn_ids=[source, key])
+    assert result == {"exchanges": [dict(first, task_id=task, work_turn_id=work), dict(second, work_turn_id=key)]}
+    other = app.agent.conversations.create_task("Other")
+    for change in [dict(member_id=member), dict(conversation_id=other), dict(turn_ids=[work]), dict(task_ids=[task]),
+                   dict(member_id=member, conversation_id=app.agent.conversations.main(member))]:
+        with pytest.raises(RpcError):
+            await call("exchanges.read", **dict(args, turn_ids=[key]) | change)
+    with app._conn:
+        app._conn.execute("UPDATE agent_turns SET status='withdrawn' WHERE id=?", (key,))
+    with pytest.raises(RpcError):
+        await call("exchanges.read", **args, turn_ids=[source, key])
+    with app._conn:
+        app._conn.execute("UPDATE agent_turns SET status='withdrawn' WHERE id=?", (work,))
+    with pytest.raises(RpcError):
+        await call("exchanges.read", **args, turn_ids=[source])
+
+
+async def test_a_note_and_a_consultation_open_from_either_end_like_the_window(phone):
+    app, call = phone
+    history = app.agent._history
+    member = (await call("members.create", name="Mira"))["member"]["id"]
+    args = dict(member_id=0, conversation_id=app.agent.conversations.main())
+    peer = dict(member_id=member, conversation_id=app.agent.conversations.main(member))
+    source = history.add(session_id="owner", source="app", question="Plan", route="answer", prefix="", text="OK", status="done", **args)
+    lines = []
+    for route, status, text, result in [("note", "done", "Unsent", ""), ("exchange", "done", "Friday.", "Friday."),
+                                        ("exchange", "cancelled", "", ""), ("exchange", "running", "Partial", "")]:
+        key = history.add(session_id="private", source="member", route=route, peer_id=0, source_turn_id=source,
+                          question="When?", text=text, detail="Private detail", prefix="", status=status, **peer)
+        lines.append(dict(work_turn_id=key, request="When?", result=result, files=[]))
+        if status == "cancelled":
+            lines[-1]["reason"] = "cancelled"
+    assert "Private detail" not in str(await call("agent.history.list", **args))
+    full = [dict(line, result="Private detail") if line["result"] else line for line in lines]
+    assert await call("exchanges.read", **args, turn_ids=[source]) == {"exchanges": full}
+    assert await call("exchanges.read", **peer, turn_ids=[line["work_turn_id"] for line in lines]) == {"exchanges": lines}
+
+
+async def test_room_exchanges_belong_to_the_selected_thread(phone):
+    app, call = phone
+    ids = [app.members.primary_id(), (await call("members.create", name="Mira"))["member"]["id"]]
+    room = (await call("rooms.create", name="Ferry", request_id="ferry", member_ids=ids))["room"]
+    address = dict(room_id=room["id"], thread_id=app.rooms._thread(room))
+    turn = app.agent._history.add(**address, scope="room", source="room", route="room", member_id=ids[0],
+                                  session_id="room", question="", prefix="", text="Ready.", status="done")
+    with app._conn:
+        key = app._conn.execute("INSERT INTO room_messages(room_id,thread_id,member_id,text,created,turn_id) "
+                                "VALUES(?,?,?,'Ready.',1,?)", (*address.values(), ids[0], turn)).lastrowid
+    thread = await call("rooms.thread_open", room_id=room["id"], message_id=key)
+    store = app.background._store
+    task, _ = store.accept_handoff(source=app.agent.turn(turn), parent=None, assignee=ids[1], model="sample",
+                                   request="Check the fares. Compare the weekend prices.", stage="check", mode="consult", done_when="checked", language="en")
+    history = await call("rooms.messages", **address)
+    hand, = history["handoffs"]
+    assert history["board"]["work"][0]["title"] == "Check the fares."
+    assert "Compare the weekend prices." not in str(history) and "Check the fares." not in str(hand)
+    assert hand["task_id"] == task
+    request = dict(address, task_ids=[task])
+    example = sample("exchanges.read")["examples"][0]["result"]["exchanges"][0]
+    expected = dict(example, task_id=task, work_turn_id=hand["work_turn_id"])
+    assert await call("exchanges.read", **request) == {"exchanges": [expected]}
+    for change in [thread, dict(task_ids=[]), dict(task_ids=[task, task + 1]), dict(room_id=999),
+                   dict(turn_ids=[turn]), dict(task_ids=[True]), dict(thread_id=None)]:
+        with pytest.raises(RpcError):
+            await call("exchanges.read", **(request | change))
+    store.finish(task, "failed", prefix="", text="Private", detail="Hidden", reason="missing_artifact")
+    assert await call("exchanges.read", room_id=room["id"], task_ids=[task]) == {
+        "exchanges": [dict(expected, reason="missing_artifact")]}
+    with app._conn:
+        app._conn.execute("UPDATE worker_tasks SET reason='hidden' WHERE id=?", (task,))
+    assert await call("exchanges.read", **request) == {"exchanges": [expected]}
+    with app._conn:
+        app._conn.execute("UPDATE worker_tasks SET mode='work',from_member_id=member_id WHERE id=?", (task,))
+    assert (await call("rooms.messages", **address))["handoffs"][0]["own_work"]
+    with pytest.raises(RpcError):
+        await call("exchanges.read", **request)
+    with app._conn:
+        app._conn.execute("UPDATE worker_tasks SET mode='consult',from_member_id=? WHERE id=?", (ids[0], task))
+    await call("rooms.update", room_id=room["id"], hidden=True)
+    with pytest.raises(RpcError):
+        await call("exchanges.read", **request)
+
+
+async def test_a_main_question_opens_from_the_side_and_main_receipts(phone):
+    app, call = phone
+    history = app.agent._history
+    args = dict(member_id=0, conversation_id=app.agent.conversations.main())
+    source = history.add(session_id="owner", question="Hours?", source="app", route="answer", text="Ready", prefix="", status="done", **args)
+    chat = "8" * 32
+    panel = history.add(session_id=f"panel:{chat}:38:session", source="panel", scope="exchange", question="Is it open?",
+                        route="answer", text="Until six.", status="done", prefix="", **args)
+    with app._conn:
+        app._conn.executemany("INSERT INTO agent_side_chat(id,conversation_id,member_id,chat_id,through_turn,at_ms,question,state,from_main,turn_id) "
+                              "VALUES(?,?,0,?,0,1,?,'done',?,?)", [(37, args["conversation_id"], chat, "When?", 0, None),
+                              (38, args["conversation_id"], chat, "Is it open?", source, panel)])
+    main = await call("agent.history.list", **args)
+    side = await call("agent.history.side.read", **args, chat_id=chat)
+    assert all(text not in str([main, side]) for text in ("Is it open?", "Until six."))
+    line = side["messages"][-1]
+    expected = sample("agent.history.side.read")["examples"][0]["result"]["messages"][1]
+    assert line == dict(expected, turn_id=source, at_ms=1)
+    assert line["work_turn_id"] == main["turns"][0]["handoffs"][0]["work_turn_id"] == -38
+    assert await call("exchanges.read", **args, turn_ids=[source]) == sample("exchanges.read")["examples"][2]["result"]

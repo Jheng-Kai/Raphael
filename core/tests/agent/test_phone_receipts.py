@@ -84,6 +84,15 @@ async def test_a_side_question_sent_again_by_the_phone_is_answered_once_and_can_
     assert await call("agent.history.side.ask", **first) == sent
     [entry] = await read(rig, sent["chat_id"])
     assert entry["answer"] == "It checks out." and entry["handoffs"]
+    side = await call("agent.history.side.read", chat_id=sent["chat_id"])
+    assert "Check the source" not in str(side) and "Source verified." not in str(side)
+    hand, = side["messages"][0]["handoffs"]
+    assert hand["source"] == "side"
+    turn, = await rig.turns()
+    reply, = [m["text"] for m in turn["messages"] if m["kind"] == "reply"]
+    assert "Source verified." in reply
+    assert await call("exchanges.read", turn_ids=[hand["work_turn_id"]]) == {
+        "exchanges": [dict(work_turn_id=hand["work_turn_id"], request="Check the source", result=reply.strip(), files=[])]}
     later = await call("agent.history.side.ask", question="When?", request_id="side-2", chat_id=sent["chat_id"])
     await settled(rig, sent["chat_id"])
     assert later["chat_id"] == sent["chat_id"] and later["id"] > sent["id"]

@@ -1,0 +1,91 @@
+{
+  "method": "exchanges.read",
+  "params": {
+    "member_id": 7,
+    "conversation_id": 42,
+    "turn_ids": [
+      91,
+      93
+    ]
+  },
+  "result": {
+    "exchanges": [
+      {
+        "task_id": 5,
+        "work_turn_id": 92,
+        "request": "Check the crossing.",
+        "result": "Friday.",
+        "files": [
+          "Ferry.pdf"
+        ]
+      },
+      {
+        "work_turn_id": 93,
+        "request": "Which pier?",
+        "result": "North.\n\nGate two.",
+        "files": []
+      }
+    ]
+  },
+  "examples": [
+    {
+      "params": {
+        "room_id": 5,
+        "thread_id": 8,
+        "task_ids": [
+          5
+        ]
+      },
+      "result": {
+        "exchanges": [
+          {
+            "task_id": 5,
+            "work_turn_id": 92,
+            "request": "Check the fares. Compare the weekend prices.",
+            "result": "",
+            "files": []
+          }
+        ]
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "task_ids": [
+          6
+        ]
+      },
+      "result": {
+        "exchanges": [
+          {
+            "task_id": 6,
+            "work_turn_id": 96,
+            "request": "Make a map.",
+            "result": "",
+            "files": [],
+            "reason": "missing_artifact"
+          }
+        ]
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "turn_ids": [
+          97
+        ]
+      },
+      "result": {
+        "exchanges": [
+          {
+            "work_turn_id": -38,
+            "request": "Is it open?",
+            "result": "Until six.",
+            "files": []
+          }
+        ]
+      }
+    }
+  ]
+}

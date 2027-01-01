@@ -12,10 +12,10 @@ use tokio::sync::MutexGuard;
 pub(super) async fn dispatch(
     remote: &Remote<impl CoreApi>,
     peer: &Connection,
-    request: Request,
+    mut request: Request,
     state: MutexGuard<'_, State>,
 ) -> Result<Value> {
-    let mut params = request.params;
+    let params = &mut request.params;
     match request.method.as_str() {
         "agent_question_open" => {
             let Some(prompt) = conversation::open(remote.desk.as_ref()) else {
@@ -61,17 +61,7 @@ pub(super) async fn dispatch(
     }
     let connection = peer.stable_id();
     let key = peer.remote_id().to_string();
-    let result = remote
-        .core
-        .call(
-            "remote.call",
-            json!({"method":request.method,"params":params,"peer":key,"connection":connection}),
-        )
-        .await
-        .map_err(|error| match error.code {
-            CORE_EXITED | TIMEOUT => Error::Offline,
-            _ => Error::Invalid,
-        })?;
+    let result = forward(remote.core.as_ref(), &request, &key, connection).await?;
     if request.method == "viewer.open" {
         let core = remote.core.clone();
         let peer = peer.clone();
@@ -93,6 +83,23 @@ pub(super) async fn dispatch(
         });
     }
     Ok(result)
+}
+
+pub(super) async fn forward(
+    core: &impl CoreApi,
+    request: &Request,
+    key: &str,
+    connection: usize,
+) -> Result<Value> {
+    core.call(
+        "remote.call",
+        json!({"method":request.method,"params":request.params,"peer":key,"connection":connection}),
+    )
+    .await
+    .map_err(|error| match error.code {
+        CORE_EXITED | TIMEOUT => Error::Offline,
+        _ => Error::Invalid,
+    })
 }
 
 fn phone_prompt(prompt: crate::agent::AskPrompt) -> Value {

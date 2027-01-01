@@ -18,6 +18,41 @@ def name(value):
     return "" if any(c in value for c in ("/", "\\", "\n", "\r", "\x00")) else value.strip()
 
 
+def secret(card):
+    from .connectors.secret_cards import MOVES
+    from .messaging.cards import LINKS
+
+    if not isinstance(card.get("id"), str) or not re.fullmatch("[a-f0-9]{16}", card["id"]) or card.get("state") not in MOVES:
+        return {}
+    kind = next((key for key in ("key", "login", "composio") if card.get(key)), "bot" if card.get("platform") else "service")
+    label = name(card.get("name"))
+    result = dict(id=card["id"], kind=kind, state=card["state"], resumed=card.get("resumed") is True)
+    if kind == "login":
+        from .computer.logins import origin
+        site = card.get("name")
+        if not isinstance(site, str) or not re.fullmatch(r"https://[a-z0-9.-]+", site) or not name(site.removeprefix("https://")):
+            return {}
+        try:
+            if origin(site) != site:
+                return {}
+        except ValueError:
+            return {}
+        label = site
+    elif kind == "key":
+        result["purpose"] = name(card.get("purpose"))
+    elif kind == "bot":
+        platform = card["platform"]
+        if platform not in LINKS:
+            return {}
+        result.update(platform=platform, link=LINKS[platform])
+    elif kind == "service":
+        result["label"] = name(card.get("secret"))
+    result["name"] = label
+    if card.get("error") in ("invalid", "vault", "gone", "offline", "key_refused"):
+        result["error"] = card["error"]
+    return result
+
+
 def named(item, field, numbers):
     view = integers(item, numbers)
     if shown := name(item.get(field)):
