@@ -254,3 +254,27 @@ def test_concurrent_writers_keep_both_new_keys_and_only_one_backup(asking, seale
         list(pool.map(save, ["first", "second"]))
     assert len(backups) == 1 and backups[0].read_bytes() == old
     assert [asking.read("app", account) for account in ["first", "second"]] == ["first", "second"]
+
+
+@pytest.mark.parametrize("operation", ["write", "remove"])
+def test_failed_replacement_keeps_the_original_store_and_missing_master(asking, sealed, monkeypatch, operation):
+    original = lose_master(asking, sealed)
+    before = set(sealed.parent.iterdir())
+    backups = []
+    asking.on_key_missing = backups.append
+    save = keychain.SealedFile.save
+
+    def fail_after_save(store, cipher, values, moved):
+        assert (values == {"app": {"another": "next"}} if operation == "write" else not values)
+        save(store, cipher, values, moved)
+        raise OSError("write failed")
+
+    monkeypatch.setattr(keychain.SealedFile, "save", fail_after_save)
+    with pytest.raises(OSError):
+        if operation == "write":
+            asking.write("app", "another", "next")
+        else:
+            asking.remove("app", "saved")
+    assert sealed.read_bytes() == original and set(sealed.parent.iterdir()) == before
+    assert asking.backend.get_password("Raphael Safe Storage", str(sealed.parent)) is None
+    assert not backups

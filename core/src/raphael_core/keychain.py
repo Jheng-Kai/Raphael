@@ -221,28 +221,29 @@ class Keychain:
     def _save_master(self, store: SealedFile, raw: bytes) -> None:
         keyring.set_password(_MASTER_SERVICE, str(store.path.parent), base64.b64encode(raw).decode("ascii"))
 
-    def _open_for_change(self, store: SealedFile, doc: Document) -> Document:
-        if doc.box is None:
-            return doc
+    @contextlib.contextmanager
+    def _open_for_change(self, store: SealedFile, doc: Document):
         try:
-            doc.unlock(self._master(store, doc))
+            cipher = self._master(store, doc)
         except _MissingMaster:
             raw = secrets.token_bytes(32)
             cipher = AESGCM(raw)
             with store.set_aside() as backup:
-                store.save(cipher, {}, doc.moved)
+                yield Document({}, doc.moved, None), cipher
                 self._save_master(store, raw)
             self._cipher = cipher
             self._tell_key_missing(backup)
-            return store.load()
-        return doc
+        else:
+            doc.unlock(cipher)
+            yield doc, cipher
 
     def _tell_key_missing(self, path: Path) -> None:
         with contextlib.suppress(Exception):
             self.on_key_missing(path)
 
-    def _save(self, store: SealedFile, doc: Document, service: str, account: str, value: str | None) -> None:
-        cipher = self._master(store, doc)
+    def _save(self, store: SealedFile, doc: Document, service: str, account: str, value: str | None, *, cipher=None) -> None:
+        if cipher is None:
+            cipher = self._master(store, doc)
         values = doc.unlock(cipher).copy()
         accounts = values.get(service, {}).copy()
         if value is None:
@@ -315,8 +316,8 @@ class Keychain:
         with self._asking:
             if asks and self._file is not None:
                 with self._file.editing() as doc:
-                    doc = self._open_for_change(self._file, doc)
-                    self._save(self._file, doc, service, account, value)
+                    with self._open_for_change(self._file, doc) as (current, cipher):
+                        self._save(self._file, current, service, account, value, cipher=cipher)
                 return
             if not asks:
                 _write_whole(service, account, value)
@@ -341,18 +342,17 @@ class Keychain:
                 legacy = service != _MASTER_SERVICE and (self._look or _attributes_kept)(service, account)
                 if not present and not legacy:
                     raise PasswordDeleteError("No such item")
-                doc = self._open_for_change(store, doc)
-                self._master(store, doc)
-                if legacy:
-                    try:
-                        self._delete_item(service, account, True)
-                    except PasswordDeleteError as error:
-                        cause = error.__cause__
-                        if not (cause and cause.args and cause.args[0] == NOT_FOUND):
-                            if not present and doc.knows(service, account):
-                                raise KeyringError(type(error).__name__) from None
-                            raise
-                self._save(store, doc, service, account, None)
+                with self._open_for_change(store, doc) as (current, cipher):
+                    if legacy:
+                        try:
+                            self._delete_item(service, account, True)
+                        except PasswordDeleteError as error:
+                            cause = error.__cause__
+                            if not (cause and cause.args and cause.args[0] == NOT_FOUND):
+                                if not present and doc.knows(service, account):
+                                    raise KeyringError(type(error).__name__) from None
+                                raise
+                    self._save(store, current, service, account, None, cipher=cipher)
 
     def _delete_item(self, service: str, account: str, asks: bool) -> None:
         try:
