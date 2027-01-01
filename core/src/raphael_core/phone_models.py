@@ -140,21 +140,13 @@ def choices(current, favorites, catalog, providers, clis, plan):
     return visible, aliases
 
 
-def switch_fast(app, member, fast):
-    settings = app.agent._settings
-    others = [item for item in settings.get("fast_members") if item != member]
-    settings.set("fast_members", [*others, member] if fast else others)
-    app.notify("settings.changed", {})
-    return dict(member_id=member, fast=fast)
-
-
 async def models(app, method, params):
     member = params["member_id"]
     speaker = app.members.speaker(member)
     if speaker is None:
         raise invalid_params("no such member")
     if method == "members.set_fast" and not params["fast"]:
-        return switch_fast(app, member, False)
+        return await app.call(method, params)
     settings = app.agent._settings
     current = (speaker.model if member else "") or settings.get("agent_model")
 
@@ -175,7 +167,7 @@ async def models(app, method, params):
         model = selection(member, current, sources, aliases)["model"]
         if not any(item.get("fast") and item["id"] == model for s in sources for item in s["models"]):
             raise invalid_params("model cannot run fast")
-        return switch_fast(app, member, True)
+        return await app.call(method, params)
     wanted = params["model"]
     if not any(item["available"] and (wanted == item["id"] or any(e["ref"] == wanted for e in item["efforts"]))
                for s in sources for item in s["models"]):

@@ -272,6 +272,7 @@ class Brain:
             "folders.member": self._member_folder,
             "settings.get": self._settings_get,
             "settings.set": self._settings_set,
+            "members.set_fast": self._set_fast,
             "languages.list": self._languages_list,
             "secrets.status": self._secrets_status,
             "secrets.set_openrouter_key": self._secrets_set_openrouter_key,
@@ -735,6 +736,16 @@ class Brain:
             self.project_folders_changed()
         self._notify_settings()
         return {"settings": self._settings.all()}
+
+    async def _set_fast(self, params: dict) -> dict:
+        member, fast = params.get("member_id"), params.get("fast")
+        if type(member) is not int or member < 0 or type(fast) is not bool:
+            raise invalid_params("member_id and fast are required")
+        others = [item for item in self._settings.get("fast_members") if item != member]
+        with _store_call():
+            self._settings.set("fast_members", [*others, member] if fast else others)
+        self._notify_settings()
+        return {"member_id": member, "fast": fast}
 
     def _check_model(self, role: Role, value: Any) -> None:
         from ..agent.cli.discovery import brain_ref

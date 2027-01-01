@@ -1773,6 +1773,10 @@ export function installMock(fixture, config = {}, target = window) {
       case "members.tool_choices": return { tools: [], connections: variant.appMarks
         ? [...data.servers, ...data.managedConnectors.map(c => ({ id: c.id, name: c.name || (c.kind === "google" ? "Google" : c.id), enabled: c.enabled, ...(c.logo ? { logo: c.logo } : {}) }))]
         : data.servers };
+      case "members.set_fast":
+        data.settings.fast_members = [...(data.settings.fast_members ?? []).filter(id => id !== p.member_id), ...(p.fast ? [p.member_id] : [])];
+        notify("SettingsChanged");
+        return { member_id: p.member_id, fast: p.fast };
       case "members.update": {
         if (p.id === 0 && Object.keys(p).some(key => ["name", "role", "avatar", "pinned", "hidden", "group_id", "position"].includes(key))) throw '[1001] Raphael is fixed {"kind":"raphael"}';
         const member = update(data.members, p.id, p);

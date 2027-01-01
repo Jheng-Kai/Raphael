@@ -75,12 +75,12 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
 
   function toggleFast(): void {
     const id = member().id;
-    const next = fastMembers.includes(id) ? fastMembers.filter(item => item !== id) : [...fastMembers, id];
-    fastMembers = next;
+    const fast = !fastMembers.includes(id);
+    fastMembers = fast ? [...fastMembers, id] : fastMembers.filter(item => item !== id);
     generation++;
     paintButton(); paintMenu(); host.changed?.();
     const opened = menu;
-    void api.settingsSet("fast_members", next).catch(error => refused(opened, error));
+    void api.membersSetFast(id, fast).catch(error => refused(opened, error));
   }
 
   function refused(opened: HTMLElement | null, error: unknown): void {

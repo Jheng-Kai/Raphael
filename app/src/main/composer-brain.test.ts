@@ -32,6 +32,10 @@ const api = vi.hoisted(() => ({
     return { settings: { agent_model: state.agent_model, fast_members: state.fast_members } };
   }),
   membersUpdate: vi.fn(async () => ({})),
+  membersSetFast: vi.fn(async (id: number, fast: boolean) => {
+    state.fast_members = [...state.fast_members.filter(item => item !== id), ...(fast ? [id] : [])];
+    return {};
+  }),
 }));
 vi.mock("./api", () => api);
 import { createCliBrains } from "./cli-brains";
@@ -628,7 +632,7 @@ test("a save the core refuses closes the chooser, leaves what the core holds, an
 
 test.each([
   ["a member's model", () => api.membersUpdate.mockRejectedValueOnce(new Error("refused")), { id: 3, name: "M", model: "" } as Member, () => { toModels(); choose("@p:mine"); }],
-  ["the fast switch", () => api.settingsSet.mockRejectedValueOnce(new Error("refused")), undefined, () => { q('[data-cb-act="fast"]')!.click(); }],
+  ["the fast switch", () => api.membersSetFast.mockRejectedValueOnce(new Error("refused")), undefined, () => { q('[data-cb-act="fast"]')!.click(); }],
 ])("a refused change of %s closes the chooser too", async (_what, refuse, member, press) => {
   state.extra = [state.model("swift", "Swift", { fast: true })];
   state.agent_model = "@p:swift";
@@ -773,7 +777,8 @@ test("the fast switch is the member's own: it is kept with the member, says how 
   expect([slot.querySelector(".cb-zap"), q(".cb-now")!.hasAttribute("data-fast")]).toEqual([null, false]);
   q(".cb-fast")!.click();
   await flush();
-  expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("fast_members", [7, 3]);
+  expect(api.membersSetFast).toHaveBeenCalledExactlyOnceWith(3, true);
+  expect(api.settingsSet).not.toHaveBeenCalled();
   expect(api.membersUpdate).not.toHaveBeenCalled();
   expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("true");
   expect(q<HTMLElement>(".cb-fast")!.title).toBe(`快速模式\n${t("chooser.fastPlan")}`);
@@ -784,7 +789,8 @@ test("the fast switch is the member's own: it is kept with the member, says how 
   expect(q(".cb-now .mc-track")).not.toBeNull();
   q(".cb-fast")!.click();
   await flush();
-  expect(api.settingsSet).toHaveBeenLastCalledWith("fast_members", [7]);
+  expect(api.membersSetFast).toHaveBeenLastCalledWith(3, false);
+  expect(state.fast_members).toEqual([7]);
   expect([q(".cb-fast")!.getAttribute("aria-pressed"), slot.querySelector(".cb-zap"), q(".cb-now")!.hasAttribute("data-fast")]).toEqual(["false", null, false]);
   expect(named(slot)).toMatch(/ · 高$/);
 });
@@ -795,7 +801,7 @@ test("a Claude Code model in fast mode says it is billed apart from the plan, an
   await opened();
   q(".cb-fast")!.click();
   await flush();
-  expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("fast_members", [0]);
+  expect(api.membersSetFast).toHaveBeenCalledExactlyOnceWith(0, true);
   expect(q<HTMLElement>(".cb-fast")!.title).toBe(`快速模式\n${t("chooser.fastBilled")}`);
   expect(q(".cb-now")!.textContent).not.toContain(t("chooser.fastBilled"));
 });
@@ -849,18 +855,18 @@ test("a switch made on another device moves the bolt here", async () => {
 
 test("a late answer to an earlier press never switches a member back on", async () => {
   state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
-  const answers: ((value: { settings: object }) => void)[] = [];
-  api.settingsSet.mockImplementation(() => new Promise(resolve => { answers.push(resolve as (value: { settings: object }) => void); }));
+  const answers: ((value: object) => void)[] = [];
+  api.membersSetFast.mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
   await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3" } as Member);
   q(".cb-fast")!.click();
   q(".cb-fast")!.click();
-  expect(api.settingsSet.mock.calls.map(call => call[1])).toEqual([[3], []]);
-  answers[1]!({ settings: { fast_members: [] } });
-  answers[0]!({ settings: { fast_members: [3] } });
+  expect(api.membersSetFast.mock.calls).toEqual([[3, true], [3, false]]);
+  answers[1]!({});
+  answers[0]!({});
   await flush();
   expect([q(".cb-fast")!.getAttribute("aria-pressed"), q(".cb-now")!.hasAttribute("data-fast")]).toEqual(["false", false]);
   q(".cb-fast")!.click();
-  expect(api.settingsSet).toHaveBeenLastCalledWith("fast_members", [3]);
+  expect(api.membersSetFast).toHaveBeenLastCalledWith(3, true);
 });
 
 test("until the settings are read the card has no fast switch, so a press can never drop another member's", async () => {

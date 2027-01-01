@@ -261,6 +261,7 @@ export const membersList = async (uiLanguage?: string): Promise<MembersList> => 
 export const membersCreate = (member: NewMember): Promise<{ member: Member; routine_offer: RoutineOffer | null }> =>
   member.template ? core("members.template", { action: "import", ...member }) : core("members.create", member);
 export const membersGreet = (id: number): Promise<{ turn_id: number }> => core("members.greet", { id });
+export const membersSetFast = (id: number, fast: boolean): Promise<unknown> => core("members.set_fast", { member_id: id, fast });
 export const membersUpdate = (id: number, patch: MemberPatch): Promise<{ member: Member }> => core("members.update", { id, ...patch });
 export const membersDelete = (id: number): Promise<{ deleted: boolean }> => core("members.delete", { id });
 
