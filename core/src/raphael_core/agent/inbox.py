@@ -54,7 +54,7 @@ class AgentInbox:
                     raise
                 logger.warning("Could not save the turn ending on attempt %d: %s", attempt + 1, type(error).__name__)
         self.fail_save(turn_id, session_id)
-        return "error"
+        return None
 
     def fail_save(self, turn_id, session_id):
         self.failed_saves[turn_id] = session_id

@@ -6047,7 +6047,7 @@ class AgentService(TurnViews):
         turn_id = self._record(ask, route, prefix, text, status, detail, ledger, failure=failure)
         if status != "confirm":
             self._gate.clear_session(ask.session_id)
-            self._close_turn_browser(turn_id, keep_page=status == "done")
+            self._close_turn_browser(turn_id or ask.turn_id, keep_page=status == "done")
         replies = []
         if status != "confirm" and (ask.replies or ask.source != VOICE or not ask.speaker.is_raphael):
             replies = ask.replies or ([text] if text and status != "superseded" else [])
@@ -6198,7 +6198,7 @@ class AgentService(TurnViews):
                     self._memory.after_turn()
             except Exception as exc:
                 logger.warning("The memory could not follow the turn: %s", type(exc).__name__)
-        return turn_id
+        return 0 if status is None and ask.source == VOICE else turn_id
 
     def _action_changed(self, ask: _Ask) -> None:
         if ask.side and not ask.side.relay:
