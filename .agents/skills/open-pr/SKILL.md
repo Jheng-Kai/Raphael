@@ -54,8 +54,9 @@ own documents on removing sensitive data, edit history and push protection.
 
 ## Steps
 
-1. **Branch.** Work on a task branch in its own worktree (`.worktrees/<name>`), cut from `origin/main`; never commit on
-   `main`.
+1. **Branch.** Run `npm run worktrees -- --clean` (from `app/`), then work on a task branch in its own worktree
+   (`.worktrees/<name>`) with its own packages, cut from `origin/main` (AGENTS.md, "One change, one folder"); never
+   commit on `main`.
 2. **Review what is staged.** Stage by path, never `git add -A`. Read `git diff --cached` in full: no secret, no
    personal data, no file that is not this change's (notes, logs, build output, a `node_modules` link).
 3. **Commit** with a message by the rules above; the `commit-msg` hook checks it.
@@ -64,9 +65,10 @@ own documents on removing sensitive data, edit history and push protection.
 5. **Verify** what the change touched (AGENTS.md, "Test what changed"): from `app/`, `npm run verify -- --changed`,
    which ends with the publishing check of the branch, and what the table there adds.
 6. **Push**: `git push -u origin <branch>`; the `pre-push` hook checks every commit message and added line of the
-   branch.
-7. **Open the pull request.** Write the body from `.github/pull_request_template.md` into a file outside the
-   repository, run `node app/scripts/publish-check.mjs --text <file>`, then
+   branch. Push finished work the same day, before its pull request.
+7. **Open the pull request** once the change was tried or needs no trial. Write the body from
+   `.github/pull_request_template.md` into a file outside the repository, run
+   `node app/scripts/publish-check.mjs --text <file>`, then
    `gh pr create --base main --title "<the commit subject format>" --body-file <file>`. Check the stored title with
    `gh pr view <number> --json title --jq .title`: inside double quotes a shell drops `$name`, backticks and `"`.
 8. **CI.** Record the head: `gh pr view <number> --json headRefOid --jq .headRefOid`. A pull request starts CI and the
@@ -82,8 +84,9 @@ own documents on removing sensitive data, edit history and push protection.
    A stacked pull request (its base is not `main`, or another open one is based on its branch) merges with `--merge`
    instead: a squash below it makes the ones above conflict. Never go on working on a squashed branch; cut the next one
    from `origin/main`.
-10. **Clean up** from the main checkout: remove the worktree's `app/node_modules` link first (`rmdir`), then
-    `git worktree remove .worktrees/<name>` and `git branch -D <branch>`; `git pull --ff-only` in the main checkout.
+10. **Clean up** at once, in the main checkout: `git pull --ff-only`, then `npm run worktrees -- --clean` from `app/`.
+    GitHub deletes the merged branch on its side; this removes the folder and the branch on this computer. Files git
+    ignores go with the folder, so move out what is worth keeping before the merge.
 
 Editing a published title or body runs the same check first: `gh pr edit <number> --body-file <file>` after
 `publish-check.mjs --text <file>`. A comment, an issue and release notes too.

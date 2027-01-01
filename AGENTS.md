@@ -26,6 +26,21 @@
   Keep the map current when behavior or navigation changes.
 - Preserve unrelated work and formatting. Report incomplete checks plainly.
 
+## One change, one folder
+
+- Every change has its own branch in its own folder, cut from the newest `origin/main`:
+  `git worktree add -b <type>/<name> .worktrees/<name> origin/main`. It installs its own packages (`npm ci` in `app/`,
+  `uv sync --locked` in `core/`), never a link to another folder's: tests fail on borrowed packages.
+- Finished work is committed and its branch pushed the same day, before there is a pull request: a branch that stands
+  on one computer is lost with it. A push alone opens no pull request and starts no CI.
+- A pull request follows once the change was tried, or when it needs no trial.
+- Merged work leaves the computer at once, not only GitHub: `npm run worktrees -- --clean` (from `app/`) removes the
+  folder with its build output and the branch. Run it right after a merge and before starting new work, for what was
+  merged elsewhere. It keeps whatever has unsaved files or commits that no merged pull request holds (R-REPO-02).
+- At most five folders are in progress. `npm run worktrees` lists them, and what stands only on this computer; finish
+  or remove one before opening a sixth.
+- Test builds are packed in one fixed folder, and only the newest is kept.
+
 ## Test what changed
 
 A change is checked by what it touches and by the regression tests that guard that behavior, never by
