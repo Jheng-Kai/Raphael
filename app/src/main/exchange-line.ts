@@ -21,12 +21,13 @@ export function exchangeView(turn: AgentTurn): HandoffView {
   const queued = turn.status === "queued";
   const running = !waiting && (queued || turn.status === "running" || isLive(turn.task));
   const inform_only = turn.route === "note" || turn.route === "note_read";
-  const state = inform_only ? "done" : waiting ? "waiting" : queued ? "queued" : running ? "running" : answer ? "done" : "failed";
+  const state = inform_only ? "done" : waiting ? "waiting" : queued ? "queued" : running ? "running" : answer ? "done"
+    : turn.status === "cancelled" ? "cancelled" : "failed";
   const [from, to] = partiesOf(turn);
   const last = turn.messages?.length ? turn.messages[turn.messages.length - 1]!.at_ms : turn.created_at_ms;
   return {
     ...(inform_only ? { inform_only } : {}), task_id: null, source_turn_id: turn.id, work_turn_id: turn.id, member_id: to, member_name: "",
-    from_member_id: from, stage_id: "", mode: "consult", state, reason: state === "failed" && turn.status === "cancelled" ? "cancelled" : null,
+    from_member_id: from, stage_id: "", mode: "consult", state, reason: null,
     created_at_ms: turn.created_at_ms, ready_at_ms: turn.created_at_ms, started_at_ms: turn.created_at_ms,
     finished_at_ms: running ? null : last, dispatch_policy: "immediate", result: answer, request: turn.question.trim(), evidence: [],
   };

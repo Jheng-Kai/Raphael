@@ -11,6 +11,8 @@ from contextlib import closing
 from pathlib import Path
 
 from ..slime_ids import current_avatar
+from .conversation_cleanup import migrate as _conversation_cleanup, migrate_summary_progress
+from .later_migrations import LATER_MIGRATIONS
 from .mishearing import may_become_rule
 from .room_scope import migrate as _migrate_room_scope
 from .textnorm import replacement_key
@@ -874,7 +876,6 @@ CREATE UNIQUE INDEX one_primary_contact ON members(primary_contact) WHERE primar
 PRAGMA user_version = 39;
 COMMIT;
 """
-from .conversation_cleanup import keep_handed_work, migrate as _conversation_cleanup, migrate_kept_results, migrate_summary_progress
 
 _MIGRATIONS[40] = _conversation_cleanup
 _MIGRATIONS[41] = """
@@ -2644,9 +2645,6 @@ PRAGMA user_version = 126;
 COMMIT;
 """
 
-_MIGRATIONS[127] = migrate_kept_results
-_MIGRATIONS[128] = keep_handed_work
-
 _MIGRATIONS[129] = """
 BEGIN;
 ALTER TABLE conversations ADD COLUMN task INTEGER NOT NULL DEFAULT 0 CHECK(task IN (0, 1));
@@ -2794,6 +2792,7 @@ PRAGMA user_version = 132;
 COMMIT;
 """
 
+_MIGRATIONS.update(LATER_MIGRATIONS)
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

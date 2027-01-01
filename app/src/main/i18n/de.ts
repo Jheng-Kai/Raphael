@@ -1,3 +1,6 @@
+import { accountDe } from "./account-catalogs";
+import { skillEditsDe } from "./skill-edit-catalogs";
+import { updateDe } from "./update-catalogs";
 import { proactiveDe } from "./proactive-catalogs";
 import { rewindDe } from "./rewind-catalogs";
 import { permissionDe } from "./permission-catalogs";
@@ -183,14 +186,9 @@ export const de = {
   "desktop.dockerReady": "Docker Desktop ist bereit",
   "desktop.sendFile": "Datei an den Computer senden",
   "desktop.filePlaced": "Im team-Ordner des Computers abgelegt: {p0}",
-  "update.found": "Neue Version {p0}",
-  "update.checking": "Updates werden gesucht…",
-  "update.current": "Keine Updates verfügbar",
-  "update.downloading": "Update wird heruntergeladen und geprüft…",
-  "update.restart": "Zum Aktualisieren neu starten",
-  "update.updating": "Wird aktualisiert",
-  "update.now": "Aktualisieren",
-  "update.toLatest": "Wird auf die neueste Version aktualisiert…",
+  ...accountDe,
+  ...skillEditsDe,
+  ...updateDe,
   "desktop.update": "Aktualisieren",
   "members.setUp": "Einrichten",
   "chat.ask.setupTelegram": "Hilf mir, Telegram einzurichten",
@@ -216,13 +214,6 @@ export const de = {
   "services.why.pdfOpenrouter": "OpenRouters Texterkennung liest auch Scans gut; Abrechnung pro Seite.",
   "services.why.visionSame": "Das Modell eines Mitglieds liest seine Bilder selbst; kann es das nicht, liest sie das Antwortmodell, oder wähle hier ein anderes.",
   "services.why.visionModel": "Dieses Modell liest Bilder nur für ein Mitglied, dessen eigenes Modell das nicht kann.",
-  "update.openReleases": "Release-Seite öffnen",
-  "update.waiting": "Das Update startet, sobald die Mitglieder fertig sind",
-  "update.cancel": "Update abbrechen",
-  "update.unavailable": "In diesem Build ist die Updatefunktion nicht verfügbar",
-  "update.versionError": "Die signierte Version stimmt nicht überein. Alte oder wiederholte Updates werden abgelehnt",
-  "update.signatureError": "Das Update hat keine gültige Signatur oder wurde manipuliert. Installation abgelehnt",
-  "update.feedError": "Updates konnten nicht geprüft werden. Später erneut versuchen",
   "conn.audit.error": "Fehlgeschlagen",
   "conn.acct.failed": "Fehlgeschlagen",
   "zone.title": "Zeitzone",
@@ -541,7 +532,7 @@ export const de = {
   "missing.docker": "Der Computer braucht Docker Desktop. Lade es im Tab „Computer“ herunter und installiere es.",
   "missing.hidden": "Ausgeblendete Charaktere und Gruppen können gerade nicht gelesen werden. Wenn es erneut fehlschlägt, starte Raphael neu.",
   "missing.routines": "Die Routinen können gerade nicht gelesen werden. Öffne die Details erneut und versuche es noch einmal.",
-  "missing.startup": "Raphael konnte nicht vollständig starten, Einstellungen sind nicht verfügbar. Fenster schließen und neu starten; anhaltendes Problem melden.",
+  "missing.startup": "Raphael konnte nicht starten. Die Einstellungen sind nicht verfügbar.",
   "missing.newerDatabase": "Diese Daten wurden mit einer neueren Version von Raphael erstellt. Aktualisiere Raphael, um sie zu öffnen.",
   "missing.databaseRecovery": "Raphael konnte seine Daten nicht öffnen. Schließe Raphael, bevor du Dateien verschiebst oder wiederherstellst.",
   "missing.databaseRecoveryPath": "Datenbankdatei: {p0}",

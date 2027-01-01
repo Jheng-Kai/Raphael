@@ -649,6 +649,8 @@ class App(Router):
         began = time.perf_counter()
         try:
             keychain.DOOR.seal(Path(data_dir) / "secrets.bin")
+            self._locked_file: Path | None = None
+            keychain.DOOR.on_key_missing = self._keychain_key_missing
             self.keys: KeyStore
             self.client: Any
             self.vault: SecretVault
@@ -676,6 +678,7 @@ class App(Router):
             self.brain = Brain(self._conn, self.client, self.keys, providers=self.providers,
                                ui_language=lambda: configured_language(data_dir))
         except BaseException:
+            keychain.DOOR.on_key_missing = lambda path: None
             keychain.DOOR.seal(None)
             self._conn.close()
             raise
@@ -994,6 +997,7 @@ class App(Router):
         self._service: concurrent.futures.Future[Any] = concurrent.futures.Future()
         self._monitor: LevelMonitor | None = None
         self._starts = 0
+        self._dictation_requests = 0
         self._meter_tasks: set[asyncio.Task[None]] = set()
         self._device_name: str | None = None
         self._stt_engine = "local"
@@ -1040,6 +1044,11 @@ class App(Router):
             thread = threading.Thread(target=target, name=f"raphael-{name}", daemon=True)
             self._threads.append(thread)
             thread.start()
+
+    def _keychain_key_missing(self, path: Path) -> None:
+        if path != self._locked_file:
+            self._locked_file = path
+            self.notify("keychain.key_missing", {"path": str(path)})
 
     def _select_saved_engine(self) -> None:
         try:
@@ -1130,6 +1139,7 @@ class App(Router):
             return
         self._closed = True
         keychain.DOOR.on_refused = lambda: None
+        keychain.DOOR.on_key_missing = lambda path: None
         keychain.DOOR.seal(None)
         if self._startup_handle is not None:
             self._startup_handle.cancel()
@@ -1382,7 +1392,12 @@ class App(Router):
         return hasattr(self, "agent") and self.agent.spoken.follows(turn_id)
 
     async def call(self, method: str, params: dict | None = None) -> Any:
+        if method == "members.reserve_update" and (params is None or isinstance(params, dict)):
+            if (params or {}).get("release") is not True and (self._dictation_requests or not self._dictation_idle()):
+                return {"reserved": False}
         result = await super().call(method, params)
+        if method == "secrets.status" and self._locked_file:
+            return {**result, "locked_file": str(self._locked_file)}
         if method in CONNECTING and result.get("connected") is True:
             self._tell_proactive("look_soon")
         return result
@@ -1758,6 +1773,15 @@ class App(Router):
         return self._monitor
 
     async def _dictation(self, method: str, params: dict) -> Any:
+        if method == "dictation.start" and not self.members.activity.turns_allowed.is_set():
+            raise RpcError(BUSY, "An update is being installed")
+        self._dictation_requests += 1
+        try:
+            return await self._run_dictation(method, params)
+        finally:
+            self._dictation_requests -= 1
+
+    async def _run_dictation(self, method: str, params: dict) -> Any:
         service = await self._wait_for(self._service)
         if method != "dictation.start":
             try:

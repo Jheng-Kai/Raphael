@@ -226,6 +226,7 @@ class Alarms:
                 "VALUES (?,'queued',?,?,?,?,?,?,?,?,?,?,'alarm',?)",
                 (now, source.session_id, language, request, speaker.id, "private" if source.chat_id else source.scope, source.room_id, source.thread_id,
                  speaker.id, key, due, json.dumps(self._destination(source))))
+            self._store._inherit_routine(row.lastrowid, source.id)
         self._queue.append(row.lastrowid)
         self._ensure_pump()
         return ToolResult("set_alarm", True, {"time": datetime.fromtimestamp(due / 1000, zone).strftime("%H:%M")})

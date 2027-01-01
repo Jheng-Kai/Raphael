@@ -587,6 +587,8 @@ class LocalTools:
                 self.audit.settle(audit, outcome)
 
     def stop_session(self, session, *, turn_id=None):
+        if stop := getattr(self.delegate, "stop_session", None):
+            stop(session, turn_id=turn_id)
         for job in self.jobs.values():
             if job["session"] == session and (turn_id is None or job["turn_id"] == turn_id):
                 self._stop_job(job)
@@ -602,6 +604,8 @@ class LocalTools:
             if job["owner"] == ("task", task_id):
                 self._stop_job(job)
                 tasks.append(job["task"])
+        if stop := getattr(self.delegate, "stop_task", None):
+            await stop(task_id)
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def aclose(self):

@@ -41,6 +41,16 @@ test("an exchange is two messages: what one member sent, then the other's answer
   expect(files[1]!.files).toEqual(["report.html"]);
 });
 
+test("a cancelled handoff says Stopped once even when cancellation is also the reason", () => {
+  for (const locale of LOCALES) {
+    setLocale(locale.id);
+    for (const reason of [null, "cancelled"]) {
+      const stopped = task(1, { state: "cancelled", reason, result: "" });
+      expect(peerLines([stopped])[1]!.state).toBe(t("handoff.cancelled"));
+    }
+  }
+});
+
 test("an exchange recorded later stays after the previous exchange despite an older timestamp", () => {
   const older = task(1);
   const latest = task(2, { created_at_ms: older.created_at_ms - 10_000 });

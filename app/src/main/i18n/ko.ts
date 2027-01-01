@@ -1,3 +1,6 @@
+import { accountKo } from "./account-catalogs";
+import { skillEditsKo } from "./skill-edit-catalogs";
+import { updateKo } from "./update-catalogs";
 import { proactiveKo } from "./proactive-catalogs";
 import { rewindKo } from "./rewind-catalogs";
 import { permissionKo } from "./permission-catalogs";
@@ -183,14 +186,9 @@ export const ko = {
   "desktop.dockerReady": "Docker Desktop이 준비되었습니다",
   "desktop.sendFile": "컴퓨터로 파일 보내기",
   "desktop.filePlaced": "컴퓨터의 team 폴더에 넣었습니다: {p0}",
-  "update.found": "새 버전 {p0}",
-  "update.checking": "업데이트 확인 중…",
-  "update.current": "사용 가능한 업데이트가 없습니다",
-  "update.downloading": "업데이트 다운로드 및 확인 중…",
-  "update.restart": "업데이트를 위해 재시작",
-  "update.updating": "업데이트 중",
-  "update.now": "업데이트",
-  "update.toLatest": "최신 버전으로 업데이트하는 중…",
+  ...accountKo,
+  ...skillEditsKo,
+  ...updateKo,
   "desktop.update": "업데이트",
   "members.setUp": "설정",
   "chat.ask.setupTelegram": "Telegram 설정을 도와주세요",
@@ -216,13 +214,6 @@ export const ko = {
   "services.why.pdfOpenrouter": "OpenRouter의 문자 인식으로 스캔 파일도 잘 읽습니다. 페이지별로 요금이 청구됩니다.",
   "services.why.visionSame": "멤버의 모델이 이미지를 읽을 수 있으면 직접 읽습니다. 읽을 수 없으면 답변 모델이 읽거나, 여기에서 다른 모델을 선택하세요.",
   "services.why.visionModel": "멤버 자신의 모델이 이미지를 읽을 수 없을 때만 이 모델이 읽습니다.",
-  "update.openReleases": "릴리스 페이지 열기",
-  "update.waiting": "멤버가 작업을 마치면 업데이트합니다",
-  "update.cancel": "업데이트 취소",
-  "update.unavailable": "이 빌드에서는 업데이트할 수 없습니다",
-  "update.versionError": "서명된 버전이 일치하지 않습니다. 이전 업데이트나 재전송된 업데이트는 거부됩니다",
-  "update.signatureError": "업데이트 서명이 유효하지 않거나 변조되었습니다. 설치를 거부했습니다",
-  "update.feedError": "업데이트를 확인하지 못했습니다. 나중에 다시 시도하세요",
   "conn.audit.error": "실패",
   "conn.acct.failed": "실패",
   "zone.title": "시간대",
@@ -541,7 +532,7 @@ export const ko = {
   "missing.docker": "컴퓨터에 Docker Desktop이 필요합니다. 컴퓨터 탭에서 다운로드하여 설치하세요.",
   "missing.hidden": "숨긴 캐릭터와 그룹을 지금 읽을 수 없습니다. 다시 시도해도 실패하면 Raphael을 다시 시작하세요.",
   "missing.routines": "지금 정기 작업을 읽을 수 없습니다. 세부 정보를 다시 열고 다시 시도하세요.",
-  "missing.startup": "Raphael을 시작하지 못해 설정을 사용할 수 없습니다. 창을 닫고 재시작하세요. 계속되면 문제를 보고하세요.",
+  "missing.startup": "Raphael을 시작하지 못해 설정을 열 수 없습니다.",
   "missing.newerDatabase": "이 데이터는 더 최신 버전의 Raphael에서 생성되었습니다. Raphael을 업데이트한 후 열어 주세요.",
   "missing.databaseRecovery": "Raphael에서 데이터를 열지 못했습니다. 파일을 이동하거나 복원하기 전에 Raphael을 종료하세요.",
   "missing.databaseRecoveryPath": "데이터베이스 파일: {p0}",

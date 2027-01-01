@@ -12,9 +12,9 @@ from ..conversation_language import in_language
 from ..brain.providers.base import ModelProvider
 from ..brain.windows import remember
 from ..background.run import estimate_cost, summary_reply
-from ..worker.context import CONTEXT_OVERFLOW, MIN_OUTPUT, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens, total_tokens
+from ..worker.context import CONTEXT_OVERFLOW, MIN_OUTPUT, is_context_overflow, provider_window, reply_reserve, smaller_output, tool_tokens, total_tokens
 from ..worker.makeup import prompt_parts
-from ..worker.loop import ESCALATION, INCOMPLETE, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, name_calls, run_task, tool_escalation
+from ..worker.loop import ESCALATION, INCOMPLETE, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, name_calls, remaining_output, run_task, tool_escalation
 from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import Reply, incomplete_reply, parse_reply
@@ -60,6 +60,7 @@ class NarratedLoop:
         self.reasoning_effort = self.model.partition("?effort=")[2] or "none"
         self.context_window = context_window
         self.max_tokens = REPLY_TOKENS
+        self._output_limit: int | None = None
         self.language, self.plain = language, plain
         self.delivery = Delivery(reply, offers=offers, prefix=PREFIXES[language].answer, language=language) if reply else None
         self.system = system + (self.delivery.rules if self.delivery else "")
@@ -102,7 +103,8 @@ class NarratedLoop:
         try:
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.used_tools)
             previous_tools = tool_tokens(tools) if max_tokens is not None else 0
-            retry_cap = retry_of = None
+            retry_cap = self._output_limit
+            retry_of = None
             output_hints = 0
             retrying = False
             while True:
@@ -121,14 +123,8 @@ class NarratedLoop:
                     refresh = getattr(self, "refresh_tools", None)
                     if refresh is not None and tools:
                         tools = refresh()
-                    if max_tokens is not None:
-                        output_room = max_tokens + previous_tools - tool_tokens(tools)
-                    elif self.context_window:
-                        output_room = request_output_limit(self.context_window, self.context_window, messages, tools)
-                    else:
-                        output_room = None
-                    if retry_cap is not None:
-                        output_room = retry_cap if output_room is None else min(output_room, retry_cap)
+                    output_room = remaining_output(self.context_window, messages, tools, measured=max_tokens,
+                                                   previous_tools=previous_tools, limit=retry_cap)
                     if output_room is not None:
                         output = min(output, output_room)
                     if output <= 0:
@@ -137,7 +133,7 @@ class NarratedLoop:
                     sent = provider_messages(self.handover.prepare(messages) if self.updates is not None else messages)
                     sent_tools = list(tools)
                     options = dict(reasoning_effort=self.reasoning_effort, **cache_options(self.cache_session, self.cache_ttl))
-                    if output_room is not None and self.reasoning_effort != "none":
+                    if output_room is not None:
                         options["output_room"] = output_room
                     if self.branch:
                         sent = [*self.branch["messages"], *sent]
@@ -174,8 +170,8 @@ class NarratedLoop:
                             self.last_failure = dataclasses.replace(classify(error), kind="invalid_request")
                             raise Stop("failed", "invalid_request") from None
                         output_hints += 1
-                        self.max_tokens, room = min(self.max_tokens, smaller), 1
-                        retry_cap = smaller
+                        self._output_limit = retry_cap = smaller
+                        room = 1
                         continue
                     if is_context_overflow(error):
                         window = provider_window(error)
@@ -322,7 +318,7 @@ class NarratedLoop:
             self.messages.insert(insert, {"role": "tool", "tool_call_id": call["id"], "content": content})
         if images := image_parts(result):
             waited = next(call["function"]["name"] for call in calls if call["id"] == self.waiting_call)
-            self.messages[:] = with_screenshots(self.messages, [(self.waiting_call, waited, images)])
+            self.messages[:] = with_screenshots(self.messages, [(self.waiting_call, waited, images)], batch_start=batch)
         self.response = None
 
     def reply(self, outcome: Outcome) -> Reply:

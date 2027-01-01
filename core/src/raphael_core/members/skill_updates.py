@@ -13,7 +13,10 @@ def content_revision(documents):
     digest = hashlib.sha256()
     for files in documents:
         for path in sorted(files):
-            digest.update(path.encode() + b"\0" + hashlib.sha256(files[path]).digest())
+            data = files[path]
+            if path.rsplit("/", 1)[-1] == "SKILL.md":
+                data = data.replace(b"\r\n", b"\n")
+            digest.update(path.encode() + b"\0" + hashlib.sha256(data).digest())
         digest.update(b"\1")
     return "sha256:" + digest.hexdigest()
 

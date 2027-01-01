@@ -14,8 +14,9 @@ core. First start and successful restarts reach the same CoreReady consumers.
 Notifications from a starting core reach existing subscribers in arrival order
 just after its readiness event. The startup queue drops the oldest notification
 when full and is discarded when the handshake fails, the core is replaced or it
-refuses to open the database. Failures use the restart budget and its existing
-unavailable notice. A refusal to open a newer database still reaches the startup
+refuses to open the database. After the last retry, or if the core cannot launch, the notice under the window controls
+offers `update.restartApp` (Restart Raphael). During the guide it appears above the current step.
+An update can install after either failure. A refusal to open a newer database still reaches the startup
 update screen (R-START-08). Optional core maintenance remains deferred. Buffered
 replies and notifications from a replaced core are discarded.
 

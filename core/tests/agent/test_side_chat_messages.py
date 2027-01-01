@@ -14,6 +14,7 @@ from raphael_core.services.attachment_store import AttachmentStore
 from .conftest import prediction_delivery, prediction_reply
 from .test_narration import chat, send, typed
 from .test_rewind import rewind
+from .test_plugins import plugins
 from .test_service import make_rig, until
 from .test_side_chat import busy, read, settled, side, stop, wires
 
@@ -71,6 +72,22 @@ async def test_words_sent_while_a_side_answer_runs_join_it_and_a_file_waits_in_t
     assert "This is a side question" not in client.chat_calls[1]["messages"][-1]["content"]
     assert "Also this" in words(client.chat_calls[1])
     assert words(client.chat_calls[-1]).count("Also this") == 1 and not await rig.turns()
+
+
+async def test_a_side_chat_file_waits_for_its_own_permission_card(make_rig, client, conn, tmp_path, plugins):
+    from .test_narration import use
+
+    await plugins.connect(note="T2")
+    rig = make_rig(plugins=plugins.hub, attachment_store=AttachmentStore(tmp_path, conn))
+    rig.settings.set("action_mode", "ask")
+    client.chats = [chat("", use("Notes__note", {"text": "Maps"})), chat("Read the file.")]
+    first = await start(rig, "Save a note")
+    await until(lambda: not rig.service._drains)
+    queued = await start(rig, "Read this", chat_id=first["chat_id"], attachments=wires(SHEET))
+    await until(lambda: not rig.service._drains)
+    assert rig.history.get(first["turn_id"]).status == "confirm"
+    assert rig.history.get(queued["turn_id"]).status == "queued"
+    assert len(client.chat_calls) == 1
 
 
 async def test_a_typed_side_question_may_be_as_long_as_a_main_message(make_rig, client):

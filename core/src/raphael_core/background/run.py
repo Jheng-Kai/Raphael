@@ -24,7 +24,7 @@ from ..agent.plugins import SAID_WHOLE, PluginResult
 from ..agent.chat_messages import SEND, Delivery
 from ..agent.persona import PREFIXES
 from ..agent.progress_updates import OwnerHandover, ProgressUpdates
-from ..worker.guards import argument_refusal, neutralize, schema_of
+from ..worker.guards import argument_refusal, neutralize, schema_of, wrap_untrusted
 from ..brain.prompt_cache import cache_options
 from ..agent.steps import reason_of
 from ..agent.policy import Action, Approval, NotApproved, Tier, UnknownTool
@@ -52,8 +52,9 @@ from ..services.file_reader import index_refusal, read_window, window_refusal
 from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
 from ..brain.windows import remember
-from ..worker.context import CONTEXT_OVERFLOW, SummaryCut, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
-from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, Stop, ToolOutcome, name_calls, preserve_result, result_text
+from ..worker.context import CONTEXT_OVERFLOW, SummaryCut, is_context_overflow, provider_window, reply_reserve, smaller_output, tool_tokens
+from ..worker.loop import image_parts, with_screenshots
+from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, Stop, ToolOutcome, name_calls, remaining_output, preserve_result, result_text
 from ..worker.makeup import prompt_parts, text_parts
 from ..worker.stall_guards import LENGTH, PAUSE
 from ..worker.tool_guardrails import NEVER_RAN, command_failure
@@ -210,6 +211,35 @@ class Waiting:
         return None if self.screening.descriptor is None else self.screening.descriptor.tool
 
 
+def continued(messages: Sequence[dict], waiting_call: str, content: str, *, images=()) -> list[dict]:
+    out = [dict(message) for message in messages]
+    last = next(
+        (n for n in range(len(out) - 1, -1, -1) if out[n].get("role") == "assistant"), None
+    )
+    if last is None:
+        return out
+    waiting_name = None
+    answered = {m.get("tool_call_id") for m in out[last + 1 :] if m.get("role") == "tool"}
+    for call in out[last].get("tool_calls") or []:
+        call_id = call.get("id") if isinstance(call, dict) else None
+        if not isinstance(call_id, str) or call_id in answered:
+            continue
+        function = call.get("function") if isinstance(call.get("function"), dict) else {}
+        name = str(function.get("name", ""))
+        if call_id == waiting_call:
+            waiting_name = name
+        text = (
+            content
+            if call_id == waiting_call
+            else wrap_untrusted(name, NOT_MADE_WHILE_WAITING, ok=False)
+        )
+        insert = next((i for i in range(last + 1, len(out)) if out[i].get("role") == "user"), len(out))
+        out.insert(insert, {"role": "tool", "tool_call_id": call_id, "content": text})
+    if images and waiting_name is not None:
+        return with_screenshots(out, [(waiting_call, waiting_name, images)], batch_start=last)
+    return out
+
+
 class TaskRun:
     def __init__(
         self,
@@ -281,7 +311,7 @@ class TaskRun:
         self.context_window = context_window
         self.ledger = ledger
         self.ledger.affordable = self._affordable
-        self._max_tokens = CHAT_MAX_TOKENS
+        self._output_limit: int | None = None
         self.model_calls = 0
         self.tool_calls = 0
         self.call_ids: set[str] = set()
@@ -551,6 +581,7 @@ class TaskRun:
                     wrap_up: bool = False, max_tokens: int | None = None, reminder=False) -> dict:
         self._check(model=True, paid=True, final=wrap_up)
         previous_tools = list(self.snapshot.definitions)
+        previous_tool_tokens = tool_tokens(previous_tools) if max_tokens is not None and not wrap_up else 0
         self.model_calls += 1
         self.model_failure = None
         began = time.perf_counter()
@@ -562,18 +593,17 @@ class TaskRun:
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.acted and not self.room_speech)
             while True:
                 remaining = self._remaining_s()
-                cap = reply_reserve(self.context_window) if self.context_window else self._max_tokens
-                output = min(self._max_tokens, cap) * room
+                output = (reply_reserve(self.context_window) if self.context_window else CHAT_MAX_TOKENS) * room
                 try:
                     if retry_of and self.delivery:
                         self.delivery.retry()
                     task = self._store.get(self.task_id)
                     self.snapshot.refresh_plugins(self._gate.plugins, task.member_id if task else 0)
                     tools = [] if wrap_up else self.snapshot.definitions
-                    if max_tokens is None:
-                        output = request_output_limit(self.context_window, output, messages, tools)
-                    else:
-                        output = min(output, max_tokens + tool_tokens(previous_tools if not wrap_up else ()) - tool_tokens(tools))
+                    output_room = remaining_output(self.context_window, messages, tools, measured=max_tokens,
+                                                   previous_tools=previous_tool_tokens, limit=self._output_limit)
+                    if output_room is not None:
+                        output = min(output, output_room)
                     if output <= 0:
                         raise stopped("failed", CONTEXT_OVERFLOW)
                     request = self.ledger.request(self.model, estimate_cost(self.model, request_chars), retry_of,
@@ -586,6 +616,7 @@ class TaskRun:
                         tools=tools,
                         timeout_s=min(MODEL_SILENCE_S, remaining),
                         max_tokens=output,
+                        output_room=output_room,
                         reasoning_effort="none",
                         **cache_options(task_cache_session(task), "5m"),
                     ), remaining))
@@ -605,7 +636,7 @@ class TaskRun:
                             self._step(kind="model", outcome="error", ms=_ms(began), reason="invalid_request")
                             raise stopped("failed", "invalid_request") from None
                         output_hints += 1
-                        self._max_tokens, room = smaller, 1
+                        self._output_limit, room = smaller, 1
                         continue
                     if is_context_overflow(error):
                         raise
@@ -652,7 +683,8 @@ class TaskRun:
         except Exception as exc:
             logger.warning("The task's model failed unexpectedly: %s", worker_trace(exc, frames_kept=12, size=1200))
             self._step(kind="model", outcome="error", ms=_ms(began), reason="error")
-            raise stopped("failed", "error") from None
+            detail = classify(exc, record=False).kind if wrap_up else "error"
+            raise stopped("failed", detail) from None
         self.touch()
         cost = turn.cost_usd
         if not turn.usage_known:
@@ -984,7 +1016,7 @@ class TaskRun:
             return ToolOutcome(result.ok, result.kind, result.text, result.truncated,
                                instruction=result.text if result.kind in SAID_WHOLE else "",
                                result_class=terminal, effect_tool=f"{ref.server}/{ref.name}",
-                               context_limit=result.context_limit, file_preview=result.file_preview)
+                               blocks=result.blocks, context_limit=result.context_limit, file_preview=result.file_preview)
         text = "" if result.data is None and not result.ok else json.dumps(result.shown, ensure_ascii=False)
         return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "", note=result.note, handed_over=result.handed_over,
                            result_class=terminal, effect_tool=ref.name, file_preview=result.file_preview)
@@ -1226,6 +1258,11 @@ class TaskRun:
             with self.scope(), background_management(task.member_id if task else 0):
                 outcome = await self._answered_call(waiting, approval, action, status, expired=expired)
                 return outcome if typed else result_text(waiting.alias, outcome, self._result_window())
+
+    async def continue_call(self, messages, waiting, approval, action, *, expired=False):
+        outcome = await self.answer_call(waiting, approval, action, expired=expired, typed=True)
+        text = result_text(waiting.alias, outcome, self._result_window())
+        return continued(messages, waiting.call_id, text, images=image_parts(outcome))
 
     async def _answered_call(self, waiting: Waiting, approval: Approval | None, action: Action | None, status, *, expired: bool = False) -> ToolOutcome:
         ref = waiting.ref

@@ -426,7 +426,11 @@ def plugin_of_archive(name, data, label=None):
     tree = archive_plugin(name, data)
     label = label or re.sub(r"\.(?:zip|skill|tar\.gz|tar\.bz2|tar\.xz|tgz|tbz2?|txz|tar)$", "", name, flags=re.I)
     files = normalized(tree, label) if tree is not None else None
-    return PluginTree(files, f"upload:{name}", f"upload:{name}", label) if files is not None else None
+    if files is None:
+        return None
+    from .skill_plugins import manifest_from
+
+    return PluginTree(files, f"upload:{name}", "upload:plugin:" + manifest_from(files)["name"].casefold(), label)
 
 
 def uploaded(file, plugins=False):

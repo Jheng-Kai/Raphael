@@ -217,6 +217,7 @@ def _card(row: sqlite3.Row) -> PermissionCard:
 class PermissionCardStore:
     def __init__(self, conn: sqlite3.Connection, now_ms: Callable[[], int] = wall_clock_ms) -> None:
         self._conn, self._now_ms = conn, now_ms
+        self.active_cards = list
         with conn:
             conn.execute("UPDATE permission_cards SET state='expired', updated_at_ms=? WHERE state='pending'", (now_ms(),))
 
@@ -249,7 +250,10 @@ class PermissionCardStore:
         with self._conn:
             self._conn.execute(
                 "UPDATE permission_cards SET state='expired', updated_at_ms=? WHERE state='pending' AND (expires_at_ms>0 AND expires_at_ms<=?"
-                " OR turn_id NOT IN (SELECT id FROM agent_turns WHERE status='confirm') AND source='ask')", (now, now))
+                " OR source='ask' AND NOT EXISTS (SELECT 1 FROM agent_turns t WHERE t.id=permission_cards.turn_id"
+                " AND (t.status='confirm' OR (t.status='running' AND permission_cards.id IN (SELECT value FROM json_each(?))))))",
+                (now, now, json.dumps(self.active_cards())),
+            )
 
     def get(self, card_id: str) -> PermissionCard | None:
         self.expire_due()

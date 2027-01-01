@@ -87,12 +87,16 @@ function answered(): void {
   coreAnswered();
 }
 
+let rosterRead = 0;
+
 function ask<T>(method: string, params: object): Promise<T> {
+  const roster = method === "members.list" && !("panel_member_id" in params) ? ++rosterRead : undefined;
   const asked = invoke<T>("core_call", { method, params });
   trackCoreCall(asked);
   const call = asked.then(answer => {
     answered();
-    remember(method, params, answer);
+    if (method === "members.delete") rosterRead++;
+    if (roster === undefined || roster === rosterRead) remember(method, params, answer);
     return answer;
   });
   if (!method.startsWith("members.") || method === "members.picture") return call;
@@ -158,7 +162,7 @@ export const brainsCli = (refresh = false): Promise<{ clis: CliBrain[] }> => cor
 export const chatgptStatus = (): Promise<ChatGptStatus> => core("chatgpt.status");
 export const chatgptSignIn = (language: string): Promise<ChatGptStatus> => core("chatgpt.sign_in", { enable_plan: true, language });
 export const chatgptCancel = (): Promise<{ cancelled: boolean }> => core("chatgpt.cancel");
-export const chatgptSignOut = (): Promise<{ signed_out: boolean }> => core("chatgpt.sign_out");
+export const chatgptSignOut = (): Promise<{ signed_out: boolean; remote_revocation_confirmed: boolean; warning: string }> => core("chatgpt.sign_out");
 export const chatgptModels = (): Promise<{ models: unknown[] }> => core("chatgpt.models");
 export const brainsCliLogin = (id: CliBrainId, options: { again?: boolean; cancel?: boolean } = {}): Promise<{ started: boolean; reconnected?: boolean; running?: boolean }> => core("brains.cli_login", { id, ...options });
 export const brainsCliDisconnect = (id: CliBrainId): Promise<{ disconnected: true }> => core("brains.cli_disconnect", { id });
@@ -321,7 +325,7 @@ export const settingsGet = (): Promise<{ settings: BrainSettings }> => core("set
 export const settingsSet = (key: keyof BrainSettings, value: string | number | boolean | string[] | number[] | Record<string, string | string[] | undefined> | null): Promise<{ settings: BrainSettings }> =>
   core("settings.set", { key, value });
 export const languagesList = (): Promise<{ groups: LanguageGroup[] }> => core("languages.list");
-export const secretsStatus = (): Promise<{ has_key: boolean }> => core("secrets.status");
+export const secretsStatus = (): Promise<{ has_key: boolean; locked_file?: string }> => core("secrets.status");
 export const secretsSetOpenrouterKey = (key: string): Promise<KeyCheck> => core("secrets.set_openrouter_key", { key });
 export const secretsClearOpenrouterKey = (): Promise<Record<string, never>> => core("secrets.clear_openrouter_key");
 
@@ -513,7 +517,7 @@ export const speechSay = (text: string, language: string): Promise<{ id?: string
   core("speech.say", { text, language });
 
 export interface UpdateView { state: "idle" | "checking" | "downloading" | "ready" | "waiting" | "installing" | "error"; version: string; notes: string; error: string; installed?: string; }
-export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel"): Promise<UpdateView> => invoke("update_control", { action });
+export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel" | "restart"): Promise<UpdateView> => invoke("update_control", { action });
 export const openTeamFile = (path: string, memberId?: number): Promise<void> => invoke("open_team_file", { path, memberId });
 export const checkMessagePaths = (member_id: number, paths: string[]): Promise<{ allowed: string[] }> =>
   core("computer.message_paths", { member_id, paths });

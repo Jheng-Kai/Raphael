@@ -24,8 +24,8 @@ never takes focus on the owner's desktop. On a Mac it runs in Chrome's headless 
 no window at all, and pages still see the ordinary Chrome of a Mac (`RAPHAEL_MAC_HEADED=1`
 brings the window back). A JavaScript dialog that blocks a tab is reported at once, and the member
 answers it with browser_dialog (never with a sign-in, code or payment). A page's download lands in
-`.raphael/downloads` of the work folder, which git ignores, and the next Chrome result names it by its file name and
-attaches it to the conversation (R-COMP-HOST-10), never saying the folder.
+`.raphael/downloads` of the work folder, which git ignores, and the turn that started it gets the file card
+or a failure notice even if the download finishes after the answer (R-COMP-HOST-10).
 No one answers a browser prompt there, so none waits: a page's permission requests are settled
 before it runs (storage access granted; notifications, location, camera, microphone, clipboard
 reading and the rest refused), and a passkey or security-key request ends at once with
@@ -102,6 +102,10 @@ An unexpected failure reaches the active member as an internal note. Missing Doc
 keeps the action to ask Raphael for setup, and a member's Docker call answers that Docker is absent so it
 does the step on this PC (local commands, the owner's files, Raphael Chrome) without changing its saved choice
 (R-COMP-CHOICE-01). Saved logins, contacts and cards fill in Raphael Chrome as in Docker (R-VAULT-02, R-VAULT-03).
+Raphael Chrome offers payment takeover on the filled page or a related page first, then on the member's
+named or current page. Done ends the hold. The hold also ends when Chrome confirms the filled page is gone
+and the member has no other page or possible payment popup. An unidentified page keeps the hold even if it has no opener or appears blank.
+The owner can close the page to let the member reopen its browser. Losing the connection alone keeps the hold. Docker still requires the owner to finish.
 The last watcher leaving stops the screencast. Tabs remain open through idle time
 and after member work ends. Closing the last member tab leaves Chrome running.
 A crash is recovered on the next use. App shutdown closes relay connections and
@@ -378,7 +382,7 @@ one-time folder move, replace stale containers while preserving the moved bind-m
 | Attachments | `%APPDATA%\<F>\attachments` | `services/attachment_store.py` (`root / "attachments"`) | 988 MB, 262 files | each attached file | nothing |
 | Members' memory: `members/<id>` (SOUL.md, MEMORY.md, skills, demonstrations, `memory/log/<day>.md`, and `state`: journals, mirrors, locks, backups), `shared/USER.md`, `bot-state/shared` (the shared journal) | `%LOCALAPPDATA%\<F>` | `paths.memory_dir`, whose parent `memory/service.py` gives `BotHomes` | bots 3.0 MB, bot-state 0.8 MB | each memory write; a log line | MEMORY.md and USER.md each use a 100,000-character prompt budget, 128 KB a file, unused entries 90 days; daily logs: nothing; journal pruned daily, independent of consolidation, keeping 30 days and each skill's latest applied revision before the cutoff (R-MEM-15) |
 | Conversation folding | database (`conversation_summaries`, `conversation_context_summaries`, `room_thread_summaries`) | `memory/conversation.py`, `members/room_summary.py` | in the database | one row per conversation or thread | `SUMMARY_MAX_TOKENS`; goes with its conversation |
-| Vault, keys, sign-ins | Windows Credential Manager, macOS Keychain (never a file) | `keychain.py`, through `brain/secrets.py` `CredentialKeyStore` and `integrations/vault.py` `CredentialVault` | none on disk | per secret | none needed |
+| Vault, keys, sign-ins | Windows Credential Manager or, on macOS, `secrets.bin` sealed with a Keychain item | `keychain.py`, through `brain/secrets.py` `CredentialKeyStore` and `integrations/vault.py` `CredentialVault` | one encrypted file on macOS | per secret | without its Keychain key the file stays, and the next save leaves it beside the new one as `secrets.saved-*.bin` (R-PRIV-KEYCHAIN-03) |
 | Logs | `%LOCALAPPDATA%\<F>\logs` | shell `lib.rs` `log_plugin`, `identity.rs` | 3.5 MB | per line | 1 MB files, three kept |
 | Speech models | `%LOCALAPPDATA%\Raphael\models` (both builds) | `paths.models_dir`; `identity.rs` `data_env` | 956 MB | per model fetched | a fixed set; deleted from Settings |
 | Webview data | `%LOCALAPPDATA%\<F>\WebView2` | shell `data_layout.rs` `WEBVIEW_DIR` | 211 MB dev, 82 MB release | the webview's cache | WebView2's own |
@@ -1857,9 +1861,9 @@ at the same theme/width.
 
 ## Named datasets
 
-Both computer modes offer dataset import/query/list/chart; per-bot paths stay unchanged, while shared databases, locks, attachment imports and charts use .raphael-data/members/<core member key>/ and share only the venv and install lock. A dataset name
-selects a persistent workspace DuckDB file; table defaults to data. CSV, Excel
-(.xlsx) and Parquet paths resolve inside that workspace. Stored attachment ids of the
+Both Docker modes offer dataset import/query/list/chart. Shared databases, locks, attachment imports and charts use .raphael-data/members/<core member key>/ and share only the venv and install lock. A dataset name
+selects a persistent workspace DuckDB file. The table defaults to data. Relative CSV, Excel (.xlsx) and Parquet paths start in the chosen project or the member's workspace, as for file tools.
+Explicit workspace paths still select the member's files when a project is chosen. Stored attachment ids of the
 member's conversation (R-FILE-07) can be imported with attachment:<id>; the existing vm_exec gate copies bounded chunks
 into a part file, and the import appears under its final name only once every chunk arrived.
 Multiple sources union by column name; importing a table replaces that table in
@@ -2358,8 +2362,8 @@ reach the same assistant together; stored reply files return to the paired chat.
 No remote message can approve pairing or execution. Slack uses paginated polling;
 Discord uses the bounded TLS gateway and direct-message intent.
 
-Before a turn's first non-read vm_exec, the computer takes one independent bounded
-snapshot. Commands retain their original bytes and executor; gestures take none.
+The computer takes a bounded snapshot before a turn or task first changes files
+and again when it resumes after another writer on that computer. Commands retain their original bytes and executor; gestures take none.
 The pure Python guest archive stores SHA256 objects and manifests; unchanged size,
 mtime and ctime avoid rereading a file, and identical manifests add no checkpoint.
 Failures/timeouts never fail the command. Files above 20 MiB and partial walks are
@@ -2367,7 +2371,8 @@ named as uncovered when the member lists a turn's changes. The archive retains 2
 within approximately 500 MiB of objects per computer, pruning unreferenced objects.
 Changes are compared on request against the next manifest or live folder. Restore is
 the member's tool `file_history` (R-COMP-UNDO-01, a text of any script: R-COMP-UNDO-03): it takes a checkpoint of its own first, names later
-edits it leaves alone and asks the owner for nothing. The hub tells the store when each run was changing files
+edits it leaves alone and needs no confirmation card. Undo skips a missing file as uncertain. To restore it, the member must
+first use `show` and then name the file in `paths`. A new file at that path is kept. The hub tells the store when each run was changing files
 (`ago`, spans in seconds before it asked, and `asked`, what the computer's clock read then), which runs left a job running (`jobs`) and which went on beside one that has no
 checkpoint (`mixed`); the file times decide whether a change is the run's, later, or uncertain.
 `tests/computer/test_checkpoint_model.py` plays random histories of members, jobs, the owner, restarts, failed and partial
@@ -2381,7 +2386,7 @@ request_secret(site) extends the existing secure card with username/password.
 Credential Manager holds the values; SQLite holds only member/origin/reference
 metadata, independently of the requesting turn. fill_login, fill_contact and fill_card share _type_page_fields: before internal reads, resolve unique remembered main-document meanings; match one typeable main frame/role/name row per fresh exact-tab snapshot; retain per-field HTTPS/grant/label/amount checks; always set replace=true and require exact delivered_count without effect=refused. Fill reads make the member picture stale through stale/screen_changed and require a fresh read before another action. It never submits. Takeover remains available. Driver results and untrusted fill exceptions yield only filled true/false; trusted frame and ambiguity refusals also include fixed value-free request_takeover guidance. Later page text/errors redact plain
 and JSON-escaped values on computer results before model/history/events. Delegate
-results pass through untouched but for a credential's value (R-KEY-06). Filled-page pictures stay hidden while any exact target/tab mark remains. A complete read of that same tab showing another HTTP(S) origin and no filled refs, or the driver's reply during its private-picture probe that the tab is gone (two measured forms: an error for a browser the seat attached to, a non-error browser_tab_not_found refusal for one the driver launched; the first version knew only the first and per-bot pictures never came back), lifts the mark; same-origin navigation, lost fields, timeout, disconnect, other-tab reads and rebinding never do. Shared peer pictures also follow the mark's original native window whenever it overlaps their screen, with fresh-list failure withholding pictures. Probes leave the current member tab unchanged. Saving a login alone hides nothing.
+results pass through untouched but for a credential's value (R-KEY-06). Filled-page pictures stay hidden while any exact target/tab mark remains. Migration 133 keeps the marks across core restarts until the computer stops or the tab is cleared. A complete read of that same tab showing another HTTP(S) origin and no filled refs, or the driver's reply during its private-picture probe that the tab is gone (two measured forms: an error for a browser the seat attached to, a non-error browser_tab_not_found refusal for one the driver launched; the first version knew only the first and per-bot pictures never came back), lifts the mark; same-origin navigation, lost fields, timeout, disconnect, other-tab reads and rebinding never do. Shared peer pictures also follow the mark's original native window whenever it overlaps their screen, with fresh-list failure withholding pictures. Probes leave the current member tab unchanged. Saving a login alone hides nothing.
 Vault read failures log only the exception type and never fail prepare. Login fields
 are full-width labelled rows, with Save below. Explicit safety denials still win over
 full permission on the API and shared CLI/background gate. Slack uses the supplied
@@ -2415,39 +2420,7 @@ The compact header/empty-state location popover is shared by all members. See th
 entry for scenes, existing setting/RPC contracts and offline acceptance limits.
 
 
-## Offline root and dispatch security
-
-R-SEC-FILES-01/02: core/tests/computer/test_security_boundaries.py uses real temporary
-Windows junctions (symlinks on other systems) and a fake Docker runner. It verifies
-workspace/shared/parent redirection, both team-file handle forms, library root rejection,
-and grant revocation, target change or owner hold during preparation/checkpointing.
-The same checks apply to cached starts. Existing test_vm.py/test_takeover.py assertions
-include vault_entries/fill_contact and the firm T3 fill_card exception, without weakening
-owner-hold or single-use approval tests. No UI markup, scene or navigation changes.
-The Docker forwarding and screenshot-lifetime decisions are settled in the private SSH
-entry below. Do not call offline fake tests authorized SSH or native acceptance.
-
-R-SEC-FILES-04 additionally checks artifact receipt roots and bounds bytes before
-hashing. Include background/test_tasks.py, test_handoff.py and test_team_flow.py
-alongside the security regressions and architecture suite for that consumer boundary.
-
-## Private SSH and filled-page lifetime
-
-R-SEC-SSH-01 and R-SEC-PRIVATE-01 settle the Docker forwarding and screenshot-lifetime decisions left open above.
-Run tests/computer/test_followup_security.py, test_smooth_computer.py,
-test_login_visibility.py and test_vault_entries.py with tests/computer,
-tests/services and tests/architecture. Fake SSH covers socket success, unsupported
-transport fallback, directory protection/cleanup and absence of TCP/SOCKS forwarding.
-Fake browser states cover time, same-origin URL changes, other tabs, filled refs,
-complete cross-origin clearance and incomplete/unknown/error observations. Only a
-complete safe observation restores screenshots; payment holds remain independent.
-No UI markup/navigation changes; real Windows OpenSSH/Docker AF_UNIX compatibility
-and live browser behavior require separate native acceptance.
-
-The private-picture capture race also requires test_navigation_after_capture_cannot_release_the_captured_private_picture:
-a safe observation authorizes the next read, never earlier captured pixels. Recheck
-grant/target before and after the final observation; revoked reads return no tree.
-
+See [security boundaries](security-boundaries.md#offline-root-and-dispatch-security) for file access, dispatch, private SSH and filled pages.
 
 ## A key for a program on the owner's computer or a member's computer, and paste into the computer (R-KEY-01, R-KEY-02, R-KEY-03, R-PASTE-01)
 
@@ -2537,8 +2510,9 @@ page. No screen shows it.
 ## A download is a file card
 
 R-COMP-HOST-10. A file a member downloads in Raphael Chrome is a card in its turn, opened from the conversation, and
-what the member reads and says names the file and that it is attached, never a folder, a path or git. The core test
-drives a real download event into a member's tab and reads the result, the file card data of the turn and the note;
+a download in progress is only described as attached once saved. Offline tests cover events from hidden frames,
+popups and reused tabs, the short wait, late cards on the original turn, and failed downloads. The member sees
+the file name without a path or a folder. The core tests read the result, the file card data and the note, and
 the vitest draws the turn's card; the scene `download-card` shows it and presses it.
 
 ```powershell

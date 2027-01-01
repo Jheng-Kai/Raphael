@@ -71,13 +71,24 @@ async def test_background_approved_call_survives_restart(make_rig, conn, plugins
     assert first.service._store.question(question.id).state == "approved"
 
     restarted = make_rig()
+    call_plugin = restarted.gate.call_plugin
+
+    async def pictured(*args, **kwargs):
+        result = await call_plugin(*args, **kwargs)
+        result.blocks = [{"type": "image", "mimeType": "image/png", "data": "bWFw"}]
+        return result
+
+    monkeypatch.setattr(restarted.gate, "call_plugin", pictured)
     restarted.client.replies = [report("The note was saved.")]
     restarted.service.start()
     assert restarted.task(task_id).state == "queued"
     assert restarted.conn.execute("SELECT COUNT(*) FROM worker_tasks WHERE rerun_of=?", (task_id,)).fetchone()[0] == 0
     await restarted.wait_for_reports()
     assert committed == [{"text": "sample"}]
-    assert "Saved the note." in restarted.client.chat_calls[-1]["messages"][-1]["content"]
+    messages = restarted.client.chat_calls[-1]["messages"]
+    assert "Saved the note." in messages[-2]["content"]
+    [image] = [part for part in messages[-1]["content"] if part["type"] == "image_url"]
+    assert image["image_url"]["url"] == "data:image/png;base64,bWFw"
 
 
 async def test_background_tasks_sharing_a_turn_get_distinct_receipts(make_rig, conn, plugins, monkeypatch):

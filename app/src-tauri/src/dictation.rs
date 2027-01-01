@@ -173,6 +173,7 @@ struct AgentQuestion<'a> {
 }
 
 pub trait Desk: Send + Sync {
+    fn dictation_active(&self) -> bool;
     fn ask_typed(
         &self,
         text: &str,
@@ -229,6 +230,7 @@ struct State {
     composer: Option<VoiceBox>,
     started_ms: u64,
     paste_generation: u64,
+    pastes: usize,
     shown: Vec<Notice>,
     down_noticed: bool,
     media: MediaHold,
@@ -240,7 +242,31 @@ struct State {
 
 type TypedTurns = Arc<Mutex<BTreeMap<String, Arc<Mutex<State>>>>>;
 
+struct ActivePaste(Arc<Mutex<State>>);
+
+impl ActivePaste {
+    fn begin(state: &Arc<Mutex<State>>) -> Self {
+        lock(state).pastes += 1;
+        Self(state.clone())
+    }
+}
+
+impl Drop for ActivePaste {
+    fn drop(&mut self) {
+        lock(&self.0).pastes -= 1;
+    }
+}
+
 impl State {
+    fn dictating(&self) -> bool {
+        self.phase != Phase::Idle
+            && (self.agent.is_none()
+                || matches!(
+                    self.agent,
+                    Some(AgentStage::Listening | AgentStage::Transcribing)
+                ))
+    }
+
     fn kind(&self) -> Option<Kind> {
         self.session.as_ref().map(|session| session.kind)
     }
@@ -349,6 +375,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 composer: None,
                 started_ms: 0,
                 paste_generation: 0,
+                pastes: 0,
                 shown: Vec::new(),
                 down_noticed: false,
                 media: MediaHold::default(),
@@ -381,13 +408,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     }
 
     fn cancels_immediately(&self) -> bool {
-        let state = lock(&self.state);
-        state.phase != Phase::Idle
-            && (state.agent.is_none()
-                || matches!(
-                    state.agent,
-                    Some(AgentStage::Listening | AgentStage::Transcribing)
-                ))
+        lock(&self.state).dictating()
     }
 
     fn app_in_front(&self) -> bool {
@@ -1269,6 +1290,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     ) -> Option<PasteDelivery> {
         let this = self.clone();
         let session = session.map(str::to_owned);
+        let paste = ActivePaste::begin(&self.state);
         let delivered = tokio::task::spawn_blocking(move || {
             if paste_generation
                 .is_some_and(|generation| lock(&this.state).paste_generation != generation)
@@ -1290,7 +1312,18 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     return None;
                 }
             }
-            Some(this.paster.deliver_with_receipt(&text, destination))
+            let mut delivery = this.paster.deliver_with_receipt(&text, destination);
+            if let Some(receipt) = delivery.receipt.as_mut()
+                && let Some(read) = receipt.read.take()
+            {
+                let restored = receipt.until_read();
+                tokio::task::spawn_blocking(move || {
+                    let _ = read.recv();
+                    drop(paste);
+                    drop(restored);
+                });
+            }
+            Some(delivery)
         })
         .await;
         match delivered {
@@ -1891,6 +1924,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
 impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> Desk
     for DictationController<C, O, P, S>
 {
+    fn dictation_active(&self) -> bool {
+        let state = lock(&self.state);
+        state.dictating() || state.pastes > 0
+    }
+
     fn ask_typed(
         &self,
         text: &str,
@@ -2408,6 +2446,7 @@ mod app {
 #[cfg(test)]
 mod tests {
     mod asked;
+    mod delivery;
     mod microphone;
     mod voice_draft;
 
@@ -3748,56 +3787,6 @@ mod tests {
         assert_eq!(c.paster().delivered(), vec!["前半段"]);
         ends_with_notice(&c, INCOMPLETE.zh);
         assert_eq!(c.phase(), Phase::Idle);
-    }
-
-    #[tokio::test]
-    async fn a_gap_and_its_post_paste_notice_use_the_dictation_language() {
-        for (language, text, expected) in [
-            (
-                "zh-TW",
-                "前文（這段沒有聽清楚）後文",
-                "《否。部分語音無法辨識，文字已標示缺漏。》",
-            ),
-            (
-                "ja",
-                "前文（この部分は聞き取れませんでした）後文",
-                "《否。一部の音声を認識できませんでした。欠落箇所を表示しました。》",
-            ),
-            (
-                "en",
-                "Before (this part was not heard) after",
-                "《Negative. Some speech could not be transcribed. Gaps are marked in the text.》",
-            ),
-        ] {
-            let (core, gate) = FakeCore::with(
-                "dictation.stop",
-                json!({
-                    "text": text, "incomplete": true, "ui_language": language,
-                }),
-            )
-            .gated("dictation.stop");
-            let (paster, paste_entered, paste_release) = FakePaster::pasting("notepad.exe").gated();
-            let c = controller(core, paster);
-            c.language().set(language);
-            run(&c, HotkeyEvent::DictationDown, 0).await;
-            assert_eq!(
-                c.core().call_params("dictation.start")["ui_language"],
-                language
-            );
-            let task = c.on_hotkey(HotkeyEvent::DictationUp, 900).unwrap();
-            settle().await;
-            assert_eq!(c.core().count("dictation.stop"), 1);
-            assert!(c.paster().delivered().is_empty());
-            assert!(!c.overlay().events().contains(&notice(expected)));
-            c.language().set(if language == "en" { "ja" } else { "en" });
-            gate.notify_one();
-            paste_entered.notified().await;
-            assert!(!c.overlay().events().contains(&notice(expected)));
-            paste_release.send(()).unwrap();
-            task.await.unwrap();
-            assert_eq!(c.paster().delivered(), vec![text]);
-            ends_with_notice(&c, expected);
-        }
     }
 
     #[tokio::test]

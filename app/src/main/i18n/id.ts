@@ -1,3 +1,6 @@
+import { accountId } from "./account-catalogs";
+import { skillEditsId } from "./skill-edit-catalogs";
+import { updateId } from "./update-catalogs";
 import { proactiveId } from "./proactive-catalogs";
 import { rewindId } from "./rewind-catalogs";
 import { permissionId } from "./permission-catalogs";
@@ -183,14 +186,9 @@ export const id = {
   "desktop.dockerReady": "Docker Desktop siap",
   "desktop.sendFile": "Kirim file ke komputer",
   "desktop.filePlaced": "Disimpan di folder team komputer: {p0}",
-  "update.found": "Versi baru {p0}",
-  "update.checking": "Memeriksa pembaruan…",
-  "update.current": "Tidak ada pembaruan tersedia",
-  "update.downloading": "Mengunduh dan memverifikasi pembaruan…",
-  "update.restart": "Mulai ulang untuk memperbarui",
-  "update.updating": "Memperbarui",
-  "update.now": "Perbarui",
-  "update.toLatest": "Memperbarui ke versi terbaru…",
+  ...accountId,
+  ...skillEditsId,
+  ...updateId,
   "desktop.update": "Perbarui",
   "members.setUp": "Siapkan",
   "chat.ask.setupTelegram": "Bantu saya menyiapkan Telegram",
@@ -216,13 +214,6 @@ export const id = {
   "services.why.pdfOpenrouter": "Pengenalan teks OpenRouter juga membaca pindaian dengan baik; biaya per halaman.",
   "services.why.visionSame": "Model tiap anggota membaca gambarnya sendiri; jika tidak bisa, model jawaban yang membacanya, atau pilih model lain di sini.",
   "services.why.visionModel": "Model ini membaca gambar hanya untuk anggota yang modelnya tidak bisa.",
-  "update.openReleases": "Buka halaman rilis",
-  "update.waiting": "Pembaruan dimulai setelah anggota selesai",
-  "update.cancel": "Batalkan pembaruan",
-  "update.unavailable": "Pembaruan tidak tersedia di versi ini",
-  "update.versionError": "Versi bertanda tangan tidak cocok. Pembaruan lama atau yang diputar ulang ditolak",
-  "update.signatureError": "Tanda tangan pembaruan tidak valid atau telah diubah. Pemasangan ditolak",
-  "update.feedError": "Tidak dapat memeriksa pembaruan. Coba lagi nanti",
   "conn.audit.error": "Gagal",
   "conn.acct.failed": "Gagal",
   "zone.title": "Zona waktu",
@@ -541,7 +532,7 @@ export const id = {
   "missing.docker": "Komputer memerlukan Docker Desktop. Unduh dan pasang dari tab Komputer.",
   "missing.hidden": "Karakter dan grup yang disembunyikan tidak bisa dibaca sekarang. Jika masih gagal, mulai ulang Raphael.",
   "missing.routines": "Rutinitas tidak bisa dibaca sekarang. Buka lagi detailnya lalu coba lagi.",
-  "missing.startup": "Raphael gagal menyelesaikan startup sehingga pengaturan tidak tersedia. Tutup jendela dan mulai ulang; laporkan jika berlanjut.",
+  "missing.startup": "Raphael gagal dimulai sehingga pengaturan tidak dapat dibuka.",
   "missing.newerDatabase": "Data ini dibuat oleh versi Raphael yang lebih baru. Perbarui Raphael untuk membukanya.",
   "missing.databaseRecovery": "Raphael tidak dapat membuka datanya. Tutup Raphael sebelum memindahkan atau memulihkan berkas.",
   "missing.databaseRecoveryPath": "Berkas basis data: {p0}",

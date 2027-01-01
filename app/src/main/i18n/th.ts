@@ -1,3 +1,6 @@
+import { accountTh } from "./account-catalogs";
+import { skillEditsTh } from "./skill-edit-catalogs";
+import { updateTh } from "./update-catalogs";
 import { proactiveTh } from "./proactive-catalogs";
 import { rewindTh } from "./rewind-catalogs";
 import { permissionTh } from "./permission-catalogs";
@@ -183,14 +186,9 @@ export const th = {
   "desktop.dockerReady": "Docker Desktop พร้อมแล้ว",
   "desktop.sendFile": "ส่งไฟล์ไปยังคอมพิวเตอร์",
   "desktop.filePlaced": "ใส่ไว้ในโฟลเดอร์ team ของคอมพิวเตอร์แล้ว: {p0}",
-  "update.found": "เวอร์ชันใหม่ {p0}",
-  "update.checking": "กำลังตรวจหาการอัปเดต…",
-  "update.current": "ไม่มีการอัปเดต",
-  "update.downloading": "กำลังดาวน์โหลดและตรวจสอบการอัปเดต…",
-  "update.restart": "เริ่มใหม่เพื่ออัปเดต",
-  "update.updating": "กำลังอัปเดต",
-  "update.now": "อัปเดต",
-  "update.toLatest": "กำลังอัปเดตเป็นเวอร์ชันล่าสุด…",
+  ...accountTh,
+  ...skillEditsTh,
+  ...updateTh,
   "desktop.update": "อัปเดต",
   "members.setUp": "ตั้งค่า",
   "chat.ask.setupTelegram": "ช่วยตั้งค่า Telegram ให้ฉัน",
@@ -216,13 +214,6 @@ export const th = {
   "services.why.pdfOpenrouter": "การรู้จำข้อความของ OpenRouter อ่านไฟล์สแกนได้ดี คิดค่าบริการต่อหน้า",
   "services.why.visionSame": "โมเดลของสมาชิกอ่านภาพเอง หากอ่านไม่ได้ โมเดลตอบจะอ่านแทน หรือเลือกโมเดลอื่นที่นี่",
   "services.why.visionModel": "โมเดลนี้อ่านภาพเฉพาะให้สมาชิกที่โมเดลของตัวเองอ่านไม่ได้",
-  "update.openReleases": "เปิดหน้าเผยแพร่",
-  "update.waiting": "จะอัปเดตเมื่อสมาชิกทำงานเสร็จ",
-  "update.cancel": "ยกเลิกการอัปเดต",
-  "update.unavailable": "บิลด์นี้ไม่รองรับการอัปเดต",
-  "update.versionError": "เวอร์ชันที่ลงนามไม่ตรงกัน ปฏิเสธการอัปเดตเก่าหรือที่ส่งซ้ำ",
-  "update.signatureError": "การอัปเดตไม่มีลายเซ็นที่ถูกต้องหรือถูกแก้ไข ปฏิเสธการติดตั้ง",
-  "update.feedError": "ตรวจหาการอัปเดตไม่สำเร็จ โปรดลองภายหลัง",
   "conn.audit.error": "ล้มเหลว",
   "conn.acct.failed": "ล้มเหลว",
   "zone.title": "เขตเวลา",
@@ -541,7 +532,7 @@ export const th = {
   "missing.docker": "คอมพิวเตอร์ต้องใช้ Docker Desktop ดาวน์โหลดและติดตั้งได้จากแท็บคอมพิวเตอร์",
   "missing.hidden": "ตอนนี้อ่านตัวละครและกลุ่มที่ซ่อนไว้ไม่ได้ หากยังล้มเหลว ให้รีสตาร์ต Raphael",
   "missing.routines": "ตอนนี้อ่านงานประจำไม่ได้ เปิดรายละเอียดอีกครั้งแล้วลองใหม่",
-  "missing.startup": "Raphael เริ่มไม่สำเร็จจึงใช้การตั้งค่าไม่ได้ ปิดหน้าต่างแล้วเริ่มใหม่ หากยังมีปัญหาให้รายงาน",
+  "missing.startup": "เริ่ม Raphael ไม่สำเร็จ จึงเปิดการตั้งค่าไม่ได้",
   "missing.newerDatabase": "ข้อมูลนี้สร้างด้วย Raphael เวอร์ชันใหม่กว่า โปรดอัปเดต Raphael เพื่อเปิดข้อมูล",
   "missing.databaseRecovery": "Raphael เปิดข้อมูลไม่ได้ โปรดปิด Raphael ก่อนย้ายหรือกู้คืนไฟล์",
   "missing.databaseRecoveryPath": "ไฟล์ฐานข้อมูล: {p0}",
