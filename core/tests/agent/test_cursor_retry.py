@@ -1,3 +1,4 @@
+from harness_kit import message_args
 import pytest
 
 from raphael_core.agent import service
@@ -26,6 +27,7 @@ async def price_replies(rig, child, discarded, *, resume=False, output="stream")
     if output != "result":
         say(PRICE)
     child.packet(type="result", subtype="success", session_id="next", result=discarded + PRICE)
+    child.packet(type="result", subtype="success", session_id="next", result="")
     answer = await typed(rig, "Give the price and terms in separate messages.")
     turn = rig.history.get(answer["turn_id"])
     assert turn.status == "done"
@@ -47,11 +49,11 @@ async def test_a_cursor_replacement_with_only_a_complete_message_ignores_the_com
 
 async def test_a_cursor_resume_keeps_the_earlier_part_of_the_answer(rig, prediction_cli, claude_child):
     terms = "Shipping is included.\n<<<next message>>>\n"
-    assert await price_replies(rig, claude_child, terms, resume=True) == ["Shipping is included.", PRICE]
+    assert await price_replies(rig, claude_child, terms, resume=True) == ["Shipping is included.\n\n" + PRICE]
 
 
-async def test_a_cursor_replacement_with_only_a_result_omits_the_discarded_prefix(rig, prediction_cli, claude_child):
-    assert await price_replies(rig, claude_child, "The price is $90.", output="result") == [PRICE]
+async def test_a_cursor_replacement_with_only_a_result_keeps_its_shared_prefix(rig, prediction_cli, claude_child):
+    assert await price_replies(rig, claude_child, "The price is $90.", output="result") == ["The price is $90." + PRICE]
 
 
 async def stalled(rig, monkeypatch, cli, child, *calls):
@@ -64,14 +66,12 @@ async def stalled(rig, monkeypatch, cli, child, *calls):
         child.packet(type="tool_call", subtype="started", call_id=f"c{number}", tool_call={tool: call})
         call["result"] = result
         child.packet(type="tool_call", subtype="completed", call_id=f"c{number}", tool_call={tool: call})
-    create = drivers.Child
+    async def launch(process):
+        if len(child.commands) > 1:
+            await next(iter(rig.service._cli_loops))._tool("answer", "send_message", message_args("Recovered."))
+            child.packet(type="result", subtype="success", session_id="next", result="")
 
-    def launch(*args, **kwargs):
-        if child.commands:
-            child.packet(type="result", subtype="success", session_id="next", result="Recovered.")
-        return create(*args, **kwargs)
-
-    monkeypatch.setattr(drivers, "Child", launch)
+    monkeypatch.setattr(drivers.Child, "start", launch)
     answer = await typed(rig, "Summarize the notes.")
     return len(child.commands), answer["text"]
 

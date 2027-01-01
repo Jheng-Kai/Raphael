@@ -253,6 +253,15 @@ if mode == "silent_exit":
 send({"type": "system", "subtype": "init", "apiKeySource": "login", "cwd": os.getcwd(), "session_id": "next",
       "model": "Claude 4.5 Sonnet", "permissionMode": "default"})
 send({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": args[-1]}]}, "session_id": "next"})
+if mode in ("replacement", "similar"):
+    say("Use the ")
+    send({"type": "retry", "subtype": "starting", "is_resume": False})
+    if mode == "replacement":
+        say("Go east.", stamp=False)
+        result("Use the Go east.")
+    else:
+        result("Use the green path.")
+    sys.exit(0)
 if mode == "retry":
     say("Partial")
     say("Partial")
@@ -335,11 +344,17 @@ async def test_cursor_streams_its_answer_tools_session_and_usage_with_only_rapha
     assert all("PRIVATE-REASONING" not in event.text for event in events)
 
 
+@pytest.mark.parametrize("mode,expected", [("replacement", "Go east."), ("similar", "Use the green path.")])
+async def test_a_retry_uses_the_replacement_without_trimming_a_shared_start(tmp_path, mode, expected):
+    driver, _ = cursor_driver(tmp_path, mode)
+    events = await run(driver)
+    assert events[-1] == Event("final", expected)
+
+
 async def test_a_cursor_retry_drops_the_words_of_the_attempt_it_replaced(tmp_path):
     driver, _ = cursor_driver(tmp_path, "retry")
     events = await run(driver)
-    assert [event for event in events if event.kind in ("retry", "message")] == [
-        Event("retry"), Event("message", "Fresh", {"id": None})]
+    assert [event.text for event in events if event.kind == "message"] == ["Fresh"]
     assert events[-1] == Event("final", "Fresh")
 
 
