@@ -38,6 +38,7 @@ const places: Record<string, Place> = {
   "providers.ts › p.pv-test-status.note.is-error": "dialog",
   "providers.ts › span.d.is-failed": "row",
   "safety-rules.ts › note()": "card",
+  "services.ts › p.svc-tested.err": "card",
   "shortcut-editor.ts › p.kd-error": "dialog",
   "skill-library.ts › p.d.skl-empty": "list's place",
   "skill-library.ts › p.skl-error": "dialog",

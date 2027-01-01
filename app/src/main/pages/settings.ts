@@ -223,7 +223,7 @@ export function createSettings(app: AppContext): SettingsPage {
     askInChat(RAPHAEL_ID, "import-skill", "", { words, attachments });
     return true;
   });
-  const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), brain: () => brain, changeSetting: async (key, value) => { await changeBrain(key, value); } });
+  const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), keychainAsked: refused => { keychainRefused = refused; }, brain: () => brain, changeSetting: async (key, value) => { await changeBrain(key, value); } });
   const cliBrains = createCliBrains({ visible: () => visible, redraw: () => render() });
   const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
     directoryLead: role => cliDirectoryHTML(cliBrains.view(), role), keychainAsked: refused => { keychainRefused = refused; } });

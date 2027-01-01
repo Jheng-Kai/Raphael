@@ -21,7 +21,9 @@ const BROKEN_FILE = /^(?:Invalid params: )?(?:attachments \((?:data|type|name)\)
 
 export function backendMessage(text: string): string {
   if (text === "Invalid params: duplicate group name") return t("members.groupNameTaken");
-  if (text === "the message could not be saved") return t("card.keyVault");
+  if (text === "the message could not be saved" || text === "The key could not be stored") return t("card.keyVault");
+  if (text === "The key could not be removed") return t("brains.rowFailed");
+  if (text.startsWith("Invalid params: key must be a key (")) return t("card.keyInvalid");
   if (text === "Invalid params: attachments (count)") return t("backend.attachTooMany");
   if (text === "Invalid params: attachments (size)") return t("skillLib.tooLarge");
   if (BROKEN_FILE.test(text)) return t("backend.attachBroken");

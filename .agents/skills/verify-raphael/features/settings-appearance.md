@@ -2,7 +2,8 @@
 
 R-PASSWORD-01. While a password is saving, check that the eye button is disabled and skipped by Tab. After a failed save the same button can show and hide the draft.
 
-R-SERVICE-KEY-01. Replace a service key and delay the save. Cancel is disabled until the write returns. A refusal retains the replacement.
+R-SERVICE-KEY-01. Replace a service key and delay the save. Cancel is disabled until the write returns. A refusal retains the replacement
+and says its cause under the key's row, in the card; a Keychain refusal there has `keychain.askAgain`, which saves the same key.
 
 R-UI-61. Open and refresh the time zone menu twice in one hour. Check the automatic offset against the detected zone, then check a daylight transition at the next hour.
 
