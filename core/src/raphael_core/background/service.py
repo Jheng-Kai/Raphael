@@ -82,7 +82,7 @@ from ..worker.guards import neutralize, wrap_untrusted
 from ..worker.loop import WAITING as PAUSED_KIND
 from .brief import BRIEF_WINDOW_MS, TaskBrief, ToolUse
 from .host import WorkerCrashed, WorkerHost, WorkerStopped, WorkerUnavailable
-from .run import NOT_MADE_WHILE_WAITING, MemoryReader, RunLimits, TaskRun, Waiting
+from .run import MemoryReader, RunLimits, TaskRun, Waiting, continued
 from .routine_report import report_lines
 from .routine_words import ROOM_SKIPPED
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
@@ -209,30 +209,6 @@ class _Paused:
     answer: tuple[bool, Approval | None] | None = None
     expired: bool = False
     carrier: asyncio.Future | None = None
-
-
-def continued(messages: Sequence[dict], waiting_call: str, content: str) -> list[dict]:
-    out = [dict(message) for message in messages]
-    last = next(
-        (n for n in range(len(out) - 1, -1, -1) if out[n].get("role") == "assistant"), None
-    )
-    if last is None:
-        return out
-    answered = {m.get("tool_call_id") for m in out[last + 1 :] if m.get("role") == "tool"}
-    for call in out[last].get("tool_calls") or []:
-        call_id = call.get("id") if isinstance(call, dict) else None
-        if not isinstance(call_id, str) or call_id in answered:
-            continue
-        function = call.get("function") if isinstance(call.get("function"), dict) else {}
-        name = str(function.get("name", ""))
-        text = (
-            content
-            if call_id == waiting_call
-            else wrap_untrusted(name, NOT_MADE_WHILE_WAITING, ok=False)
-        )
-        insert = next((i for i in range(last + 1, len(out)) if out[i].get("role") == "user"), len(out))
-        out.insert(insert, {"role": "tool", "tool_call_id": call_id, "content": text})
-    return out
 
 
 def _is_builtin(step: Step) -> bool:
@@ -2403,6 +2379,14 @@ class BackgroundService(Alarms):
             question = self._store.question(saved["question"])
             current = self._gate.tier_now(ref.key, waiting.arguments)
             effect = Effect(task.turn_id, waiting.receipt_id, f"{ref.server}/{ref.name}", saved["digest"], task.id)
+            messages = [
+                {"role": "system", "content": spec["system"]},
+                {"role": "user", "content": spec["user"]},
+                {"role": "assistant", "content": None, "tool_calls": [
+                    {"id": waiting.call_id, "type": "function",
+                     "function": {"name": waiting.alias, "arguments": json.dumps(waiting.arguments)}},
+                ]},
+            ]
             previous = self._effects.previous(effect)
             if previous is not None:
                 content = self._effects.result(effect) or result_text(waiting.alias, ToolOutcome(previous == ResultClass.DONE,
@@ -2417,17 +2401,11 @@ class BackgroundService(Alarms):
                 content = result_text(waiting.alias, outcome)
             else:
                 approval = self._questions.restore_approval(question.id, action, saved["digest"])
-                content = await run.answer_call(waiting, approval, action)
+                messages = await run.continue_call(messages, waiting, approval, action)
+                self._store.clear_tool_approval(task.id)
+                return self._restore_steers(task.turn_id, messages)
             self._store.clear_tool_approval(task.id)
-            return self._restore_steers(task.turn_id, [
-                {"role": "system", "content": spec["system"]},
-                {"role": "user", "content": spec["user"]},
-                {"role": "assistant", "content": None, "tool_calls": [
-                    {"id": waiting.call_id, "type": "function",
-                     "function": {"name": waiting.alias, "arguments": json.dumps(waiting.arguments)}},
-                ]},
-                {"role": "tool", "tool_call_id": waiting.call_id, "content": content},
-            ])
+            return self._restore_steers(task.turn_id, continued(messages, waiting.call_id, content))
 
         await self._carry_approval(task, run, spec, prepare)
 
@@ -2492,9 +2470,9 @@ class BackgroundService(Alarms):
 
         async def prepare() -> list[dict]:
             action = paused.pending.action if approved else None
-            content = await run.answer_call(paused.waiting, approval, action, expired=paused.expired)
+            messages = await run.continue_call(paused.messages, paused.waiting, approval, action, expired=paused.expired)
             self._store.clear_tool_approval(task.id)
-            return continued(paused.messages, paused.waiting.call_id, content)
+            return messages
 
         logger.info("Background task %d goes on: approved=%s", task.id, approved)
         await self._carry(task, run, spec, prepare)

@@ -24,7 +24,7 @@ from ..agent.plugins import SAID_WHOLE, PluginResult
 from ..agent.chat_messages import SEND, Delivery
 from ..agent.persona import PREFIXES
 from ..agent.progress_updates import OwnerHandover, ProgressUpdates
-from ..worker.guards import argument_refusal, neutralize, schema_of
+from ..worker.guards import argument_refusal, neutralize, schema_of, wrap_untrusted
 from ..brain.prompt_cache import cache_options
 from ..agent.steps import reason_of
 from ..agent.policy import Action, Approval, NotApproved, Tier, UnknownTool
@@ -53,6 +53,7 @@ from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
 from ..brain.windows import remember
 from ..worker.context import CONTEXT_OVERFLOW, SummaryCut, is_context_overflow, provider_window, reply_reserve, smaller_output, tool_tokens
+from ..worker.loop import image_parts, with_screenshots
 from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, Stop, ToolOutcome, name_calls, remaining_output, preserve_result, result_text
 from ..worker.makeup import prompt_parts, text_parts
 from ..worker.stall_guards import LENGTH, PAUSE
@@ -208,6 +209,35 @@ class Waiting:
     @property
     def live(self):
         return None if self.screening.descriptor is None else self.screening.descriptor.tool
+
+
+def continued(messages: Sequence[dict], waiting_call: str, content: str, *, images=()) -> list[dict]:
+    out = [dict(message) for message in messages]
+    last = next(
+        (n for n in range(len(out) - 1, -1, -1) if out[n].get("role") == "assistant"), None
+    )
+    if last is None:
+        return out
+    waiting_name = None
+    answered = {m.get("tool_call_id") for m in out[last + 1 :] if m.get("role") == "tool"}
+    for call in out[last].get("tool_calls") or []:
+        call_id = call.get("id") if isinstance(call, dict) else None
+        if not isinstance(call_id, str) or call_id in answered:
+            continue
+        function = call.get("function") if isinstance(call.get("function"), dict) else {}
+        name = str(function.get("name", ""))
+        if call_id == waiting_call:
+            waiting_name = name
+        text = (
+            content
+            if call_id == waiting_call
+            else wrap_untrusted(name, NOT_MADE_WHILE_WAITING, ok=False)
+        )
+        insert = next((i for i in range(last + 1, len(out)) if out[i].get("role") == "user"), len(out))
+        out.insert(insert, {"role": "tool", "tool_call_id": call_id, "content": text})
+    if images and waiting_name is not None:
+        return with_screenshots(out, [(waiting_call, waiting_name, images)], batch_start=last)
+    return out
 
 
 class TaskRun:
@@ -986,7 +1016,7 @@ class TaskRun:
             return ToolOutcome(result.ok, result.kind, result.text, result.truncated,
                                instruction=result.text if result.kind in SAID_WHOLE else "",
                                result_class=terminal, effect_tool=f"{ref.server}/{ref.name}",
-                               context_limit=result.context_limit, file_preview=result.file_preview)
+                               blocks=result.blocks, context_limit=result.context_limit, file_preview=result.file_preview)
         text = "" if result.data is None and not result.ok else json.dumps(result.shown, ensure_ascii=False)
         return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "", note=result.note, handed_over=result.handed_over,
                            result_class=terminal, effect_tool=ref.name, file_preview=result.file_preview)
@@ -1228,6 +1258,11 @@ class TaskRun:
             with self.scope(), background_management(task.member_id if task else 0):
                 outcome = await self._answered_call(waiting, approval, action, status, expired=expired)
                 return outcome if typed else result_text(waiting.alias, outcome, self._result_window())
+
+    async def continue_call(self, messages, waiting, approval, action, *, expired=False):
+        outcome = await self.answer_call(waiting, approval, action, expired=expired, typed=True)
+        text = result_text(waiting.alias, outcome, self._result_window())
+        return continued(messages, waiting.call_id, text, images=image_parts(outcome))
 
     async def _answered_call(self, waiting: Waiting, approval: Approval | None, action: Action | None, status, *, expired: bool = False) -> ToolOutcome:
         ref = waiting.ref

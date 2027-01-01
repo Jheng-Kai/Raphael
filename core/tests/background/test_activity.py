@@ -72,3 +72,31 @@ async def test_batched_activity_preserves_owner_waits_and_colleague_labels(make_
     question = rig.service.owner_questions.open(store.get(child), 'ask_owner', {'question': 'Synthetic choice'})
     assert question['state'] == 'asked'
     assert rig.service._activity_tasks_by_member([colleague.id])[colleague.id][0]['waiting_owner'] == 1
+
+
+async def test_approval_keeps_both_images_in_call_order(make_rig, monkeypatch):
+    from raphael_core.worker.loop import is_computer_image
+
+    rig = make_rig()
+    await rig.plugins.connect(look="T0", note="T2")
+    rig.service._settings.set("action_mode", "direct")
+    call_plugin = rig.gate.call_plugin
+    pictures = iter(["bWFw", "cGxhbg=="])
+
+    async def pictured(*args, **kwargs):
+        result = await call_plugin(*args, **kwargs)
+        if result.ok:
+            result.blocks = [{"type": "image", "mimeType": "image/png", "data": next(pictures)}]
+        return result
+
+    monkeypatch.setattr(rig.gate, "call_plugin", pictured)
+    rig.client.replies = [turn("", [use("Notes__look", {"topic": "one"}, "one"),
+                                    use("Notes__note", {"text": "two"}, "two")]), report("Compared.")]
+    task = rig.submit("Read a picture and save another")
+    await until(lambda: rig.task(task).state == "waiting")
+    [question] = rig.service.waiting_questions()
+    rig.service.answer(task, question["id"], True, answerer=OWNER)
+    await rig.wait_for_reports()
+    [images] = [m for m in rig.client.chat_calls[-1]["messages"] if is_computer_image(m)]
+    assert [part["image_url"]["url"].split(",")[-1] for part in images["content"]
+            if part["type"] == "image_url"] == ["bWFw", "cGxhbg=="]
