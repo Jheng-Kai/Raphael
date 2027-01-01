@@ -186,3 +186,23 @@ async def test_a_failed_pause_save_still_asks_before_the_computer_takes_the_step
     rig.conn.execute("DROP TRIGGER busy")
     done = await rig.confirm(card)
     assert done["status"] == "done" and calls == ["note"]
+
+
+async def test_an_ending_blocked_at_restart_recovers_without_replaying_the_turn(make_rig, client):
+    rig = make_rig()
+    rig.conn.execute("CREATE TEMP TRIGGER blocked BEFORE UPDATE OF status ON agent_turns "
+                     "WHEN OLD.status='running' AND NEW.status!='running' BEGIN SELECT RAISE(ABORT, 'busy'); END")
+    client.chats = [chat("", send("Already said.")), chat("")]
+    result = await typed(rig, "Answer once")
+    await rig.aclose()
+    restarted = Rig(rig.conn, client)
+    try:
+        restarted.service.start()
+        rig.conn.execute("DROP TRIGGER blocked")
+        [turn] = await restarted.turns()
+        assert turn["id"] == result["turn_id"] and turn["status"] == "expired"
+        assert restarted.service._inbox.get(turn["id"])["state"] == "terminal"
+        assert [m["text"] for m in turn["messages"] if m["kind"] == "reply"] == ["Already said."]
+        assert len(client.chat_calls) == 2
+    finally:
+        await restarted.aclose()

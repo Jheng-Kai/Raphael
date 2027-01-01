@@ -39,9 +39,10 @@ class AgentInbox:
         _by_lane(conn)
         self.failed_saves = {}
         self._pending_settlements = {}
+        self._recovering = False
 
     def record_result(self, turn_id, session_id, *, status, **fields):
-        if status in ("running", "confirm"):
+        if status == "running":
             self.history.resolve(turn_id, status=status, **fields)
             return status
         for attempt in range(2):
@@ -49,6 +50,8 @@ class AgentInbox:
                 self.history.resolve(turn_id, status=status, **fields)
                 return status
             except sqlite3.Error as error:
+                if status == "confirm" and attempt:
+                    raise
                 logger.warning("Could not save the turn ending on attempt %d: %s", attempt + 1, type(error).__name__)
         self.fail_save(turn_id, session_id)
         return "error"
@@ -66,6 +69,7 @@ class AgentInbox:
                     (turn_id, session),
                 ).fetchone()
                 if changed:
+                    claim = self.get(turn_id)
                     self.conn.execute(
                         "UPDATE agent_inbox SET state='terminal',outcome='failed',settled_at_ms=?"
                         " WHERE turn_id=? AND state='started' AND boot_id=?",
@@ -74,16 +78,20 @@ class AgentInbox:
         except sqlite3.Error:
             return None
         del self.failed_saves[turn_id]
-        return tuple(changed) if changed else None
+        return lane_of(claim) if changed and claim else None
 
     def retry_failed_saves(self):
         recovered = set()
+        if self._recovering:
+            self.recover()
+            if not self._recovering:
+                recovered.update(self.scopes())
         for turn_id, session in list(self.failed_saves.items()):
             if scope := self._close_failed_turn(turn_id, session):
                 recovered.add(scope)
         for turn_id, (outcome, claim) in list(self._pending_settlements.items()):
             if self.settle(turn_id, outcome, claim=claim):
-                recovered.add((claim["member_id"], claim["conversation_id"]))
+                recovered.add(lane_of(claim))
         return recovered
 
     def find(self, member, conversation, request, chat=None):
@@ -146,6 +154,8 @@ class AgentInbox:
         )
 
     def claim(self, scope, *, aside=()):
+        if self._recovering:
+            return None
         aside = sorted(aside)
         where, args = lane_sql(scope)
         with self.conn:
@@ -207,7 +217,7 @@ class AgentInbox:
                 raise
             logger.warning("Could not settle a finished request: %s", type(error).__name__)
             self._pending_settlements[turn_id] = outcome, {
-                key: claim[key] for key in ("member_id", "conversation_id", "request_id", "boot_id")
+                key: claim[key] for key in ("member_id", "conversation_id", "chat_id", "request_id", "boot_id")
             }
             return False
         self._pending_settlements.pop(turn_id, None)
@@ -259,6 +269,15 @@ class AgentInbox:
         self.conn.execute("UPDATE agent_turns SET status='queued',route='answer' WHERE id=?", (turn_id,))
 
     def recover(self):
+        try:
+            self._recover_previous_requests()
+        except sqlite3.Error as error:
+            logger.warning("Could not close the previous requests: %s", type(error).__name__)
+            self._recovering = True
+        else:
+            self._recovering = False
+
+    def _recover_previous_requests(self):
         with self.conn:
             self.conn.execute(
                 "UPDATE agent_turns SET status='cancelled' WHERE status IN ('running','confirm','queued') AND id IN"

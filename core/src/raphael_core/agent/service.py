@@ -1647,7 +1647,8 @@ class AgentService(TurnViews):
     def _card_waits(self, scope):
         place = "id IN (SELECT turn_id FROM agent_side_chat WHERE chat_id=?)" if len(scope) > 2 else "scope='private'"
         return self._conn.execute(
-            f"SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND {place} AND status='confirm' LIMIT 1",
+            f"SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND {place} AND (status='confirm'"
+            " OR (status='running' AND id IN (SELECT turn_id FROM permission_cards WHERE state='pending'))) LIMIT 1",
             scope,
         ).fetchone() is not None
 
