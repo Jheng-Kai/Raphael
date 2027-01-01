@@ -28,6 +28,10 @@ NOT_FOUND = -25300
 _MASTER_SERVICE = "Raphael Safe Storage"
 
 
+class _MissingMaster(SealedStoreError):
+    pass
+
+
 class Refused(KeyringLocked):
     pass
 
@@ -90,6 +94,7 @@ class Keychain:
         self._refused = False
         self._told_at: float | None = None
         self._lookup_failed = False
+        self.on_key_missing: Callable[[Path], None] = lambda path: None
         self.on_refused: Callable[[], None] = lambda: None
 
     def seal(self, path: Path | None) -> None:
@@ -142,18 +147,25 @@ class Keychain:
             store = self._file
             if store is None:
                 return self._read_item(service, account)
-            known, value = self._sealed_value(store, store.load(), service, account)
-            if known:
-                return value
-            if not self._legacy_kept(service, account):
-                return None
-            with store.editing() as doc:
-                known, value = self._sealed_value(store, doc, service, account)
+            try:
+                known, value = self._sealed_value(store, store.load(), service, account)
+            except _MissingMaster:
+                pass
+            else:
                 if known:
                     return value
-                value = self._read_item(service, account)
-                if value is not None:
-                    self._save(store, doc, service, account, value)
+                if not self._legacy_kept(service, account):
+                    return None
+            with store.editing() as doc:
+                value = None
+                try:
+                    known, value = self._sealed_value(store, doc, service, account)
+                    if not known:
+                        value = self._read_item(service, account)
+                        if value is not None:
+                            self._save(store, doc, service, account, value)
+                except _MissingMaster:
+                    self._tell_key_missing(store.path)
                 return value
 
     def _sealed_value(self, store: SealedFile, doc: Document, service: str, account: str) -> tuple[bool, str | None]:
@@ -190,14 +202,12 @@ class Keychain:
     def _master(self, store: SealedFile, doc: Document) -> AESGCM:
         if self._cipher is None:
             account = str(store.path.parent)
-            if doc.box is not None and self._present.get((_MASTER_SERVICE, account)) is False:
-                raise SealedStoreError("Missing master key")
             encoded = self._read_item(_MASTER_SERVICE, account)
             if encoded is None:
                 if doc.box is not None:
-                    raise SealedStoreError("Missing master key")
+                    raise _MissingMaster("Missing master key")
                 raw = secrets.token_bytes(32)
-                keyring.set_password(_MASTER_SERVICE, account, base64.b64encode(raw).decode("ascii"))
+                self._save_master(store, raw)
             else:
                 try:
                     raw = base64.b64decode(encoded, validate=True)
@@ -207,6 +217,29 @@ class Keychain:
                     raise SealedStoreError("Invalid master key") from None
             self._cipher = AESGCM(raw)
         return self._cipher
+
+    def _save_master(self, store: SealedFile, raw: bytes) -> None:
+        keyring.set_password(_MASTER_SERVICE, str(store.path.parent), base64.b64encode(raw).decode("ascii"))
+
+    def _open_for_change(self, store: SealedFile, doc: Document) -> Document:
+        if doc.box is None:
+            return doc
+        try:
+            doc.unlock(self._master(store, doc))
+        except _MissingMaster:
+            raw = secrets.token_bytes(32)
+            cipher = AESGCM(raw)
+            with store.set_aside() as backup:
+                store.save(cipher, {}, doc.moved)
+                self._save_master(store, raw)
+            self._cipher = cipher
+            self._tell_key_missing(backup)
+            return store.load()
+        return doc
+
+    def _tell_key_missing(self, path: Path) -> None:
+        with contextlib.suppress(Exception):
+            self.on_key_missing(path)
 
     def _save(self, store: SealedFile, doc: Document, service: str, account: str, value: str | None) -> None:
         cipher = self._master(store, doc)
@@ -282,6 +315,7 @@ class Keychain:
         with self._asking:
             if asks and self._file is not None:
                 with self._file.editing() as doc:
+                    doc = self._open_for_change(self._file, doc)
                     self._save(self._file, doc, service, account, value)
                 return
             if not asks:
@@ -303,12 +337,11 @@ class Keychain:
                 self._delete_item(service, account, asks)
                 return
             with store.editing() as doc:
-                if doc.box is not None:
-                    doc.unlock(self._master(store, doc))
                 present = account in doc.names.get(service, ())
                 legacy = service != _MASTER_SERVICE and (self._look or _attributes_kept)(service, account)
                 if not present and not legacy:
                     raise PasswordDeleteError("No such item")
+                doc = self._open_for_change(store, doc)
                 self._master(store, doc)
                 if legacy:
                     try:
