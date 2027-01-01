@@ -327,7 +327,8 @@ def test_local_revision_normalizes_only_skill_document_line_endings():
     assert revision("image", b"a\r\n") != revision("image", b"a\n")
 
 
-async def test_a_plugin_refresh_preserves_a_direct_edit_to_an_installed_document(rig, tmp_path):
+@pytest.mark.parametrize("during_refresh", [False, True])
+async def test_a_plugin_refresh_preserves_a_direct_edit_to_an_installed_document(rig, tmp_path, monkeypatch, during_refresh):
     folder = tmp_path / "desk"
     manifest = folder / ".claude-plugin/plugin.json"
     manifest.parent.mkdir(parents=True)
@@ -338,7 +339,19 @@ async def test_a_plugin_refresh_preserves_a_direct_edit_to_an_installed_document
     skill = next(item for item in package["skills"] if item["name"].endswith("weather"))
     path = rig.service.capabilities.set_skill_path(skill["id"])
     edited = document("weather") + "\nKeep the units."
-    path.write_bytes(edited.encode())
     (other / "SKILL.md").write_text(document("weekly") + "\nAdd charts.")
-    await updated(rig, package)
+    if during_refresh:
+        stage = rig.service.capabilities._write_set
+
+        def change(plan):
+            files = stage(plan)
+            path.write_bytes(edited.encode())
+            return files
+
+        monkeypatch.setattr(rig.service.capabilities, "_write_set", change)
+        with pytest.raises(RpcError, match="changed"):
+            await updated(rig, package)
+    else:
+        path.write_bytes(edited.encode())
+        await updated(rig, package)
     assert rig.service.capabilities.set_skill_path(skill["id"]).read_bytes() == edited.encode()

@@ -513,10 +513,13 @@ class PluginSets:
         return result
 
     def install_set(self, source, files, *, marketplace="", target=None, access=None, expected_id=None, require_new=False, required_skill=None):
+        from .skill_packages import SkillPackages
+
         plan = self._plan_set(source, files, marketplace=marketplace, target=target, access=access,
                               expected_id=expected_id, require_new=require_new, required_skill=required_skill)
         folder, info = self._write_set(plan)
         try:
+            SkillPackages(self).check_documents(plan.documents)
             identifier = self._commit_set(plan, folder, info)
         except BaseException:
             self._discard_set(folder)
@@ -534,9 +537,13 @@ class PluginSets:
             return await self._install_set(source, files, **options)
 
     async def _install_set(self, source, files, *, enabled=None, skill=None, **options):
+        from .skill_packages import SkillPackages
+
         plan = self._plan_set(source, files, **options)
         folder, info = await stage_files(self._write_set, plan, discard=lambda staged: self._discard_set(staged[0]))
         try:
+            if plan.documents:
+                await asyncio.to_thread(SkillPackages(self).check_documents, plan.documents)
             identifier = self._commit_set(plan, folder, info, enabled=enabled, skill=skill)
         except BaseException:
             await asyncio.to_thread(self._discard_set, folder)
@@ -549,6 +556,7 @@ class PluginSets:
 
     def _plan_set(self, source, files, *, marketplace="", target=None, access=None, expected_id=None,
                   require_new=False, required_skill=None, identity=None):
+        from .skill_packages import InstalledSkill, SkillPackages, deleted_skills, taken_by
         from .skills import stored_skill_name
 
         manifest = manifest_from(files)
@@ -564,14 +572,11 @@ class PluginSets:
         if expected_id is not None and (not previous or previous["id"] != expected_id):
             raise MemberError("not_found", "the plugin set changed during refresh")
         if access is not None:
-            from .skill_packages import SkillPackages
             SkillPackages(self).validate_access(access)
         old = {row["set_key"]: dict(row) for row in self.conn.execute("SELECT * FROM member_skills WHERE set_id=?", (previous["id"],))} if previous else {}
         _, parts = plugin_parts(files, existing_names={key: row["name"].partition(":")[2] for key, row in old.items()})
         own = self.conn.execute("SELECT name FROM member_skills WHERE member_id=-1 AND (set_id IS NULL OR set_id IS NOT ?)", (previous["id"] if previous else None,))
         taken = {r[0].casefold() for r in own}
-        from .skill_packages import SkillPackages, deleted_skills, taken_by
-
         deleted_names, deleted_paths = deleted_skills(SkillPackages(self).row(f"set:{previous['id']}")) if previous else (set(), set())
         skipped, refused, left, gone = [], None, [], []
         for part in parts:
@@ -618,7 +623,8 @@ class PluginSets:
         return PluginInstall(identity, manifest, previous, old, retained, components, checked,
                              source, marketplace, target, access, mcp_servers(files, manifest), self._set_state(previous), skipped, links,
                              getattr(files, "revision", None),
-                             documents={row["id"]: self.set_skill_path(row["id"]) for row in old.values()})
+                             documents={row["id"]: InstalledSkill(self.set_skill_path(row["id"]), {}, None, None)
+                                        for row in old.values()})
 
     def _write_set(self, plan):
         root = self.homes.safe(self.homes.home(SHARED) / "skills")
@@ -634,8 +640,10 @@ class PluginSets:
             changed, sources = {}, {}
             for row in plan.old.values():
                 identifier = row["id"]
-                old = installed_text(plan.documents[identifier])
-                if old and digest(old) != previous.get(row["set_key"], mirrored.get(identifier)):
+                document = plan.documents[identifier]
+                old = installed_text(self.homes.safe(document.path))
+                document.revision = digest(old)
+                if old is not None and document.revision != previous.get(row["set_key"], mirrored.get(identifier)):
                     if identifier not in plan.retained:
                         raise MemberError("taken", "an edited plugin skill is missing from the update")
                     changed[identifier] = old

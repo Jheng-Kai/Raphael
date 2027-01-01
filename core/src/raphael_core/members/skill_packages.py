@@ -330,8 +330,10 @@ class SkillPackages:
             elif candidates and not set(candidates) <= names:
                 raise MemberError("taken", "the older skill name matches more than one source")
 
-    def _documents_changed(self, installed):
-        return any(digest(installed_text(self.cap.homes.safe(item.path))) != item.revision for item in installed.values())
+    def check_documents(self, installed):
+        for item in installed.values():
+            if digest(installed_text(self.cap.homes.safe(item.path))) != item.revision:
+                raise MemberError("not_found", "the skill document changed during refresh")
 
     async def _install(self, member, documents, source, origin, label, *, access=None, name=None, key=None,
                        required_skill=None, local=None, enabled=None, skill=None, skill_switches=None, skipped=None,
@@ -455,8 +457,7 @@ class SkillPackages:
         try:
             while installed:
                 revision = self.cap.skill_revision()
-                if await asyncio.to_thread(self._documents_changed, installed):
-                    raise MemberError("not_found", "the skill document changed during refresh")
+                await asyncio.to_thread(self.check_documents, installed)
                 if revision == self.cap.skill_revision():
                     break
             self.cap.check(member)

@@ -1181,6 +1181,7 @@ same prefix; `delete` with `skill` removes one skill of a package, and an import
 leaves out those whose names are taken and lists them as `skipped`. Refresh replaces the source snapshot, preserves retained switches
 and removes obsolete files. A deleted skill stays out of updates to that package or plugin (R-SKILL-46).
 An edited document stays in place. A waiting update names the skill and offers to replace that version (R-SKILL-47).
+A plugin refresh preserves direct edits and stops if a changed document would be lost.
 Local import and refresh copy files without execution.
 A skill imported by its own link stays in Skills even when its repository is a plugin (R-SKILL-44).
 Press Update in Team skills to refresh an installed package; several update at once (R-SKILL-41). A member's request
