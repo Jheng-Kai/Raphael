@@ -436,13 +436,13 @@ button.message-quote:active { background: color-mix(in srgb, currentColor 10%, t
 .task .steps-list { margin: var(--sp-1) 0 var(--sp-1) var(--sp-1); }
 .page-agent .btn.sm.stop, .page-agent .btn.sm.rerun { padding-inline: var(--sp-3); }
 
-.spin { display: inline-block; flex: none; width: var(--dot-12); height: var(--dot-12); border-radius: var(--r-pill); border: 2px solid var(--track); border-top-color: var(--accent-text); animation: ra-spin 0.8s linear infinite; }
-.spin[role="status"] { animation: ra-spin 0.8s linear infinite, wait-shown 200ms ease-out 400ms backwards; }
+.spin { display: inline-block; flex: none; width: var(--dot-12); height: var(--dot-12); border-radius: var(--r-pill); border: 2px solid var(--track); border-top-color: var(--accent-text); animation: ra-spin 0.8s linear infinite; animation-timing-function: linear(0, 1); }
+.spin[role="status"] { animation: ra-spin 0.8s linear infinite, wait-shown 200ms ease-out 400ms backwards; animation-timing-function: linear(0, 1), ease-out; }
 .shimmer { position: relative; display: inline-block; --shimmer-dim: color-mix(in srgb, currentColor 70%, transparent); -webkit-text-fill-color: var(--shimmer-dim); }
 :root:not([data-theme="dark"]) .shimmer { --shimmer-dim: color-mix(in srgb, currentColor 74%, transparent); }
 .shimmer-mask { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
-.shimmer-band { position: absolute; inset: 0 -400px 0 0; mask: linear-gradient(90deg, transparent calc(50% - 56px), black 50%, transparent calc(50% + 56px)) 0 0 / 400px 100% repeat-x; animation: ra-shimmer 2.4s linear var(--shimmer-at, 0ms) infinite; }
-.shimmer-copy { position: absolute; inset: 0 400px 0 0; overflow: hidden; text-overflow: ellipsis; -webkit-text-fill-color: currentColor; animation: ra-shimmer-copy 2.4s linear var(--shimmer-at, 0ms) infinite; }
+.shimmer-band { position: absolute; inset: 0 -400px 0 0; mask: linear-gradient(90deg, transparent calc(50% - 56px), black 50%, transparent calc(50% + 56px)) 0 0 / 400px 100% repeat-x; animation: ra-shimmer 2.4s linear var(--shimmer-at, 0ms) infinite; animation-timing-function: linear(0, 1); }
+.shimmer-copy { position: absolute; inset: 0 400px 0 0; overflow: hidden; text-overflow: ellipsis; -webkit-text-fill-color: currentColor; animation: ra-shimmer-copy 2.4s linear var(--shimmer-at, 0ms) infinite; animation-timing-function: linear(0, 1); }
 .shimmer-copy::before { content: attr(data-words); }
 :is(.live-action, .step-t) .shimmer-copy { -webkit-text-fill-color: var(--text); }
 .think { display: inline-flex; gap: 6px; }
@@ -552,7 +552,7 @@ button.message-quote:active { background: color-mix(in srgb, currentColor 10%, t
 .composer .cmp-chip:is(:hover, :focus-within) .cmp-pic + .chip-x { opacity: 1; }
 @media (hover: none) { .composer .cmp-chip .cmp-pic + .chip-x { opacity: 1; } }
 .cmp-chip[aria-busy="true"] .cmp-tile, .cmp-chip[aria-busy="true"] .cmp-thumb { visibility: hidden; }
-.cmp-chip[aria-busy="true"]::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--dot-16); height: var(--dot-16); margin: auto 0; box-sizing: border-box; border-radius: var(--r-pill); border: 2px solid var(--track); border-top-color: var(--accent-text); pointer-events: none; animation: ra-spin 0.8s linear infinite; }
+.cmp-chip[aria-busy="true"]::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--dot-16); height: var(--dot-16); margin: auto 0; box-sizing: border-box; border-radius: var(--r-pill); border: 2px solid var(--track); border-top-color: var(--accent-text); pointer-events: none; animation: ra-spin 0.8s linear infinite; animation-timing-function: linear(0, 1); }
 .cmp-chip[aria-busy="true"]:has(> .cmp-pic)::after { right: 0; margin: auto; }
 .cmp-chip[aria-busy="true"] .cmp-thumb { width: var(--pa-wait-pic); }
 
