@@ -1081,14 +1081,14 @@ test('a drop-down on a held host page opens as a menu over it and sends the choi
   expect(rows()).toEqual([]);
 });
 
-test.each(['button', 'escape', ...navInputs] as const)('%s folds a held screen and releases its input lease', async input => {
+test.each(['button', 'escape', 'escape on the screen', ...navInputs] as const)('%s folds a held screen and releases its input lease', async input => {
   panelOpen = true; mounted.show(); await flush(); message('connected');
   api.desktopControl.mockResolvedValueOnce({...running, control:'owner'}).mockResolvedValueOnce(running);
   await takeOver(); message('interactive', {held:true});
   const stream = frame(), collapse = panel().querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!;
-  expect(collapse.hidden).toBe(false);
-  if (input === 'button') collapse.click();
+  expect(collapse.hidden).toBe(false); if (input === 'button') collapse.click();
   else if (input === 'escape') window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}));
+  else if (input === 'escape on the screen') window.dispatchEvent(new MessageEvent('message', {source:stream.contentWindow, origin:'http://127.0.0.1:5000', data:{type:'raphael-desktop-escape'}}));
   else pressLayer(input);
   await flush();
   expect(panel().hasAttribute('data-expanded')).toBe(false);

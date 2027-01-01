@@ -172,6 +172,10 @@ answer `{type:'raphael-desktop-size', pixels}`, also when their own size changes
 the frame's width and resizes the frame only where the zoom did not reach the viewer. Check the right and bottom edges
 of the picture at 70 %, 100 % and 130 %, in the panel, the larger view and a takeover card.
 
+Fold the larger view with two quick clicks on its fold button and with Escape, in full screen, maximized and as a
+plain window: only the view folds, and the window keeps its size (R-COMP-OWNER-INPUT-02). A screen that takes no input
+tells the window of Escape with `{type:'raphael-desktop-escape'}`.
+
 `computer-canvas-place` first measures the real Library filter row, then measures
 the top, left and right edges of the Chrome and virtual machine cards against it,
 within 1 px. `computer-panel-layout` and the host browser frame checks also use
