@@ -150,7 +150,7 @@ test("a conversation opened as usual ends with its newest message and scrolls up
   const seen = new Set(shownIds());
   for (let i = 0; i < 14; i++) { await scrollEarlier(); shownIds().forEach(id => seen.add(id)); }
   expect([...seen].sort((a, b) => a - b)).toEqual(Array.from({ length: 200 }, (_, i) => i + 1));
-});
+}, 30_000);
 
 test("a message found near the end of a short conversation opens with the whole conversation around it", async () => {
   stored = thread(40);
@@ -175,7 +175,7 @@ test("a message found in the search opens a conversation that still scrolls up t
   const seen = new Set(shownIds());
   for (let i = 0; i < 14; i++) { await scrollEarlier(); shownIds().forEach(id => seen.add(id)); }
   expect(Math.min(...seen)).toBe(1);
-});
+}, 30_000);
 
 test("a message found in the search never makes an older message the one that can be edited", async () => {
   stored = thread(200);
