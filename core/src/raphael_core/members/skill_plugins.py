@@ -535,8 +535,6 @@ class PluginSets:
 
     async def _install_set(self, source, files, *, enabled=None, skill=None, **options):
         plan = self._plan_set(source, files, **options)
-        for row in plan.old.values():
-            plan.documents[row["id"]] = self.set_skill_path(row["id"])
         folder, info = await stage_files(self._write_set, plan, discard=lambda staged: self._discard_set(staged[0]))
         try:
             identifier = self._commit_set(plan, folder, info, enabled=enabled, skill=skill)
@@ -619,7 +617,8 @@ class PluginSets:
             checked[path] = data
         return PluginInstall(identity, manifest, previous, old, retained, components, checked,
                              source, marketplace, target, access, mcp_servers(files, manifest), self._set_state(previous), skipped, links,
-                             getattr(files, "revision", None))
+                             getattr(files, "revision", None),
+                             documents={row["id"]: self.set_skill_path(row["id"]) for row in old.values()})
 
     def _write_set(self, plan):
         root = self.homes.safe(self.homes.home(SHARED) / "skills")
