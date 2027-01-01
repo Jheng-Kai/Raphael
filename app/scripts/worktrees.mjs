@@ -60,7 +60,7 @@ function unlinkPackages(folder) {
 
 export function clean(root, works, from = process.cwd()) {
   return works.filter((work) => work.merged).map((work) => {
-    const way = work.folder && relative(realpathSync(work.folder), realpathSync(from));
+    const way = work.folder && relative(realpathSync.native(work.folder), realpathSync.native(from));
     const inside = way !== null && !isAbsolute(way) && !way.startsWith("..");
     if (work.unsaved) return { work, kept: `unsaved files: ${work.unsaved}` };
     if (inside) return { work, kept: "this command runs inside it" };
