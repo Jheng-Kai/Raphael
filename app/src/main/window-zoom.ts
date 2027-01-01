@@ -1,7 +1,6 @@
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 3;
 export const ZOOM_STEP = 0.1;
-export const ZOOM_FAR = 2;
 export type ZoomAction = "in" | "out" | "reset";
 
 const STORAGE_KEY = "raphael.zoom";
@@ -50,7 +49,6 @@ export function installWindowZoom(
     try {
       await setZoom(factor);
       applied = factor;
-      document.documentElement.toggleAttribute("data-zoom-far", factor > ZOOM_FAR);
       if (remember) {
         try { storage?.setItem(STORAGE_KEY, String(factor)); } catch { }
       }

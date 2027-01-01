@@ -991,8 +991,8 @@ it("checks the fixed computer foot with and without overflowing notes", () => {
     place("screen", 60, 535);
     expect(check).toThrow("reserves a line");
     vi.stubGlobal("innerHeight", 705);
-    place("foot", 603, 100.3); place("notes", 603, 56.3);
-    for (const name of ["bar", "dock", "mode"]) place(name, 667.3, 36);
+    place("foot", 603, 64.3); place("notes", 603, 20.3);
+    for (const name of ["bar", "dock", "mode"]) place(name, 631.3, 36);
     expect(check().items).toHaveLength(2);
     notes.tabIndex = -1;
     expect(check).toThrow("scroll by keyboard");

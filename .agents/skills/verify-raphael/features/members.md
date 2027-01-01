@@ -256,13 +256,13 @@ every eye cel stands exactly where its body cel stands and that no face or eye c
 
 A moving slime's cels lie on sheets of six columns, one body for each pose (`celPlace` in `slime-motion.ts`: each row is
 walked there and back, so the next cel is always one step away). `.slime-turn` moves the sheet across and `.slime-cels`
-down, both in linear time over keyframes that stand still, so WebKit's compositor plays them and a slime keeps moving
-while the window's own thread is busy; `steps()` runs on that thread and freezes with it. The eyes of a searching slime
-are four sheets (open, half, shut, wide) and those of one at the computer two (its second look), shown one at a time by
-opacity (`.slime-sheet`). A layer above 2048 device pixels a side is painted in tiles that can arrive late, so a window
-zoomed past 200 % (`data-zoom-far` on the page, `window-zoom.ts`) and a face above 40 px on a sharp screen step on the
-page itself. Look at working, searching and at-the-computer slimes at 28 and 40 px while a long reply is drawn, at 100 %,
-140 % and 250 %: none stops, jumps or misses a part.
+down, both with `steps(1, end)` over keyframes that stand still. The eyes of a searching slime are four sheets (open,
+half, shut, wide) and those of one at the computer two (its second look), shown one at a time by opacity
+(`.slime-sheet`). On macOS these loops run on the page's own thread, as do the light over the live line, the thinking
+dots and the spinners (`linear()` with points): handed to the system they stop for a few tenths of a second and jump
+ahead on some Macs. A long task of the page therefore holds them, so nothing that repeats while a member works may
+hold the page (R-PERF-39, R-PERF-40). Look at working, searching and at-the-computer slimes at 28 and 40 px while a
+long reply is drawn, at 100 %, 140 % and 250 %: none stops, jumps or misses a part.
 
 ## Quiet resting poses
 

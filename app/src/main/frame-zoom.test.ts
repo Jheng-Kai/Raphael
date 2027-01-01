@@ -81,3 +81,23 @@ test("a screen's page tells its width in real pixels when the window asks and wh
   heard.get("message")!({ source: parent, data: { type: "raphael-desktop-measure" } });
   expect(told().slice(1)).toEqual([{ type: "raphael-desktop-size", pixels: 780 }, { type: "raphael-desktop-size", pixels: 1040 }]);
 });
+
+test("Escape on a screen that is only watched is told to the window, and a key the screen takes stays there", () => {
+  const source = readFileSync(resolve(__dirname, "../../../core/src/raphael_core/computer/viewer_input.py"), "utf8");
+  const script = /FRAME_PRESENTATION = b"""([\s\S]*?)"""/.exec(source)![1]!;
+  const heard = new Map<string, (event: unknown) => void>();
+  const parent = { postMessage: vi.fn() };
+  const page = { window: {}, parent, innerWidth: 400, devicePixelRatio: 1,
+    addEventListener: (type: string, listener: (event: unknown) => void) => heard.set(type, listener) };
+  new Function("page", `with (page) {${script}}`)(page);
+  const press = (key: string, defaultPrevented = false) => {
+    const event = { key, defaultPrevented, preventDefault: vi.fn() };
+    heard.get("keydown")!(event);
+    return event;
+  };
+  expect(press("Escape", true).preventDefault).not.toHaveBeenCalled();
+  expect(press("a").preventDefault).not.toHaveBeenCalled();
+  expect(parent.postMessage).not.toHaveBeenCalled();
+  expect(press("Escape").preventDefault).toHaveBeenCalledOnce();
+  expect(parent.postMessage.mock.calls).toEqual([[{ type: "raphael-desktop-escape" }, "*"]]);
+});

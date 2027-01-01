@@ -4,14 +4,14 @@ import * as api from "./api";
 import { isTopLayer } from "./dismissals";
 import { confirmDelete } from "./member-dialogs";
 import { iconHTML } from "./connections";
-import { describeError } from "./format";
+import { describeError, isKeychainRefusal } from "./format";
 import { t } from "./i18n";
 import { loadingHTML } from "./loading";
 import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
 import { speechFailure } from "./reply-speech";
 import type { BrainSettings, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
-import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, pageBar, row, sel, settingsSection, st, tg, toaster } from "./ui";
+import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, pageBar, row, sel, settingsSection, tg, unreadCardHTML } from "./ui";
 
 export const CAPABILITIES = [
   { kind: "search", icon: "search", enabled: "web_search_enabled", setting: "web_search_service", on: true, label: () => t("services.search"), about: () => t("services.searchAbout") },
@@ -91,6 +91,7 @@ export interface ServicesView {
   speechVoices?: { voices?: SpeechVoice[]; error?: string } | null;
   speechModels?: SpeechVoice[] | null;
   speechTest?: { ok?: boolean; error?: string } | null;
+  failed?: { words: string; again?: "save" | "clear" } | null;
 }
 
 export const emptyServicesView = (): ServicesView => ({ status: "loading", busy: null, open: null });
@@ -228,6 +229,10 @@ function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesVie
 const cardHTML = (rows: string): string => (rows ? `<div class="slist svc-card">${rows}</div>` : "");
 const settingRow = (label: string, control: string, attrs = ""): string => row(esc(label), "", control, { cls: "svc-row", attrs });
 
+const failedHTML = (v: ServicesView): string => !v.failed ? "" :
+  `<p class="svc-tested err" role="alert"><span>${esc(v.failed.words)}</span>` +
+  `${v.failed.again ? btn(esc(t("keychain.askAgain")), "sm", ` data-svc="keychain" data-k="svc-keychain"${v.busy !== null ? " disabled" : ""}`) : ""}</p>`;
+
 const removeButton = (name: string, attrs: string): string =>
   iconButton("unplug", `${t("services.remove")} ${name}`, attrs, "row svc-remove", { danger: true });
 
@@ -273,7 +278,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
       `<h2 id="svc-dlg-title">${esc(name)}</h2>`,
       tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`));
   if (!status) {
-    const body = v.status === "failed" ? `<div class="alert core-note" role="alert">${st("err", t("services.loadFailed"))}</div>` : loadingHTML(t("conn.loading"));
+    const body = v.status === "failed" ? unreadServices() : loadingHTML(t("conn.loading"));
     return head + body;
   }
   const rows = serviceRows(entry.kind, status, brain, names).map(option => {
@@ -306,8 +311,8 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   if (entry.kind === "vision") {
     if (service === VISION_MODEL) cards = cardHTML(visionRow);
   } else if (option) {
-    if (option.id === "searxng") cards = cardHTML(urlRowHTML(option, v, brain?.searxng_url ?? ""));
-    else if (option.needs_key || option.key_optional) cards = cardHTML(keyRowHTML(option, v, speech) + (speech ? speechTestHTML(v) : ""));
+    if (option.id === "searxng") cards = cardHTML(urlRowHTML(option, v, brain?.searxng_url ?? "") + failedHTML(v));
+    else if (option.needs_key || option.key_optional) cards = cardHTML(keyRowHTML(option, v, speech) + failedHTML(v) + (speech ? speechTestHTML(v) : ""));
     if (speech) cards += speechCardHTML(speech, v, brain);
   }
   const inUse = !!row?.chosen && on && !!row.usable;
@@ -382,17 +387,20 @@ function speechTestHTML(v: ServicesView): string {
 
 export function servicesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
   if (v.open && capability(v.open.kind)) return pageHTML(v, visionRow, brain, names);
+  if (v.status === "failed") return unreadSection("sgroup");
   const rows = CAPABILITIES.map((entry) => settingsItemHTML(entry, v, brain, names));
-  return settingsSection(t("services.title"), rows, "", " data-svc-section") + servicesLoadError(v);
+  return settingsSection(t("services.title"), rows, "", " data-svc-section");
 }
 
-const servicesLoadError = (v: ServicesView): string =>
-  v.status === "failed" ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
+const unreadServices = (): string => unreadCardHTML(t("services.loadFailed"), ' data-svc="retry" data-k="svc-retry"');
+
+const unreadSection = (cls: string): string => `<section class="${cls}" data-svc-section><h2>${esc(t("services.title"))}</h2>${unreadServices()}</section>`;
 
 export function onboardingAbilitiesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
   if (servicesPageOpen(v)) return servicesHTML(v, visionRow, brain, names);
+  if (v.status === "failed") return unreadSection("sgroup svc");
   const rows = CAPABILITIES.map((entry) => onboardingItemHTML(entry, v, brain, names)).join("");
-  return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${servicesLoadError(v)}</section>`;
+  return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div></section>`;
 }
 
 export const servicesPageOpen = (v: ServicesView | null | undefined): boolean => !!v?.open && !!capability(v.open.kind);
@@ -402,6 +410,7 @@ export interface ServicesHost {
   root: HTMLElement;
   visible(): boolean;
   redraw(): void;
+  keychainAsked?(refused: boolean): void;
   brain(): BrainSettings | null;
   changeSetting(key: keyof BrainSettings, value: string | boolean): Promise<void>;
 }
@@ -432,6 +441,8 @@ export function createServices(host: ServicesHost): ServicesPanel {
   let speechVoices: ServicesView["speechVoices"] = null;
   let speechModels: ServicesView["speechModels"] = null;
   let speechTest: ServicesView["speechTest"] = null;
+  let failed: ServicesView["failed"] = null;
+  let asking = false;
 
   const redraw = (): void => {
     if (!host.visible()) return;
@@ -439,7 +450,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     syncServiceSaves(host.root);
   };
   host.root.addEventListener("input", () => syncServiceSaves(host.root), { signal: host.signal });
-  const view = (): ServicesView => ({ status, busy, open, replaceKey, speechVoices, speechModels, speechTest });
+  const view = (): ServicesView => ({ status, busy, open, replaceKey, speechVoices, speechModels, speechTest, failed });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
 
   async function load(): Promise<void> {
@@ -455,6 +466,13 @@ export function createServices(host: ServicesHost): ServicesPanel {
     redraw();
   }
 
+  async function retry(button: HTMLElement): Promise<void> {
+    const document = button.ownerDocument, held = document.activeElement === button;
+    await load();
+    if (!held || document.activeElement !== document.body) return;
+    (host.root.querySelector<HTMLElement>('[data-svc="retry"]') ?? host.root.querySelector<HTMLElement>("[data-svc-section] button:not(:disabled), #svc-dialog button:not(:disabled)"))?.focus({ preventScroll: true });
+  }
+
   async function set(key: keyof BrainSettings, value: string | boolean): Promise<void> {
     await host.changeSetting(key, value);
     await load();
@@ -465,7 +483,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
 
   function clearDetails(): void {
     voiceLoads++;
-    replaceKey = speechVoices = speechModels = speechTest = null;
+    replaceKey = speechVoices = speechModels = speechTest = failed = null;
   }
 
   async function loadDetails(): Promise<void> {
@@ -599,19 +617,43 @@ export function createServices(host: ServicesHost): ServicesPanel {
     await load();
   }
 
+  function keepTyped(id: string, value: string): void {
+    const field = document.getElementById(id) as HTMLInputElement | null;
+    if (!field) return;
+    field.value = value;
+    syncServiceSaves(field.closest("[data-svc-line]")!.parentElement!);
+  }
+
+  function fail(service: string, error: unknown, action: "save" | "clear"): void {
+    if (open?.service !== service) return;
+    failed = !isKeychainRefusal(error) ? { words: describeError(error) }
+      : { words: t(action === "save" ? "providers.keychainSave" : "providers.keychain"), again: action };
+  }
+
+  async function askKeychain(button: HTMLButtonElement): Promise<void> {
+    const service = open?.service, again = failed?.again;
+    if (!service || !again || asking || busy !== null) return;
+    asking = button.disabled = true;
+    try {
+      const { refused } = await api.keychainAskAgain();
+      host.keychainAsked?.(refused);
+    } catch {
+      if (button.isConnected) button.disabled = false;
+      return;
+    } finally { asking = false; }
+    if (open?.service !== service) return;
+    await (again === "save" ? saveKey(service) : clearKey(service));
+  }
+
   async function saveKey(service: string): Promise<void> {
     if (busy !== null || typeof document === "undefined") return;
     const input = document.getElementById(keyInputId(service)) as HTMLInputElement | null;
     if (!input) return;
     const key = input.value.trim();
     if (key === "") return;
-    const keep = (): void => {
-      const field = document.getElementById(keyInputId(service)) as HTMLInputElement | null;
-      if (!field) return;
-      field.value = key;
-      syncServiceSaves(field.closest("[data-svc-line]")!.parentElement!);
-    };
+    const keep = (): void => keepTyped(keyInputId(service), key);
     busy = service;
+    failed = speechTest = null;
     redraw();
     keep();
     let saved = false;
@@ -620,7 +662,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
       clearDetails();
       saved = true;
     } catch (err) {
-      toaster.info(describeError(err));
+      fail(service, err, "save");
     }
     busy = null;
     await load();
@@ -641,12 +683,13 @@ export function createServices(host: ServicesHost): ServicesPanel {
   async function clearKey(service: string): Promise<void> {
     if (busy !== null) return;
     busy = service;
+    failed = speechTest = null;
     redraw();
     try {
       await api.servicesClearKey(service);
       clearDetails();
     } catch (err) {
-      toaster.info(describeError(err));
+      fail(service, err, "clear");
     }
     busy = null;
     await load();
@@ -659,10 +702,14 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (!input) return;
     const url = input.value.trim();
     if (!isServiceUrl(url)) {
-      toaster.info(t("services.urlInvalid"));
+      failed = { words: t("services.urlInvalid") };
+      redraw();
+      keepTyped(URL_INPUT_ID, url);
+      focusOn("#" + URL_INPUT_ID);
       return;
     }
     busy = "searxng";
+    failed = null;
     redraw();
     await host.changeSetting("searxng_url", url);
     busy = null;
@@ -675,6 +722,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
     const id = button.dataset.id ?? "";
     const service = button.dataset.service ?? "";
     switch (button.dataset.svc) {
+      case "retry":
+        void retry(button);
+        return true;
       case "speech-model":
       case "speech-voice": {
         const option = speechOption();
@@ -692,14 +742,14 @@ export function createServices(host: ServicesHost): ServicesPanel {
         const at = open?.service;
         if (!at || busy !== null) return true;
         replaceKey = at;
-        speechTest = null;
+        speechTest = failed = null;
         redraw();
         focusOn("#" + keyInputId(at));
         return true;
       }
       case "cancel-replace":
         if (busy !== null) return true;
-        replaceKey = null;
+        replaceKey = failed = null;
         redraw();
         focusOn('[data-svc="replace"]');
         return true;
@@ -726,6 +776,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
         return true;
       case "clear":
         void removeKey(service);
+        return true;
+      case "keychain":
+        void askKeychain(button as HTMLButtonElement);
         return true;
       case "url":
         void saveUrl();

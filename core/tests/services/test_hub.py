@@ -3,6 +3,7 @@ import logging
 import keyring
 import pytest
 
+from raphael_core import keychain
 from raphael_core.brain.catalog import parse_catalog
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.brain.service import Brain
@@ -287,6 +288,19 @@ def test_a_key_store_that_fails_reads_as_no_key(caplog):
 
     keys = ServiceKeys(lambda service: Broken())
     assert keys.get("brave") is None and KEY not in caplog.text
+
+
+async def test_a_keychain_refusal_is_told_as_its_own_kind_when_a_service_key_is_saved_or_removed(rig, monkeypatch):
+    def refused(*args):
+        raise keychain.Refused(f"refused {KEY}")
+
+    monkeypatch.setattr(rig.keys, "set", refused)
+    monkeypatch.setattr(rig.keys, "clear", refused)
+    for method, params in (("set_key", {"service": "brave", "key": KEY}), ("clear_key", {"service": "brave"})):
+        with pytest.raises(RpcError) as caught:
+            await rig.call(f"services.{method}", params)
+        assert "keychain_refused" in caught.value.message and KEY not in caught.value.message
+        assert caught.value.data == {"kind": "keychain"}
 
 
 KEY_WITH_SPACE = "brave-the-owners-key-0123456789abcdef"

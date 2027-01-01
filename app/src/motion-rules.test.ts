@@ -38,6 +38,23 @@ test('R-PERF-01: endless motion only changes compositable properties with the na
   expect(failures).toEqual([]);
 });
 
+test('R-PERF-01: a loop that shows work under way is drawn by the page, never handed to the system', () => {
+  const quiet = /^(?:\.av > img\.em-turn|\.cb-now:is\(.*\) \.mc-spark i:(?:first|last)-child|\.dot\.busy|\.loading-line|\.nav-dot|\.nw-(?:me|time|touch)|\.pg-body\[data-state="loading"\]|\.skeleton-heading, \.skeleton-row i|\.think i)$/;
+  const handed: string[] = [], drawn: string[] = [], directory = resolve(__dirname, 'main');
+  for (const file of readdirSync(directory).filter(file => file.endsWith('.css'))) {
+    const css = readFileSync(resolve(directory, file), 'utf8').replace(/\r\n/g, '\n');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(match => ({ selector: match[1]!.trim(), body: match[2]! }));
+    for (const { selector, body } of rules) {
+      const loop = /animation: ([^;]*\binfinite\b[^;]*);/.exec(body)?.[1];
+      if (!loop || selector.includes('.slime[data-state=') || quiet.test(selector)) continue;
+      const later = selector.startsWith('.slime-dots > ') ? rules.filter(rule => rule.selector === '.slime-dots > :nth-child(n)').map(rule => rule.body).join('') : '';
+      (/\bsteps\(/.test(loop) || /animation-timing-function: linear\(0, /.test(body + later) ? drawn : handed).push(selector);
+    }
+  }
+  expect(handed).toEqual([]);
+  expect(drawn).toEqual(expect.arrayContaining(['.slime-turn', '.slime-cels', '.slime-sheet', '.shimmer-band', '.shimmer-copy', '.spin', '.card-status.is-waiting i', '.slime-dots > :nth-child(2)']));
+});
+
 test('R-PERF-40: no style restyles a conversation from one of its outer layers', () => {
   const layers = /(?:(?<![\w.#-])(?::root|html|body)|\.(?:wbody|main|page-agent|mb-chat|au-room-pane|ra-stage|ra-scroll|ra-col|thread|room-side-thread|room-side-scroll|peer-chat|peer-scroll))(?![\w-])[^\s,{}>+~]*:has\(/g;
   const near = /^(?:[>+~]\s*[^\s>+~]+\s*)+$/, itself = /^[^\s,{}>+~]*\s*[,{]/;

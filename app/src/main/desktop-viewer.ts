@@ -75,6 +75,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const choice = computerSettings.querySelector<HTMLElement>(".desktop-computer-choice")!;
   const lifecycleControls = computerSettings.querySelector<HTMLElement>('[data-k="ms-computer-maintenance"]')!;
   const under = panel.querySelector<HTMLElement>(".desktop-under")!;
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => panel.style.setProperty("--desktop-under-height", `${under.offsetHeight}px`)).observe(under, { box: "border-box" });
   const status = computerSettings.querySelector<HTMLElement>("[data-computer-state-text]")!;
   const setupNotes = [panel, computerSettings].map(root => root.querySelector<HTMLElement>(".desktop-docker-setup")!);
   let placing = false;
@@ -577,6 +578,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     }
     if (event.data?.type === 'raphael-desktop-paste-request') { void answerPaste(event.data.id); return; }
     if (event.data?.type === 'raphael-desktop-copied') { void bringCopy(); return; }
+    if (event.data?.type === 'raphael-desktop-escape') { if (escapes()) collapse(); return; }
     if (event.data?.type === 'raphael-desktop-size') { screenMeasured(frame, event.data.pixels); return; }
     if (event.data?.type === 'raphael-desktop-files') {
       const files = Array.isArray(event.data.files) ? event.data.files.filter((file: unknown): file is File => file instanceof File) : [];
@@ -877,10 +879,9 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     if (!connected) void openStream();
   });
   collapseButton.addEventListener('click', collapse);
+  const escapes = (): boolean => panel.hasAttribute('data-expanded') && !!review.hidden;
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.defaultPrevented && panel.hasAttribute('data-expanded') && review.hidden) {
-      event.preventDefault(); collapse();
-    }
+    if (event.key === 'Escape' && !event.defaultPrevented && escapes()) { event.preventDefault(); collapse(); }
   });
   function clearReview(): void { skillEditor?.destroy(); skillEditor = undefined; review.replaceChildren(); review.hidden = true; }
   async function discardRecording(id = member(), recording = demonstration): Promise<void> {

@@ -82,6 +82,33 @@ async def test_a_card_replaced_by_a_typed_message_whose_work_asks_again_asks_the
     assert len(calls) == 1 and len(rig.told) == 1
 
 
+@pytest.mark.parametrize("way", ["a new message", "a message the work takes", "stop", "expiry"])
+async def test_a_question_the_core_ends_by_itself_is_told_before_the_turn_changes(asking, client, calls, way):
+    rig = asking
+    client.chats = [note("example"), answer("No note then")]
+    first = await typed(rig, "Save an example")
+    card, heard = first["confirm"]["id"], []
+    rig.service._notify = lambda method, params: heard.append((method, params))
+    changed = rig.service._turn_changed
+    rig.service._turn_changed = lambda turn_id, *args, **options: (heard.append(("changed", turn_id)), changed(turn_id, *args, **options))[1]
+    if way == "a new message":
+        rig.service._owner_loops.clear()
+        await typed(rig, "Did I not allow that before?")
+    elif way == "a message the work takes":
+        assert (await typed(rig, "Did I not allow that before?"))["steered"] is True
+        await until(lambda: not rig.service._inflight)
+    elif way == "stop":
+        await rig.call("agent.cancel", {"session_id": rig.service.turn(first["turn_id"]).session_id})
+    else:
+        rig.service._confirmations.pending(card).wait_s = 600
+        rig.clock.now += 601
+        rig.service._expire(rig.service._confirmations.sweep())
+    over = ("agent.question_over", {"id": card})
+    assert heard.count(over) == 1
+    assert ("changed", first["turn_id"]) not in heard[:heard.index(over)]
+    assert rig.service._confirmations.pending(card) is None and not calls
+
+
 async def test_an_expired_cli_card_whose_work_asks_again_asks_the_app(asking, monkeypatch, tmp_path, calls):
     rig = asking
 

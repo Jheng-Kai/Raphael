@@ -2,7 +2,8 @@
 
 R-PASSWORD-01. While a password is saving, check that the eye button is disabled and skipped by Tab. After a failed save the same button can show and hide the draft.
 
-R-SERVICE-KEY-01. Replace a service key and delay the save. Cancel is disabled until the write returns. A refusal retains the replacement.
+R-SERVICE-KEY-01. Replace a service key and delay the save. Cancel is disabled until the write returns. A refusal retains the replacement
+and says its cause under the key's row, in the card; a Keychain refusal there has `keychain.askAgain`, which saves the same key.
 
 R-UI-61. Open and refresh the time zone menu twice in one hour. Check the automatic offset against the detected zone, then check a daylight transition at the next hour.
 
@@ -276,7 +277,11 @@ messaging, data management and About. Usage and MCP have separate maps.
 A connected subscription account's card has one action, the unplugged plug (no ⋯, never a trash): it asks in the quiet
 dialog (`confirm.disconnectTitle` ("Disconnect Codex?"), that signing in again is needed, `common.cancel` and a red primary `brains.disconnect` ("Disconnect")), and confirmation disconnects a CLI only
 inside Raphael, removes its models, and leaves a framed Connect action. Reconnect reuses
-an existing CLI login. Caption controls fill their cells with the ordinary hover and pressed colours (R-UI-16). Look checks glyph contrast and keyboard focus.
+an existing CLI login. A disconnection that fails keeps the dialog open with `brains.disconnectFailed` under its hint,
+and a sign-in that fails says so on that account's row (R-FAIL-PLACE-01). In Models, fail a provider's save and close the
+dialog: the words go with it. Fail `providers.enable`: its row says `providers.enableFailed`. Refuse the Keychain: the row
+says `providers.keychain`, and the dialog says why with `keychain.askAgain`. Fail `services.status`: Tools shows one card
+with `services.loadFailed` and Retry in place of the rows. Caption controls fill their cells with the ordinary hover and pressed colours (R-UI-16). Look checks glyph contrast and keyboard focus.
 
 Cleanup and answer JSON calls accept models with reasoning off, no reasoning setting or
 mandatory reasoning. Calls read the cached catalog: off, omitted or minimal/low/first listed

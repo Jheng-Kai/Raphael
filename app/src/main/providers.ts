@@ -6,10 +6,11 @@ import * as api from "./api";
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
 import { spinnerHTML } from "./loading";
+import { isKeychainRefusal } from "./format";
 import { confirmDelete } from "./member-dialogs";
 import { providerMark } from "./provider-marks";
 import type { MainEvent, ModelProvider, ProviderKind, ProviderField, ProviderPatch, ProviderModel, ProviderTest } from "./types";
-import { btn, esc, fieldHTML, ico, backButton, headerCloseButton, openMenu, sel } from "./ui";
+import { btn, esc, fieldHTML, ico, backButton, headerCloseButton, openMenu, sel, unreadCardHTML } from "./ui";
 import { findsName } from "./find-match";
 
 type EditorView = "setup" | "models" | "settings";
@@ -20,7 +21,8 @@ export interface ProvidersView {
   state: "loading" | "ready" | "failed";
   busy: boolean;
   open: { kind: string; id: string | null; view: EditorView; replacing: boolean; moved?: boolean } | null;
-  error: "error" | "account" | null;
+  error: "error" | "account" | "keychain" | null;
+  enableFailed: string | null;
   result: ProviderTest | null;
   formResult?: ProviderTest;
   models: ProviderModel[];
@@ -34,7 +36,7 @@ export interface ProvidersView {
   canSave?: boolean;
   testing?: boolean;
 }
-export const emptyProvidersView = (): ProvidersView => ({ providers: [], kinds: [], state: "loading", busy: false, open: null, error: null, result: null, models: [], query: "", dirty: false });
+export const emptyProvidersView = (): ProvidersView => ({ providers: [], kinds: [], state: "loading", busy: false, open: null, error: null, enableFailed: null, result: null, models: [], query: "", dirty: false });
 
 const kindOf = (v: ProvidersView): ProviderKind | undefined => v.kinds.find((k) => k.kind === v.open?.kind);
 const providerOf = (v: ProvidersView): ModelProvider | undefined => v.providers.find((p) => p.id === v.open?.id);
@@ -169,6 +171,11 @@ function feedbackHTML(v: ProvidersView, kind: ProviderKind): string {
   const result = models ? v.result : v.formResult;
   if (models && v.testing) return `<p class="pv-test-status note" role="status">${esc(t("providers.connecting"))}</p>`;
   if (!result && !v.error) return "";
+  if (v.error === "keychain" || !v.error && result?.kind === "keychain") {
+    const words = t(v.error ? "providers.keychainSave" : "providers.keychain");
+    return `<p class="pv-test-status note is-error is-keychain" role="${models ? "status" : "alert"}"><span>${esc(words)}</span>` +
+      `${btn(esc(t("keychain.askAgain")), "sm", ` data-pv="keychain" data-k="pv-keychain"${v.busy ? " disabled" : ""}`)}</p>`;
+  }
   if (result?.ok && !v.error) return `<p class="pv-test-status note is-ok" role="status">${esc(t(result.models === 1 ? "providers.modelCountOne" : "providers.modelCount", { p0: result.models }))}</p>`;
   const credential = credentialField(kind);
   const errorKey = result?.kind === "auth" ? (credential === "service_account" ? "providers.authAccount" : "providers.auth") :
@@ -198,28 +205,29 @@ function modelListHTML(v: ProvidersView): string {
 function statusNote(provider: ModelProvider): string {
   if (!provider.enabled) return t("providers.off");
   if (provider.status === "ok") return t(provider.models === 1 ? "providers.countOne" : "providers.count", { p0: provider.models });
+  if (provider.status === "keychain") return t("providers.keychain");
   return t(provider.status === "auth" ? "providers.auth" : provider.status === "offline" ? "providers.offline" : "providers.unknown");
 }
 
 export function providersHTML(v: ProvidersView): string {
+  const line = (p: ModelProvider): string => v.enableFailed === p.id
+    ? `<span class="d is-failed" role="alert">${esc(t("providers.enableFailed"))}</span>` : `<span class="d">${esc(statusNote(p))}</span>`;
   const rows = v.providers.filter((p) => p.id !== "chatgpt").map((p) => `<div class="row row-open pv-item">` +
-    btn(`<span class="ic">${providerMark(p.kind)}</span><span class="lbl"><span class="t">${esc(p.name)}</span><span class="d">${esc(statusNote(p))}</span></span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "pv-open", ` data-pv="open" data-id="${esc(p.id)}" data-k="pv-open:${esc(p.id)}" aria-haspopup="dialog"`) +
+    btn(`<span class="ic">${providerMark(p.kind)}</span><span class="lbl"><span class="t">${esc(p.name)}</span>${line(p)}</span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "pv-open", ` data-pv="open" data-id="${esc(p.id)}" data-k="pv-open:${esc(p.id)}" aria-haspopup="dialog"`) +
     (p.enabled ? "" : btn(esc(t("providers.enable")), "sm", ` data-pv="enable" data-id="${esc(p.id)}" data-k="pv-enable:${esc(p.id)}" aria-label="${esc(t("providers.switch", { p0: p.name }))}"${v.busy ? " disabled" : ""}`)) +
     `</div>`);
   const add = btn(`<span class="ic">${ico("plus")}</span><span class="lbl"><span class="t">${esc(t("providers.add"))}</span><span class="d">${esc(t("providers.addNote"))}</span></span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "row row-open pv-open pv-create", ` data-pv="directory" data-k="pv-directory" aria-haspopup="dialog"${v.state === "ready" && !v.busy ? "" : " disabled"}`);
   const head = `<section class="sgroup pv"><h2>${esc(t("models.providers"))}</h2>`;
-  if (v.state === "failed") return head + `<div class="empty-card unread-card" role="alert"><span>${esc(t("providers.unread"))}</span>` +
-    btn(esc(t("providers.retry")), "sm", ' data-pv="retry" data-k="pv-retry"') + `</div></section>`;
+  if (v.state === "failed") return head + unreadCardHTML(t("providers.unread"), ' data-pv="retry" data-k="pv-retry"') + `</section>`;
   return head + (v.state === "ready" ? "" : `<p class="note">${spinnerHTML(t("providers.loading"))}</p>`) +
-    `<div class="slist">${v.state === "ready" ? rows.join("") : ""}${add}</div>` +
-    (v.error && !v.open && !v.adding ? `<p class="note" role="alert">${esc(errorText(v.error))}</p>` : "") + `</section>`;
+    `<div class="slist">${v.state === "ready" ? rows.join("") : ""}${add}</div></section>`;
 }
 
 export function providersAddHTML(v: ProvidersView, lead = ""): string {
   return dialogHTML(v, lead);
 }
 
-export interface ProvidersHost { root: HTMLElement; visible(): boolean; redraw(): void; directoryLead?(role?: string): string; }
+export interface ProvidersHost { root: HTMLElement; visible(): boolean; redraw(): void; directoryLead?(role?: string): string; keychainAsked?(refused: boolean): void; }
 export function createProviders(host: ProvidersHost) {
   let state = emptyProvidersView();
   let stopOutside: (() => void) | null = null;
@@ -227,6 +235,7 @@ export function createProviders(host: ProvidersHost) {
   let modelLoads = 0;
   let accountDraft: string | null = null;
   let accountReads = 0;
+  let asking = false;
   function syncForm(): ProviderPatch {
     const kind = kindOf(state), open = state.open;
     const patch: ProviderPatch = {};
@@ -308,7 +317,10 @@ export function createProviders(host: ProvidersHost) {
     try {
       const [providers, kinds] = await Promise.all([api.providersList(), api.providersKinds()]);
       if (mine !== loads) return;
-      state = { ...state, providers: providers.providers, kinds: kinds.kinds, state: "ready" };
+      const before = state.providers.find((p) => p.id === state.enableFailed);
+      const now = providers.providers.find((p) => p.id === state.enableFailed);
+      state = { ...state, providers: providers.providers, kinds: kinds.kinds, state: "ready",
+        enableFailed: now && JSON.stringify(now) === JSON.stringify(before) ? state.enableFailed : null };
       if (state.open?.id && !state.providers.some((p) => p.id === state.open?.id)) close();
     } catch { if (mine !== loads) return; state = { ...state, state: "failed" }; }
     redraw();
@@ -328,7 +340,7 @@ export function createProviders(host: ProvidersHost) {
     modelLoads++;
     const provider = state.providers.find(p => p.id === id);
     const preset = state.kinds.find(k => k.kind === kind);
-    const needsCredential = preset && preset.group !== "local" && credentialField(preset) &&
+    const needsCredential = provider?.status !== "keychain" && preset && preset.group !== "local" && credentialField(preset) &&
       (provider?.status === "auth" || !provider?.has_key && !keyOptional(preset));
     const view = provider && !needsCredential ? "models" : "setup";
     state = { ...state, adding: fromDirectory, open: { kind, id, view, replacing: !!needsCredential }, error: null, result: null,
@@ -344,7 +356,8 @@ export function createProviders(host: ProvidersHost) {
     const from = state.open;
     const adding = state.adding;
     clearCredentials();
-    modelLoads++; state.open = null; state.adding = false; state.kindQuery = ""; state.role = ""; redraw();
+    modelLoads++; state.open = null; state.adding = false; state.kindQuery = ""; state.role = "";
+    state.error = null; state.formResult = undefined; state.result = null; redraw();
     const opener = [...host.root.querySelectorAll<HTMLElement>('[data-pv="open"], [data-pv="add"]')]
       .find(el => el.dataset.id === (el.dataset.pv === "open" ? from?.id : from?.kind));
     ((adding ? host.root.querySelector<HTMLElement>('[data-pv="directory"]') : null) ??
@@ -430,7 +443,7 @@ export function createProviders(host: ProvidersHost) {
     state.result = result; state.testing = false;
     const provider = providerOf(state);
     if (provider) state.providers = state.providers.map(p => p.id === id ? {
-      ...p, status: result.ok ? "ok" : result.kind === "auth" || result.kind === "offline" ? result.kind : "unknown",
+      ...p, status: result.ok ? "ok" : result.kind === "auth" || result.kind === "offline" || result.kind === "keychain" ? result.kind : "unknown",
       models: result.ok ? result.models : p.models,
     } : p);
     redraw();
@@ -447,9 +460,9 @@ export function createProviders(host: ProvidersHost) {
       const tested = await api.providersTest(params);
       if (state.open !== open) return;
       if (!tested.ok) { state.formResult = tested; return; }
-      clearCredentials();
       const saved = "id" in params ? await api.providersUpdate(params) : await api.providersAdd(params);
       if (state.open !== open) return;
+      clearCredentials();
       loads++; modelLoads++;
       const provider: ModelProvider = { ...saved.provider, status: "ok", models: tested.models };
       const exists = state.providers.some(p => p.id === provider.id);
@@ -457,15 +470,36 @@ export function createProviders(host: ProvidersHost) {
       state.open = { ...open, id: provider.id };
       state.testing = false; state.result = tested; state.models = tested.found ?? []; state.query = "";
       showModels();
-    } catch { if (state.open === open) state.error = "error"; }
+    } catch (error) {
+      if (state.open !== open) return;
+      state.error = isKeychainRefusal(error) ? "keychain" : "error";
+      if (state.error !== "keychain") clearCredentials();
+    }
     finally { state.busy = false; redraw(); }
+  }
+  async function askKeychain(button: HTMLButtonElement) {
+    const open = state.open;
+    if (!open || asking) return;
+    asking = button.disabled = true;
+    try {
+      const { refused } = await api.keychainAskAgain();
+      host.keychainAsked?.(refused);
+    } catch {
+      if (button.isConnected) button.disabled = false;
+      return;
+    } finally { asking = false; }
+    if (state.open !== open) return;
+    state.error = null; state.formResult = undefined;
+    if (open.view !== "models" || !open.id) { void save(); return; }
+    state.result = null; state.testing = true; redraw();
+    void testSaved(open.id);
   }
   async function enable(id: string) {
     const provider = state.providers.find((p) => p.id === id);
     if (!provider || provider.enabled || state.busy) return;
-    state.busy = true; state.error = null; redraw();
+    state.busy = true; state.error = null; state.enableFailed = null; redraw();
     try { await api.providersUpdate({ id, enabled: true }); await load(); }
-    catch { state.error = "error"; }
+    catch { state.enableFailed = id; }
     finally { state.busy = false; redraw(); }
   }
   function navView(): string {
@@ -499,6 +533,8 @@ export function createProviders(host: ProvidersHost) {
       const button = target.closest<HTMLElement>("[data-pv]");
       if (!button) return false;
       if (state.busy || button instanceof HTMLButtonElement && button.disabled) return true;
+      if (state.enableFailed) { state.enableFailed = null; redraw(); }
+      if (button.dataset.pv === "keychain") void askKeychain(button as HTMLButtonElement);
       if (button.dataset.pv === "directory") directory();
       if (button.dataset.pv === "back") back();
       if (button.dataset.pv === "enable") void enable(button.dataset.id!);
@@ -600,7 +636,7 @@ export function createProviders(host: ProvidersHost) {
     reset(): void {
       stopOutside?.(); stopOutside = null;
       clearCredentials();
-      loads++; modelLoads++; state.open = null; state.adding = false; state.kindQuery = ""; state.error = null; state.result = null;
+      loads++; modelLoads++; state.open = null; state.adding = false; state.kindQuery = ""; state.error = null; state.enableFailed = null; state.formResult = undefined; state.result = null;
     },
   };
 }

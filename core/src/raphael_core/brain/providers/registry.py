@@ -218,6 +218,8 @@ class ProviderRegistry:
         try:
             has_key = self._has_credential(pid, config)
             status = self._status.get(pid, "unknown")
+            if status == "keychain" and not keychain.DOOR.refused:
+                status = "unknown"
         except Exception:
             has_key, status = False, "auth"
         return {k: config[k] for k in ("id", "kind", "name", "base_url", "enabled")} | {
@@ -240,6 +242,8 @@ class ProviderRegistry:
                     raise RpcError(INTERNAL_ERROR, f"Provider request failed: {error.kind}", {"kind": error.kind}) from None
                 except TimeoutError:
                     raise RpcError(INTERNAL_ERROR, "Provider request timed out", {"kind": "timeout"}) from None
+                except keychain.Refused:
+                    raise RpcError(INTERNAL_ERROR, "Provider operation failed: keychain_refused", {"kind": "keychain"}) from None
                 except Exception:
                     raise RpcError(INTERNAL_ERROR, "Provider operation failed") from None
             router.register(f"providers.{name}", safe)
@@ -454,8 +458,7 @@ class ProviderRegistry:
             rows = await self.discover(pid)
             return {"ok": True, "models": len(rows)}
         except (OpenRouterError, TimeoutError) as error:
-            kind = getattr(error, "kind", "timeout")
-            kind = "auth" if kind == "auth" else "offline" if kind in ("offline", "network", "timeout") else "error"
+            kind = _outcome(error, getattr(error, "kind", "timeout"))
             self._status[pid] = kind if kind != "error" else "unknown"
             return {"ok": False, "kind": kind, "models": 0}
 
@@ -482,6 +485,8 @@ class ProviderRegistry:
         config = self._checked(params, old)
         try:
             credential = self._draft_credential(config, params, pid)
+        except keychain.Refused:
+            return {"ok": False, "kind": "keychain", "models": 0}
         except Exception:
             return {"ok": False, "kind": "auth", "models": 0}
         client = None
@@ -599,9 +604,8 @@ class ProviderRegistry:
             (pid != "chatgpt" or self.available("@chatgpt:catalog"))))
 
     def record_result(self, pid, error=None):
-        kind = getattr(error, "kind", None)
-        self._status[pid] = ("ok" if error is None else "auth" if kind == "auth" else
-                             "offline" if kind in ("offline", "network", "timeout") else "unknown")
+        kind = "ok" if error is None else _outcome(error, getattr(error, "kind", None))
+        self._status[pid] = kind if kind != "error" else "unknown"
 
     async def aclose(self):
         await self.chatgpt.aclose()
@@ -610,6 +614,12 @@ class ProviderRegistry:
             await client.aclose()
         if self._own_http is not None:
             await self._own_http.aclose()
+
+
+def _outcome(error, kind):
+    if kind == "auth":
+        return "keychain" if keychain.DOOR.refused and not getattr(error, "status", 0) else "auth"
+    return "offline" if kind in ("offline", "network", "timeout") else "error"
 
 
 def _takes_files(kind, row):

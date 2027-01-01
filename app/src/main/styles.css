@@ -244,6 +244,8 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .row .lbl { flex: 1; min-width: 0; }
 .row .t { font-size: var(--fs-sm); line-height: 20px; }
 .row .d { font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); text-wrap: pretty; }
+:is(.row .d, .row.cli-card .d, .pv-open .d, .pv-card .ds, .cs-main :is(.sub, .ds), .ob-tile .ds).is-failed { color: var(--err); }
+:is(.row.cli-card .d, .pv-open .d, .pv-card .ds, .ob-tile .ds).is-failed { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .row .ctl { flex: none; display: flex; align-items: center; gap: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
 .row .val { color: var(--text-2); font-size: var(--fs-sm); }
 .list > .note, .slist > .note { padding: 0 0 var(--sp-2); font-size: var(--fs-xs); line-height: 1.45; }
