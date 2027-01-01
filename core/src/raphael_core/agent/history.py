@@ -359,7 +359,8 @@ class AgentHistory:
                     " WHERE turn_id=? AND state IN ('queued','steering')", (old.id,),
                 ).fetchone()
                 position = waiting[0] if waiting else old.read_id or old.id
-                if admission is not None and position is not None and self.edit_target(old).id == old.id:
+                host = self.edit_target(old)
+                if admission is not None and position is not None and (host.id == old.id or self._next_addition(host, old) is None):
                     admission = json.dumps({**json.loads(admission), "original_read_id": position}, ensure_ascii=False)
                 if waiting:
                     self._conn.execute("UPDATE agent_inbox SET state='terminal', outcome='cancelled', settled_at_ms=?"
@@ -937,17 +938,20 @@ class AgentHistory:
         ).fetchone()
         return (self.get(row[0]) or turn) if row else turn
 
+    def _next_addition(self, host: Turn, turn: Turn) -> int | None:
+        return self._conn.execute(
+            "SELECT min(json_extract(payload_json,'$.read_id')) FROM agent_inbox"
+            " WHERE steered_into=? AND outcome='steered' AND json_extract(payload_json,'$.read_id')>?",
+            (host.id, turn.read_id),
+        ).fetchone()[0]
+
     def _remove_joined_answer(self, turn: Turn) -> None:
         from ..messaging.words import plain_replies
 
         host = self.edit_target(turn)
         if host.id == turn.id or turn.read_id is None:
             return
-        end = self._conn.execute(
-            "SELECT min(json_extract(payload_json,'$.read_id')) FROM agent_inbox"
-            " WHERE steered_into=? AND outcome='steered' AND json_extract(payload_json,'$.read_id')>?",
-            (host.id, turn.read_id),
-        ).fetchone()[0]
+        end = self._next_addition(host, turn)
         removed = self._conn.execute(
             "DELETE FROM agent_messages WHERE turn_id=? AND kind='reply' AND after_turn_id>=?"
             " AND (? IS NULL OR after_turn_id<?)", (host.id, turn.read_id, end, end),
