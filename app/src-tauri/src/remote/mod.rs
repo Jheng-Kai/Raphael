@@ -303,6 +303,10 @@ impl<C: CoreApi> Gate for Remote<C> {
     }
 }
 
+fn starts(note: &str) -> bool {
+    matches!(note, CORE_READY | CORE_RESTARTED | "keychain.asked_again")
+}
+
 pub fn start(app: &AppHandle) {
     let Some(core) = app.try_state::<Arc<CoreProcess>>() else {
         return;
@@ -321,9 +325,7 @@ pub fn start(app: &AppHandle) {
         loop {
             match notifications.recv().await {
                 Ok(note) => {
-                    if matches!(note.method.as_str(), CORE_READY | CORE_RESTARTED)
-                        && remote.ready().await.is_err()
-                    {
+                    if starts(&note.method) && remote.ready().await.is_err() {
                         log::warn!("phone endpoint unavailable");
                     }
                     events::core(&note.method, &note.params);

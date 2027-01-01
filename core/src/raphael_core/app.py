@@ -686,6 +686,7 @@ class App(Router):
 
         async def keychain_ask_again(params: dict) -> dict:
             keychain.DOOR.ask_again()
+            self.notify("keychain.asked_again", {})
             return {"refused": keychain.DOOR.refused}
         self.register("keychain.ask_again", keychain_ask_again)
         from .remote import Remote

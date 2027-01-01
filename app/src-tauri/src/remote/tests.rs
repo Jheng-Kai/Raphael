@@ -84,6 +84,34 @@ impl CoreApi for Core {
 }
 
 #[tokio::test]
+async fn a_link_kept_from_its_key_starts_once_the_owner_is_asked_again() {
+    timeout(Duration::from_secs(15), async {
+        let core = Arc::new(Core::default());
+        let remote = Arc::new(Remote {
+            desk: None,
+            core: core.clone(),
+            state: Arc::default(),
+            stores: Arc::default(),
+        });
+        let doc = Document {
+            enabled: true,
+            ..Document::default()
+        };
+        *core.document.lock().await = serde_json::to_value(doc).unwrap();
+        core.down.store(true, Ordering::Relaxed);
+        assert!(remote.ready().await.is_err());
+        assert!(remote.state.lock().await.endpoint.is_none());
+        core.down.store(false, Ordering::Relaxed);
+        assert!(starts("keychain.asked_again") && !starts("keychain.refused"));
+        remote.ready().await.unwrap();
+        assert!(remote.state.lock().await.endpoint.is_some());
+        remote.leave().await;
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn disabled_has_no_endpoint_and_removal_closes_every_stream() {
     timeout(Duration::from_secs(15), async {
         let remote = Arc::new(Remote {

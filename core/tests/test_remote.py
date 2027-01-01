@@ -82,6 +82,18 @@ async def test_only_named_methods_cross_the_phone_boundary(tmp_path):
         await app.aclose()
 
 
+async def test_asking_the_keychain_again_tells_the_phone_link(tmp_path, monkeypatch):
+    app = App(data_dir=tmp_path / "data", memory_dir=tmp_path / "memory", fake_llm=True)
+    told = []
+    try:
+        monkeypatch.setattr(app, "notify", lambda method, params: told.append((method, params, keychain.DOOR.refused)))
+        keychain.DOOR._refused = True
+        assert await app.call("keychain.ask_again", {}) == {"refused": False}
+        assert told == [("keychain.asked_again", {}, False)]
+    finally:
+        await app.aclose()
+
+
 async def test_a_picture_and_its_message_survive_a_core_restart(tmp_path):
     import base64
     directory = tmp_path / "data"
