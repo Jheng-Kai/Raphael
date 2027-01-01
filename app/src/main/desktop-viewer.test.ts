@@ -1600,7 +1600,7 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
   for (const rule of rules) {
     expect(rule).toContain("width: calc(100% * var(--frame-zoom, 1))");
     expect(rule).toContain("height: calc(100% * var(--frame-zoom, 1))");
-    expect(rule).toContain("color-scheme: normal");
+    expect(rule).toContain("color-scheme: light");
   }
   expect(css("desktop-viewer.css")).toMatch(/\.desktop-screen \{[^}]*overflow: clip/);
   expect(css("card.css")).toMatch(/\.card-computer-screen \{[^}]*overflow: clip/);
