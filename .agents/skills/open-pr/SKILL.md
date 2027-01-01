@@ -77,7 +77,11 @@ own documents on removing sensitive data, edit history and push protection.
    layer the pull request does not reach); a red one is read with
    `gh run view <run id> --log-failed`, fixed on the branch, pushed, and watched again.
 9. **Merge** only when every check is green on the recorded head:
-   `gh pr merge <number> --merge --match-head-commit <head>`.
+   `gh pr merge <number> --squash --match-head-commit <head>`. The pull request becomes one commit on `main`, with its
+   title and body as the message, so bring both up to date first, and keep a pull request small enough to revert whole.
+   A stacked pull request (its base is not `main`, or another open one is based on its branch) merges with `--merge`
+   instead: a squash below it makes the ones above conflict. Never go on working on a squashed branch; cut the next one
+   from `origin/main`.
 10. **Clean up** from the main checkout: remove the worktree's `app/node_modules` link first (`rmdir`), then
     `git worktree remove .worktrees/<name>` and `git branch -D <branch>`; `git pull --ff-only` in the main checkout.
 
