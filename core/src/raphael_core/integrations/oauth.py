@@ -219,19 +219,23 @@ class CallbackListener:
 
 @functools.cache
 def _provider_type() -> type:
-    from mcp.client.auth.oauth2 import OAuthClientProvider, _origin_issuer
+    import httpx2
+    from mcp.client.auth.oauth2 import OAuthClientProvider
     from mcp.client.auth.utils import (
         build_oauth_authorization_server_metadata_discovery_urls, build_protected_resource_metadata_discovery_urls,
-        create_oauth_metadata_request, credentials_match_issuer, handle_auth_metadata_response, issuers_match,
+        create_oauth_metadata_request, credentials_match_issuer, handle_auth_metadata_response,
+        handle_protected_resource_response, issuers_match,
     )
-    from mcp.shared.auth import OAuthMetadata
+    from mcp.shared.auth import OAuthMetadata, OAuthToken
+    from mcp.shared.auth_utils import check_resource_allowed, resource_url_from_server_url
     from mcp.shared.inbound import MCP_PROTOCOL_VERSION_HEADER
 
     class Provider(OAuthClientProvider):
-        async def _initialize(self) -> None:
-            await super()._initialize()
-            if self.context.current_tokens is not None:
-                self.context.token_expiry_time = getattr(self.context.storage, "expires_at", None)
+        async def _load_grant(self):
+            context = self.context
+            context.current_tokens = await context.storage.get_tokens()
+            context.token_expiry_time = context.storage.expires_at
+            context.client_info = await context.storage.get_client_info()
 
         def _keep_metadata(self):
             metadata = self.context.oauth_metadata
@@ -240,20 +244,44 @@ def _provider_type() -> type:
                 self.context.storage.metadata = metadata.model_dump(
                     mode="json", include={"issuer", "authorization_endpoint", "token_endpoint"})
 
-        async def _handle_token_response(self, response):
+        def _renewal_request(self, url):
+            context = self.context
+            data = {"grant_type": "refresh_token", "refresh_token": context.current_tokens.refresh_token,
+                    "client_id": context.client_info.client_id}
+            if context.should_include_resource_param(context.protocol_version):
+                data["resource"] = context.get_resource_url()
+            data, headers = context.prepare_token_auth(data, {"Content-Type": "application/x-www-form-urlencoded"})
+            return httpx2.Request("POST", checked_url(url), data=data, headers=headers)
+
+        async def _save_renewal(self, response):
+            context = self.context
+            previous = context.current_tokens
+            if response.status_code >= 500 or response.status_code == 429:
+                raise McpFailure("network")
+            if response.status_code != 200 or await context.storage.get_tokens() != previous:
+                raise McpFailure("auth")
+            try:
+                token = OAuthToken.model_validate_json(await response.aread())
+            except ValueError as error:
+                raise McpFailure("protocol") from error
+            if token.refresh_token is None:
+                token.refresh_token = previous.refresh_token
+            if token.scope is None:
+                token.scope = previous.scope
             self._keep_metadata()
-            await super()._handle_token_response(response)
+            await context.storage.set_tokens(token)
+            context.current_tokens = token
+            context.token_expiry_time = context.storage.expires_at
 
         async def _stored_flow(self, request):
             context = self.context
             storage = context.storage
             async with context.lock:
-                if not self._initialized:
-                    await self._initialize()
+                await self._load_grant()
                 context.protocol_version = request.headers.get(MCP_PROTOCOL_VERSION_HEADER)
                 rejected = None
                 if context.is_token_valid():
-                    self._add_auth_header(request)
+                    request.headers["Authorization"] = f"Bearer {context.current_tokens.access_token}"
                     response = yield request
                     if response.status_code == 403:
                         raise McpFailure("denied")
@@ -262,29 +290,36 @@ def _provider_type() -> type:
                     rejected = context.current_tokens.access_token
 
                 async with storage.refresh_lock:
-                    await self._initialize()
+                    await self._load_grant()
                     if not context.is_token_valid() or context.current_tokens.access_token == rejected:
                         if not context.can_refresh_token():
                             raise McpFailure("auth")
+                        origin = context.get_authorization_base_url(context.server_url)
                         if storage.metadata:
                             metadata = OAuthMetadata.model_validate(storage.metadata)
                             if not credentials_match_issuer(context.client_info, str(metadata.issuer), None):
                                 raise McpFailure("auth")
                         else:
                             issuer = context.client_info.issuer
-                            origin = _origin_issuer(context.server_url)
                             allow_default = credentials_match_issuer(context.client_info, origin, None)
                             if allow_default:
                                 for url in build_protected_resource_metadata_discovery_urls(None, context.server_url):
                                     response = yield create_oauth_metadata_request(checked_url(url))
                                     if response.status_code >= 500 or response.status_code == 429:
                                         raise McpFailure("network")
-                                    if await self._handle_protected_resource_response(response):
-                                        await self._validate_resource_match(context.protected_resource_metadata)
+                                    resource = await handle_protected_resource_response(response)
+                                    if resource is not None:
+                                        if resource.resource and not check_resource_allowed(
+                                                requested_resource=resource_url_from_server_url(context.server_url),
+                                                configured_resource=str(resource.resource)):
+                                            raise McpFailure("auth")
+                                        context.protected_resource_metadata = resource
+                                        if resource.authorization_servers:
+                                            issuer = str(resource.authorization_servers[0])
                                         break
                                     if response.status_code != 404:
                                         allow_default = False
-                                issuer = self._expected_issuer()
+                                issuer = issuer or origin
                                 if not credentials_match_issuer(context.client_info, issuer, None):
                                     raise McpFailure("auth")
                             urls = build_oauth_authorization_server_metadata_discovery_urls(issuer, context.server_url)
@@ -303,26 +338,23 @@ def _provider_type() -> type:
                                 if not allow_default or not issuers_match(issuer, origin):
                                     raise McpFailure("protocol")
                         context.oauth_metadata = metadata
-                        checked_url(self._get_token_endpoint())
-                        response = yield await self._refresh_token()
-                        if response.status_code >= 500 or response.status_code == 429:
-                            raise McpFailure("network")
-                        if await storage.get_tokens() != context.current_tokens:
-                            raise McpFailure("auth")
-                        self._keep_metadata()
-                        if not await self._handle_refresh_response(response):
-                            raise McpFailure("auth")
+                        endpoint = str(metadata.token_endpoint) if metadata else origin + "/token"
+                        response = yield self._renewal_request(endpoint)
+                        await self._save_renewal(response)
 
-                self._add_auth_header(request)
+                request.headers["Authorization"] = f"Bearer {context.current_tokens.access_token}"
                 response = yield request
                 if response.status_code in (401, 403):
                     raise McpFailure("auth" if response.status_code == 401 else "denied")
 
-        async def _auth_flow(self, request):  # type: ignore[no-untyped-def]
-            flow = self._stored_flow(request) if self.context.redirect_handler is _no_browser else super()._auth_flow(request)
+        async def async_auth_flow(self, request):
+            stored = self.context.redirect_handler is _no_browser
+            flow = self._stored_flow(request) if stored else super().async_auth_flow(request)
             try:
                 outgoing = await flow.__anext__()
                 while True:
+                    if not stored and outgoing is not request and outgoing.method == "POST":
+                        self._keep_metadata()
                     outgoing.headers.setdefault("User-Agent", USER_AGENT)
                     response = yield outgoing
                     outgoing = await flow.asend(response)
