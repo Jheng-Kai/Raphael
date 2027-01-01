@@ -1,0 +1,78 @@
+{
+  "method": "pages.read",
+  "params": {
+    "id": "pppppppppppppppppppppppppppppppp",
+    "theme": "light"
+  },
+  "result": {
+    "kind": "page",
+    "title": "Ferry fares",
+    "rev": 1,
+    "size": 6,
+    "offset": 0,
+    "mime": "text/html",
+    "data": "AAECAwQF"
+  },
+  "examples": [
+    {
+      "params": {
+        "id": "pppppppppppppppppppppppppppppppp",
+        "theme": "dark",
+        "offset": 2,
+        "length": 3
+      },
+      "result": {
+        "kind": "page",
+        "title": "Ferry fares",
+        "rev": 1,
+        "size": 6,
+        "offset": 2,
+        "mime": "text/html",
+        "data": "AgME"
+      }
+    },
+    {
+      "params": {
+        "id": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "theme": "light",
+        "member_id": 7,
+        "conversation_id": 42,
+        "chat_id": "88888888888888888888888888888888"
+      },
+      "result": {
+        "kind": "report",
+        "title": "Ferry fares",
+        "rev": 1,
+        "report": {
+          "as_of": "2027-01-01T09:00:00+08:00",
+          "sections": [
+            {
+              "kind": "table",
+              "title": "Fares",
+              "columns": [
+                "Route",
+                "Fare"
+              ],
+              "rows": [
+                {
+                  "cells": [
+                    "Night ferry",
+                    "NT$ 120"
+                  ],
+                  "member_id": 7
+                }
+              ]
+            }
+          ]
+        },
+        "people": [
+          {
+            "id": 7,
+            "name": "Mira",
+            "colour": "#905AFB"
+          }
+        ]
+      }
+    }
+  ]
+}

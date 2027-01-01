@@ -94,6 +94,7 @@
   .rp-table td::before { content: attr(data-col); color: var(--text-3); font-size: var(--fs-xs); }
   .rp-table td[data-num] { text-align: start; }
   .rp-table .rp-none td { display: block; }
+  .rp-team { overflow-x: auto; }
 }
 @container (min-width: 640px) {
   .rp-toc[data-many] ul { columns: 2; column-gap: var(--sp-5); }

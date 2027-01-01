@@ -1,0 +1,32 @@
+{
+  "method": "pages.state",
+  "params": {
+    "id": "pppppppppppppppppppppppppppppppp",
+    "state": {
+      "fields": {
+        "#seats": "2"
+      },
+      "storage": {},
+      "custom": null
+    }
+  },
+  "result": {
+    "kept": true
+  },
+  "examples": [
+    {
+      "params": {
+        "id": "pppppppppppppppppppppppppppppppp",
+        "state": {
+          "custom": 1
+        },
+        "member_id": 7,
+        "conversation_id": 42,
+        "chat_id": "88888888888888888888888888888888"
+      },
+      "result": {
+        "kept": true
+      }
+    }
+  ]
+}

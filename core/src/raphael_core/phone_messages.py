@@ -7,14 +7,14 @@ from .agent import interruption
 from .agent.history import hidden_sql
 from .agent.phone_questions import contains_secret
 from .agent.side_place import SidePlace, panel_id
-from .phone_views import message_view, pick
+from .phone_views import message_view, page_cards, pick
 from .protocol import invalid_params
 from .services.attachment_store import turn_scope
 
 
 METHODS = ("messages.control", "messages.revise", "messages.suggest")
 FEATURES = [*METHODS, "side.attachments", "mentions.apps", "composer.history", "agent.history.subagent", "rooms.options", "rooms.board", "rooms.report_file",
-            "usage.allowances", "members.set_fast"]
+            "usage.allowances", "members.set_fast", "pages.read"]
 OWNERS = ("app", "phone", "voice", "continuation")
 UNAVAILABLE = "message unavailable"
 
@@ -49,7 +49,7 @@ def side_versions(agent, view, chat):
         return {}
     previous = []
     for number in range(1, count):
-        old = agent._history.version_view(turn, number, count)
+        old = agent._history.version_view(turn, number, count, agent.pages.store.shown_in([turn.id], number).get(turn.id, ()))
         if (not old or old["source"] != "panel" or panel_id(old["session_id"]) != chat
                 or old["route"] == "exchange"):
             continue
@@ -57,6 +57,8 @@ def side_versions(agent, view, chat):
         item["attachments"] = [pick(file, "id name mime size") for file in old["attachments"]]
         if old["status"] == "done":
             item.update(text=old["text"], messages=list(side_lines(old)))
+        if cards := page_cards(old):
+            item["cards"] = cards
         previous.append(item)
     return {"version": count, "versions": count, "previous": previous} if previous else {}
 

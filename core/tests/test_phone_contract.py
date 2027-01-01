@@ -1258,7 +1258,8 @@ def test_an_interruption_and_an_earlier_edit_match_the_phone_contract():
                                        dict(seq=2, kind="event", at_ms=stamp + 6, after_turn_id=93,
                                             text=json.dumps(dict(type="next_step", question="Check availability?", options=["Yes", "No"])))])
     agent = SimpleNamespace(_gate=None, _confirmations=SimpleNamespace(pending=lambda _: None), turn=lambda _: edit,
-                            _history=SimpleNamespace(version_view=lambda *_: old))
+                            _history=SimpleNamespace(version_view=lambda *_: old),
+                                pages=SimpleNamespace(store=SimpleNamespace(shown_in=lambda *_: {})))
     owner = conversation_turn(id=92, route="owner_input", question="In the afternoon", text="", read_id=93, created_at_ms=stamp + 1)
     exchange = conversation_turn(id=93, source="member", peer_id=8, scope="exchange", route="exchange", created_at_ms=stamp + 2)
     queued = conversation_turn(id=94, question="And on Saturday?", status="queued", queue_seq=2, steering=True,
@@ -1408,7 +1409,7 @@ def test_an_unavailable_decision_cannot_copy_an_unknown_area_or_command():
 def test_private_receipts_and_hidden_boundaries_match_the_phone_contract():
     exchange = conversation_turn(scope="exchange", source="member", peer_id=8, route="exchange", status="running",
                                  question="Private", text="", connectors=[dict(name="Mail", state="pending", url="Private")])
-    running = conversation_turn(id=90, status="running", pages=[dict(title="Ferry fares", path="Private")])
+    running = conversation_turn(id=90, status="running", pages=[dict(id="p" * 32, rev=1, kind="page", source="html", title="Ferry fares", path="Private")])
     event = conversation_turn(id=89, question="", text="", messages=[
         dict(kind="event", seq=1, after_turn_id=91, text='{"type":"context_compacted","detail":"Private"}')])
     rows = [turn_view(row) for row in (exchange, running, event)]

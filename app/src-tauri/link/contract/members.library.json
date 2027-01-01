@@ -41,6 +41,31 @@
         ],
         "has_more": false
       }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "limit": 100,
+        "pages": true
+      },
+      "result": {
+        "files": [
+          {
+            "id": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "name": "Ferry fares",
+            "kind": "page",
+            "at_ms": 1900000000000,
+            "turn_id": 91,
+            "conversation_id": 42,
+            "page": {
+              "id": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+              "rev": 1,
+              "kind": "report"
+            }
+          }
+        ],
+        "has_more": false
+      }
     }
   ],
   "paging": "Start with offset 0. If has_more, pass the returned next_offset. Pages hold up to 100 visible files."

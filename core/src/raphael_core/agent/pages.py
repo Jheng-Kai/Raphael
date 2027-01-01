@@ -126,8 +126,8 @@ FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
 _HELPER = "<script>" + FRAME_NAVIGATION + """
 (() => {
   const post = (type, data) => parent.postMessage({raphaelPage: 1, type, ...data}, '*');
-  // What the owner does on the page is kept (R-PAGE-14): every field's value, what the page keeps in localStorage (the frame
-  // has none of its own) and what its script keeps with raphael.state go to the window, which saves them with the page, and
+  // What the owner does on the page is kept (R-PAGE-14): every field's value, what the page keeps in localStorage (the window's
+  // own store is never used) and what its script keeps with raphael.state go to the window, which saves them with the page, and
   // they come back when it opens again, after a reload, a theme change, a new revision or a restart. Passwords, files and a
   // field marked autocomplete="off" or data-raphael-forget are never kept.
   const saved = window.__raphaelState && typeof window.__raphaelState === 'object' ? window.__raphaelState : {};
@@ -163,9 +163,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
   };
   addEventListener('dragenter', event => { if (event.isTrusted && [...(event.dataTransfer?.types ?? [])].includes('Files')) post('drag', {}); }, true);
   for (const type of ['input', 'change']) addEventListener(type, event => { if (!restoring && kept(event.target)) save(); }, true);
-  let own = null;
-  try { own = window.localStorage; own.length; } catch { own = null; }
-  if (!own) try {
+  try {
     Object.defineProperty(window, 'localStorage', {configurable: true, value: Object.freeze({
       get length() { return store.size; },
       key(index) { return [...store.keys()][index] ?? null; },
@@ -437,13 +435,20 @@ parent.postMessage({raphaelPage:1, type:"file-ready"}, "*", [data.port2]);
     return body, page_csp(policy)
 
 
+def with_policy(text, page):
+    policy = "; ".join(part for part in page_csp(page).split("; ") if not part.startswith("sandbox"))
+    return text.replace('<meta charset="utf-8">', '<meta charset="utf-8">'
+                        f'<meta http-equiv="Content-Security-Policy" content="{html_lib.escape(policy, quote=True)}">', 1)
+
+
+def phone_file(page, theme, state=None):
+    return with_policy(document(page, theme, state), page)
+
+
 def page_file(page):
     text = document(page, "light").replace(_HELPER, "", 1).replace(theme_script("light"), "", 1)
-    policy = "; ".join(part for part in page_csp(page).split("; ") if not part.startswith("sandbox"))
     dark = ";".join(f"--{key}:{value}" for key, value in {**THEME["dark"], "font": FONT}.items())
-    text = text.replace('<meta charset="utf-8">', '<meta charset="utf-8">'
-                        f'<meta http-equiv="Content-Security-Policy" content="{html_lib.escape(policy, quote=True)}">', 1)
-    return text.replace("</style>", f"</style><style>@media (prefers-color-scheme:dark){{:root{{{dark};color-scheme:dark}}}}</style>", 1)
+    return with_policy(text, page).replace("</style>", f"</style><style>@media (prefers-color-scheme:dark){{:root{{{dark};color-scheme:dark}}}}</style>", 1)
 
 
 class PageStore:

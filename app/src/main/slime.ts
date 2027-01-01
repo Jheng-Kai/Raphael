@@ -427,6 +427,12 @@ export function slimeColorOf(member: { id: number; avatar?: string | null }): st
   return "character" in slime ? CHARACTERS[slime.character].color : COLORS[slime.color];
 }
 
+export const slimeColourTable = (): Record<"colors" | "characters" | "old", Record<string, string>> => ({
+  colors: COLORS,
+  characters: Object.fromEntries(Object.entries(CHARACTERS).map(([id, character]) => [id, character.color])),
+  old: OLD_COLORS,
+});
+
 export function seasonalHat(now: Date = new Date()): Hat | null {
   const month = now.getMonth() + 1, day = now.getDate();
   if ((month === 10 && day >= 24) || (month === 11 && day === 1)) return "witch";

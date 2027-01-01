@@ -369,7 +369,7 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
     if (!frame) frame = requestAnimationFrame(follow);
     if (moved.target.closest(".rc-plot") && !claimTip(hide)) moved = null;
   });
-  root.addEventListener("pointerleave", hide);
+  root.addEventListener("pointerleave", event => { if (event.pointerType !== "touch") hide(); });
   root.addEventListener("focusin", event => {
     const found = chartIn(event.target);
     if (found && (event.target as Element).matches(".rc-plot")) show(found.box, found.chart, current.get(found.box) ?? 0, null);

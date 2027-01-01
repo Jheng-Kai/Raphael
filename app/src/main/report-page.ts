@@ -79,14 +79,14 @@ function tableHTML(section: Extract<ReportSection, { kind: "table" }>, people: R
   return `<div class="rp-table-box">${dropdown}${filter}<table class="rp-table"><thead><tr>${columns.map((name, at) => `<th scope="col"${marks(at)}>${esc(name)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-const filterChoices = (values: readonly string[]): { value: string; label: string }[] => [{ value: "", label: t("page.report.all") }, ...values.map(value => ({ value, label: value }))];
+export const filterChoices = (values: readonly string[]): { value: string; label: string }[] => [{ value: "", label: t("page.report.all") }, ...values.map(value => ({ value, label: value }))];
 
 function calloutHTML(section: Extract<ReportSection, { kind: "callout" }>): string {
   const icon = section.tone === "warn" ? "alert" : section.tone === "ok" ? "success" : "info";
   return `<div class="rp-note" data-tone="${section.tone}">${ico(icon)}<div>${section.heading ? `<b>${esc(section.heading)}</b>` : ""}<p>${esc(section.text)}</p></div></div>`;
 }
 
-function showRows(box: HTMLElement): void {
+export function showRows(box: HTMLElement): void {
   const tab = box.dataset.tab ?? "all", value = box.dataset.filter ?? "";
   let shown = 0;
   const chosen = [...box.querySelectorAll<HTMLTableRowElement>("tbody tr:not(.rp-none)")].filter(row => {
@@ -510,6 +510,27 @@ function teamDiagramHTML(section: Extract<ReportSection, { kind: "team" }>, widt
     `${boxes}${labels}</div>`;
 }
 
+export function chooseTab(tab: HTMLElement): void {
+  const box = tab.closest<HTMLElement>(".rp-table-box")!;
+  box.dataset.tab = tab.dataset.reportTab!;
+  box.querySelectorAll<HTMLButtonElement>("[data-report-tab]").forEach(other => other.setAttribute("aria-selected", String(other === tab)));
+  showRows(box);
+}
+
+export function filterValues(box: HTMLElement): string[] {
+  return [...new Set([...box.querySelectorAll<HTMLElement>("tbody tr[data-f]")].map(row => row.dataset.f!))];
+}
+
+export const labelFont = (view: HTMLElement): string => `12px ${getComputedStyle(view.querySelector<HTMLElement>(".rp-h2") ?? view).fontFamily}`;
+
+export function drawTeams(view: HTMLElement, report: Report, width: number, people: ReportPeople): void {
+  const font = labelFont(view);
+  for (const team of view.querySelectorAll<HTMLElement>("[data-report-team]")) {
+    const section = report.sections[Number(team.dataset.reportTeam)];
+    if (section?.kind === "team") team.innerHTML = teamDiagramHTML(section, Math.min(width, 760), people, font);
+  }
+}
+
 export interface ReportView {
   open(pageId: string, from?: HTMLElement | null): Promise<void>;
   close(): void;
@@ -526,25 +547,19 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
   let saving = false;
   let sizes: ResizeObserver | undefined;
 
-  const labelFont = (): string => `12px ${getComputedStyle(view!.querySelector<HTMLElement>(".rp-h2") ?? view!).fontFamily}`;
-
   function layout(force = false): void {
     if (!view || !current) return;
     const width = view.querySelector<HTMLElement>(".rp-body")?.clientWidth ?? 0;
     if (!width || (!force && width === drawnWidth)) return;
     drawnWidth = width;
-    const font = labelFont();
-    for (const team of view.querySelectorAll<HTMLElement>("[data-report-team]")) {
-      const section = current.report.sections[Number(team.dataset.reportTeam)];
-      if (section?.kind === "team") team.innerHTML = teamDiagramHTML(section, Math.min(width, 760), people(), font);
-    }
+    drawTeams(view, current.report, width, people());
   }
 
   async function share(): Promise<void> {
     if (!view || !current || saving) return;
     saving = true;
     try {
-      const file = reportFile(current.title, current.report, people(), { style: fileStyle(themeWords()), font: labelFont() });
+      const file = reportFile(current.title, current.report, people(), { style: fileStyle(themeWords()), font: labelFont(view) });
       await api.reportSave(current.id, file);
     } catch {
       toaster.show(t("page.report.saveFailed"));
@@ -576,17 +591,11 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
         return;
       }
       const tab = target.closest<HTMLButtonElement>("[data-report-tab]");
-      if (tab) {
-        const box = tab.closest<HTMLElement>(".rp-table-box")!;
-        box.dataset.tab = tab.dataset.reportTab!;
-        box.querySelectorAll<HTMLButtonElement>("[data-report-tab]").forEach(other => other.setAttribute("aria-selected", String(other === tab)));
-        showRows(box);
-      }
+      if (tab) chooseTab(tab);
       const choose = target.closest<HTMLButtonElement>("[data-report-filter]");
       if (choose) {
         const box = choose.closest<HTMLElement>(".rp-table-box")!;
-        const values = [...new Set([...box.querySelectorAll<HTMLElement>("tbody tr[data-f]")].map(row => row.dataset.f!))];
-        const choices = filterChoices(values);
+        const choices = filterChoices(filterValues(box));
         openMenu(choose, choices, box.dataset.filter ?? "", value => {
           box.dataset.filter = value;
           setSelection(choose, choices, value);

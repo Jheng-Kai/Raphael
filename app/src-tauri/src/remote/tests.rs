@@ -260,7 +260,7 @@ fn the_phone_contract_uses_only_valid_requests_and_numeric_event_identifiers() {
             }
         }
     }
-    assert_eq!(methods, 69);
+    assert_eq!(methods, 71);
 }
 
 #[tokio::test]

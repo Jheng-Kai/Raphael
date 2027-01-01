@@ -16,6 +16,7 @@ import { tr } from "./tr";
 import { macCatalogs, macRenames } from "./mac-catalogs";
 import { IS_MAC } from "../../shared/platform";
 import "./fonts.css";
+import { interpolate, type MessageValue } from "./interpolate";
 
 export const LOCALES = [
   { id: "zh-TW", native: zhTW["settings.023"], english: "Traditional Chinese" },
@@ -41,7 +42,6 @@ const listeners = new Set<() => void>();
 
 export const getLocale = (): UiLocale => locale;
 export const isUiLocale = (value: unknown): value is UiLocale => typeof value === "string" && Object.prototype.hasOwnProperty.call(catalogs, value);
-type MessageValue = string | number | (() => string | number);
 const rendered = new Map<string, { key: MessageKey; values?: Record<string, MessageValue> }>();
 
 export function setLocale(value: unknown): void {
@@ -74,35 +74,16 @@ export function t<K extends MessageKey>(
   ...args: [Slots<(typeof zhTW)[K]>] extends [never] ? [values?: Values<K>] : [values: Values<K>]
 ): string {
   const values = args[0] as Record<string, MessageValue> | undefined;
-  const result = interpolate(systemMessage(key), values);
+  const result = interpolate(systemMessage(key), locale, values);
   rendered.set(result, { key, values });
   if (rendered.size > 512) rendered.delete(rendered.keys().next().value!);
   return result;
 }
 
-const UNSPACED: ReadonlySet<UiLocale> = new Set(["zh-TW", "zh-CN", "ja"]);
-const WIDE = "[\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}\\p{sc=Hangul}ー\\u3000-\\u303f\\uff00-\\uff60]";
-const WIDE_FIRST = new RegExp(`^${WIDE}`, "u");
-const WIDE_LAST = new RegExp(`${WIDE}$`, "u");
-
-function interpolate(message: string, values?: Record<string, MessageValue>): string {
-  const parts = message.split(/(\{\w+\})/);
-  for (let slot = 1; slot < parts.length; slot += 2) {
-    const value = values?.[parts[slot].slice(1, -1)];
-    if (value !== undefined) parts[slot] = String(typeof value === "function" ? value() : value);
-  }
-  if (UNSPACED.has(locale)) for (let slot = 1; slot < parts.length; slot += 2) {
-    const before = parts[slot - 1], after = parts[slot + 1];
-    if (before.endsWith(" ") && WIDE_LAST.test(before.slice(0, -1) || (parts[slot - 2] ?? "")) && WIDE_FIRST.test(parts[slot])) parts[slot - 1] = before.slice(0, -1);
-    if (after.startsWith(" ") && WIDE_LAST.test(parts[slot]) && WIDE_FIRST.test(after.slice(1) || (parts[slot + 2] ?? ""))) parts[slot + 1] = after.slice(1);
-  }
-  return parts.join("");
-}
-
 export function translatedMessage(message: string): () => string {
   const reference = rendered.get(message);
   return reference ? () => {
-    const result = interpolate(systemMessage(reference.key), reference.values);
+    const result = interpolate(systemMessage(reference.key), locale, reference.values);
     rendered.set(result, reference);
     if (rendered.size > 512) rendered.delete(rendered.keys().next().value!);
     return result;

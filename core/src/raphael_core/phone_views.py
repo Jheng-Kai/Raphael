@@ -206,9 +206,14 @@ def waiting_permissions(app):
     return result
 
 
+def page_reference(card):
+    return {"page": pick(card, "id rev kind")} if card.get("source") == "html" else {}
+
+
 def computer_card(kind, key, card):
     view = desktop(key)
     if kind == "pages":
+        view.update(page_reference(card))
         if label := phone_lines.name(card.get("title")):
             view["report" if card.get("kind") == "report" else "title"] = label
     if kind == "pairings":
@@ -232,6 +237,10 @@ def computer_card(kind, key, card):
         if label:
             view["title"] = label
     return view
+
+
+def page_cards(turn):
+    return [computer_card("pages", COMPUTER_CARDS["pages"], card) for card in turn.get("pages", ())]
 
 
 def computer_cards(turn):
@@ -278,7 +287,7 @@ def exchange_view(turn):
     if not held:
         cards.extend({**desktop("mail.title"), "kind": row["kind"]} for row in turn.get("drafts", ())
                      if row.get("mode") == "card" and row.get("kind") in ("email", "slack"))
-        cards.extend(desktop("page.kind") for _ in turn.get("pages", ()))
+        cards.extend({**desktop("page.kind"), **page_reference(card)} for card in turn.get("pages", ()))
     cards.extend(q for q in questions if q["state"] == "asked")
     if cards:
         view["cards"] = cards

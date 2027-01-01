@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-R-REMOTE-01 through R-REMOTE-16 cover pairing, removal, sleep prevention, private and group messages, search, member profiles, routines, delivered files, one-time answers, streaming dictation, the member computer viewer, shared preferences, model choices, fast mode, plan usage, tasks, side chats, the lines between messages, message actions and the contract examples. The phone app itself is a repository of its own and reads the link crate and its examples from here.
+R-REMOTE-01 through R-REMOTE-17 cover pairing, removal, sleep prevention, private and group messages, search, member profiles, routines, delivered files, one-time answers, streaming dictation, the member computer viewer, shared preferences, model choices, fast mode, plan usage, pages and reports, tasks, side chats, the lines between messages, message actions and the contract examples. The phone app itself is a repository of its own and reads the link crate and its examples from here.
 
 ## How to get to it (user POV)
 
@@ -11,6 +11,8 @@ Open Settings and select Phone between Safety and About. Enable the connection; 
 ## Verification
 
 `app/src/main/phone-settings.test.ts` exercises the page states, removal, both decisions, expiry, every way of closing and reduced motion; `app/src-tauri/src/remote/tests.rs` covers the online state and the copied code. Run the link crate and shell remote module tests offline. The path test cuts its loopback datagram forwarder while a local relay remains available. Check the private history projection, question marks, receipt persistence and seal with the core tests named in the rules. On a test build check the QR with an independent scanner, focus gating, a phone locked while its pairing question is open, last seen time, and revocation during a picture request.
+
+Ask a member for an HTML page with a field and for a report, in a conversation, a group and a side chat. Open each on the paired phone from its card and from the library. Type into the page, follow a link and scroll, then reopen it on both devices. Update the page and check that the phone shows the new revision. In a report, filter a table, change a group, press a chart and check a narrow screen in light and dark. The phone's report drawing is built with `npm run report:phone -- <folder>`.
 
 ## Gotchas
 

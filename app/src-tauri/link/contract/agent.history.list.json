@@ -553,6 +553,11 @@
                   "title_key": "page.kind",
                   "params": {},
                   "open_computer": true,
+                  "page": {
+                    "id": "pppppppppppppppppppppppppppppppp",
+                    "rev": 1,
+                    "kind": "page"
+                  },
                   "title": "Ferry fares"
                 }
               ]

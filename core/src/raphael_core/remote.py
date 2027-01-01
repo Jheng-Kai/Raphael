@@ -5,7 +5,7 @@ import json
 import platform
 from pathlib import Path
 
-from . import keychain, phone_messages, phone_reports, phone_work
+from . import keychain, phone_messages, phone_pages, phone_reports, phone_work
 from .agent.history import hidden_sql
 from .agent.phone_questions import PHONE, background_card, contains_secret, draft_allowed
 from .protocol import RpcError, invalid_params
@@ -19,7 +19,7 @@ from .phone_tasks import tasks
 from .phone_usage import allowances
 from .phone_voice import Recordings
 from .phone_viewer import Views
-from .phone_views import desktop, failure_view, members_view, owner_view, pick, turn_view, waiting_permissions
+from .phone_views import desktop, failure_view, members_view, owner_view, page_cards, pick, turn_view, waiting_permissions
 
 
 SETTINGS = json.loads(Path(__file__).with_name("phone_settings.json").read_text(encoding="utf-8"))
@@ -106,11 +106,12 @@ def history_view(agent, row, approvals):
     if versions > 1 and row["scope"] == "private" and (turn := agent.turn(row["id"])):
         previous = []
         for number in range(1, versions):
-            old = agent._history.version_view(turn, number, versions)
+            old = agent._history.version_view(
+                turn, number, versions, agent.pages.store.shown_in([row["id"]], number).get(row["id"], ()))
             if not old or old["source"] in ("side", "panel", "member", "worker") or old["route"] == "exchange":
                 continue
             view = turn_view(old)
-            previous.append(pick(view, "version created_at_ms source question route text status quote attachments messages failure"))
+            previous.append(pick(view, "version created_at_ms source question route text status quote attachments messages cards failure"))
         if previous:
             result["previous"] = previous
     return result
@@ -206,6 +207,8 @@ class Remote:
                 if row["state"] == "waiting":
                     item.update(desktop("cards.waiting"))
                 if view := row.get("turn"):
+                    if cards := page_cards(view):
+                        item["cards"] = cards
                     if not row.get("from_main") and view.get("source") == "panel":
                         item.update(phone_messages.reference(view, side=True))
                         item.update(pick(view, "status unfinished_cause steering queue_seq"), **failure_view(view))
@@ -271,6 +274,10 @@ class Remote:
                 if "stored_id" in result:
                     self.uploads[result["stored_id"]] = peer
             return result
+        if method == "pages.read":
+            return await phone_pages.read(app, params)
+        if method == "pages.state":
+            return await phone_pages.keep_state(app, params)
         if method in ("attachments.info", "attachments.get"):
             return await download(app, method, params)
         if method in ("members.library", "members.library_file"):

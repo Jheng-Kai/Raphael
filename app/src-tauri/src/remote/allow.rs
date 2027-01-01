@@ -34,6 +34,26 @@ fn token(value: &Value) -> bool {
         .as_str()
         .is_some_and(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
 }
+fn page_id(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| {
+        s.len() == 32
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+fn page_place(p: &Value) -> bool {
+    match (
+        p.get("chat_id"),
+        p.get("member_id"),
+        p.get("conversation_id"),
+    ) {
+        (None, None, None) => true,
+        (Some(chat), Some(member), Some(conversation)) => {
+            token(chat) && number(member) && number(conversation)
+        }
+        _ => false,
+    }
+}
 fn stored(value: &Value) -> bool {
     value
         .as_str()
@@ -486,11 +506,38 @@ pub fn check(request: &Request) -> Result<()> {
         }
         "members.unread" | "routines.run" => fields(p, &["id"]) && number(&p["id"]),
         "members.library" => {
-            fields(p, &["member_id", "limit", "offset"])
+            fields(p, &["member_id", "limit", "offset", "pages"])
+                && p.get("pages").is_none_or(Value::is_boolean)
                 && p.get("offset").is_none_or(number)
                 && number(&p["member_id"])
                 && p.get("limit")
                     .is_none_or(|n| n.as_u64().is_some_and(|v| (1..=100).contains(&v)))
+        }
+        "pages.read" => {
+            fields(
+                p,
+                &[
+                    "id",
+                    "theme",
+                    "offset",
+                    "length",
+                    "member_id",
+                    "conversation_id",
+                    "chat_id",
+                ],
+            ) && page_id(&p["id"])
+                && matches!(p["theme"].as_str(), Some("light" | "dark"))
+                && p.get("offset").is_none_or(number)
+                && p.get("length").is_none_or(|v| number(v) && *v != 0)
+                && page_place(p)
+        }
+        "pages.state" => {
+            fields(
+                p,
+                &["id", "state", "member_id", "conversation_id", "chat_id"],
+            ) && page_id(&p["id"])
+                && p["state"].is_object()
+                && page_place(p)
         }
         "members.library_file" => {
             fields(p, &["member_id", "id", "offset", "length"])
@@ -766,6 +813,60 @@ mod tests {
         for method in ["remote.read", "remote.write", "remote.call"] {
             assert!(!crate::commands::is_allowed_method(method));
         }
+    }
+
+    #[test]
+    fn pages_are_read_and_their_state_kept_and_nothing_else_of_them_passes() {
+        let request = |method: &str, params| {
+            check(&Request {
+                method: method.into(),
+                params,
+            })
+        };
+        let id = "Ab_-".repeat(8);
+        let chat = "8".repeat(32);
+        for params in [
+            json!({"id":id,"theme":"light"}),
+            json!({"id":id,"theme":"dark","offset":0,"length":1}),
+            json!({"id":id,"theme":"dark","member_id":0,"conversation_id":3,"chat_id":chat}),
+        ] {
+            assert_eq!(request("pages.read", params), Ok(()));
+        }
+        assert_eq!(
+            request("pages.state", json!({"id":id,"state":{"custom":1}})),
+            Ok(())
+        );
+        for params in [
+            json!({"id":id}),
+            json!({"id":id,"theme":"sepia"}),
+            json!({"id":"short","theme":"light"}),
+            json!({"id":id,"theme":"light","length":0}),
+            json!({"id":id,"theme":"light","chat_id":chat}),
+            json!({"id":id,"theme":"light","html":"x"}),
+        ] {
+            assert_eq!(request("pages.read", params), Err(Error::Invalid));
+        }
+        for params in [json!({"id":id}), json!({"id":id,"state":"text"})] {
+            assert_eq!(request("pages.state", params), Err(Error::Invalid));
+        }
+        for method in [
+            "pages.open",
+            "pages.file_frame",
+            "pages.video_base",
+            "pages.viewing",
+            "pages.tool_call",
+            "pages.export",
+        ] {
+            assert_eq!(request(method, json!({"id":id})), Err(Error::Unauthorized));
+        }
+        assert_eq!(
+            request("members.library", json!({"member_id":0,"pages":true})),
+            Ok(())
+        );
+        assert_eq!(
+            request("members.library", json!({"member_id":0,"pages":1})),
+            Err(Error::Invalid)
+        );
     }
 
     #[test]

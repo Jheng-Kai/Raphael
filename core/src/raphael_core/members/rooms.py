@@ -89,6 +89,11 @@ def unfinished_kind(reason):
     return 'error'
 
 
+def listed(message):
+    return (message["member_id"] is None or message.get("kind") == "report" or message["status"] == "running"
+            or message["status"] == "done" and not is_pass(message["text"]))
+
+
 class RoomsService:
     def __init__(self, conn, *, members, background, notify=None, now_ms=wall_clock_ms, attachment_store=None):
         self._attachment_store = attachment_store
@@ -747,8 +752,7 @@ class RoomsService:
             ).fetchall()
             for row in rows:
                 m = self._message(row)
-                if m["member_id"] is None or m.get("kind") == "report" or m["status"] == "running" or \
-                        m["status"] == "done" and not is_pass(m["text"]):
+                if listed(m):
                     messages.append(m)
                     if len(messages) == page_size:
                         break

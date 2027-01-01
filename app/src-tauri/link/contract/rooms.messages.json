@@ -30,6 +30,46 @@
   "examples": [
     {
       "params": {
+        "room_id": 5
+      },
+      "result": {
+        "messages": [
+          {
+            "id": 86,
+            "room_id": 5,
+            "thread_id": 8,
+            "member_id": 7,
+            "text": "Here are the fares.",
+            "created": 1900000000100,
+            "status": "done",
+            "attachments": [],
+            "reactions": [],
+            "arrival_id": 86,
+            "steps": [],
+            "cards": [
+              {
+                "title_key": "page.kind",
+                "params": {},
+                "open_computer": true,
+                "page": {
+                  "id": "pppppppppppppppppppppppppppppppp",
+                  "rev": 2,
+                  "kind": "page"
+                },
+                "title": "Ferry fares"
+              }
+            ],
+            "replies": [
+              "Here are the fares."
+            ]
+          }
+        ],
+        "parent": null,
+        "oldest": true
+      }
+    },
+    {
+      "params": {
         "room_id": 5,
         "thread_id": 12
       },

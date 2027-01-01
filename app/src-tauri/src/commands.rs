@@ -2849,7 +2849,6 @@ mod tests {
             "members.list",
             "members.create",
             "members.update",
-            "members.set_fast",
             "members.delete",
             "members.set_primary",
             "members.set_avatar",
@@ -4465,7 +4464,6 @@ mod tests {
                 ..Self::default()
             }
         }
-
         fn done(&self) -> Vec<String> {
             self.log.lock().unwrap().clone()
         }

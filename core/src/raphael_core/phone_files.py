@@ -2,6 +2,7 @@ import asyncio
 import base64
 
 from .agent.history import hidden_sql
+from .agent.pages import is_report
 from .members.library import delivered_path
 from .phone_messages import side_lines, visible_member
 from .phone_views import pick
@@ -44,23 +45,29 @@ def room_file(app, key):
     raise invalid_params("unavailable attachment")
 
 
-def side_file(app, key, params):
-    chat = params["chat_id"]
+def side_turns(app, params):
+    chat = params.get("chat_id")
     scope = params.get("member_id"), params.get("conversation_id")
-    if (not visible_member(app, scope[0]) or type(scope[1]) is not int or "offset" not in params
-            or not isinstance(chat, str) or not chat
+    if (not visible_member(app, scope[0]) or type(scope[1]) is not int or not isinstance(chat, str) or not chat
             or app.agent.conversations.get(scope[1], scope[0])["task"]):
-        raise invalid_params("unavailable attachment")
+        raise invalid_params("unavailable side chat")
     for row in app.agent.side_chats._messages(scope, chat):
         view = row.get("turn")
         if not view or row.get("from_main") or view.get("source") != "panel":
             continue
         turn = app.agent.turn(view["id"])
-        if not turn or turn.lane != (*scope, chat) or not app.agent.side_chats.owns(turn):
-            continue
+        if turn and turn.lane == (*scope, chat) and app.agent.side_chats.owns(turn):
+            yield row, turn
+
+
+def side_file(app, key, params):
+    chat = params["chat_id"]
+    if "offset" not in params:
+        raise invalid_params("unavailable attachment")
+    for row, turn in side_turns(app, params):
         delivered = [*row.get("attachments", ())]
         if row["state"] == "done":
-            delivered.extend(line["attachment"] for line in side_lines(view) if "attachment" in line)
+            delivered.extend(line["attachment"] for line in side_lines(row["turn"]) if "attachment" in line)
         if any(file.get("id") == key for file in delivered):
             return app.attachment_store.owned_path(key, f"side:{chat}", turn_id=turn.id)
     raise invalid_params("unavailable attachment")
@@ -99,7 +106,15 @@ async def read_range(path, mime, params):
     return await asyncio.to_thread(read)
 
 
-def delivered_files(app, member_id, identifier=None, matches=None):
+def page_entry(app, item):
+    page = app.agent.pages.store.get(item["id"])
+    if not page or page["source"] != "html":
+        return None
+    return dict(pick(item, "id name kind at_ms turn_id conversation_id"),
+                page={"id": page["id"], "rev": page["rev"], "kind": "report" if is_report(page) else "page"})
+
+
+def delivered_files(app, member_id, identifier=None, matches=None, *, pages=False):
     paths = {}
     snapshot = app.members._library_snapshot({"member_id": member_id}, paths, complete=True)
     for item in snapshot["files"]:
@@ -109,6 +124,10 @@ def delivered_files(app, member_id, identifier=None, matches=None):
         if not app._conn.execute(
                 "SELECT 1 FROM agent_turns t WHERE t.id=? AND t.scope='private' "
                 f"AND t.source NOT IN ('side','panel') AND NOT {hidden_sql('t')}", (item["turn_id"],)).fetchone():
+            continue
+        if item.get("open", {}).get("method") == "pages.open":
+            if pages and (entry := page_entry(app, item)):
+                yield entry, None
             continue
         try:
             if "attachment_id" in item:
@@ -123,7 +142,7 @@ def delivered_files(app, member_id, identifier=None, matches=None):
 
 
 async def library(app, params):
-    rows = delivered_files(app, params["member_id"], params.get("id"))
+    rows = delivered_files(app, params["member_id"], params.get("id"), pages=params.get("pages") is True)
     if "id" in params:
         for item, path in rows:
             return await read_range(path, item["mime"], params)

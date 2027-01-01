@@ -27,7 +27,8 @@
       "rooms.board",
       "rooms.report_file",
       "usage.allowances",
-      "members.set_fast"
+      "members.set_fast",
+      "pages.read"
     ]
   }
 }
