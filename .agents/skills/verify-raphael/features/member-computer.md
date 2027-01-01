@@ -165,7 +165,9 @@ preview takes the panel's width or, in a low window, the size at which it and
 the lines under it still fit, so the panel does not scroll unless its room is
 under 200 px. The Docker setup note and contextual page or action feedback can
 appear below it as needed.
-The larger view keeps its own fitted frame.
+The larger view keeps the 1280:900 page as large as the window's height allows:
+it starts right under the window strip where it stands clear of the fold and Back
+buttons, below them in a narrow window, and keeps one line for notes above the pill.
 
 On a Mac the window's page zoom (Command with +, - and 0) changes the frame with the rest of the window
 (R-COMP-FRAME-03). The window sends `{type:'raphael-desktop-measure'}` to the viewer when it connects, when its frame

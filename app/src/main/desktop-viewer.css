@@ -140,9 +140,14 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
   --desktop-controls: var(--h-ctl-lg);
   --desktop-foot: calc(var(--desktop-lines) + var(--desktop-controls) + 2 * var(--sp-2));
   flex: 1; min-height: 0; container-type: size; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: safe center; justify-items: center; row-gap: var(--sp-2); padding: var(--sp-2) var(--sp-6); }
-.desktop-panel[data-expanded] .desktop-shell { padding-top: var(--pa-top); }
+.desktop-panel[data-expanded] .desktop-shell:has(.desktop-screen[data-host-browser]) { --desktop-lines: calc(var(--fs-sm) * var(--desktop-leading)); }
+.desktop-panel[data-expanded] .desktop-shell {
+  --desktop-top: var(--pa-top);
+  --desktop-beside: calc((100vh - var(--window-controls-height) - var(--sp-2) - var(--desktop-foot) - var(--host-browser-toolbar-height, 0px)) * 1280 / 900 + 280px);
+  padding-top: clamp(var(--sp-2), (var(--desktop-beside) - 100vw) * 99, var(--desktop-top));
+}
 .desktop-panel[data-expanded] .desktop-shell[data-two-rows] { --desktop-controls: calc(2 * var(--h-ctl-lg) + var(--sp-2)); }
-:root[data-platform="macos"] .desktop-panel[data-expanded] .desktop-shell { padding-top: calc(var(--pa-top) - var(--window-controls-height)); }
+:root[data-platform="macos"] .desktop-panel[data-expanded] .desktop-shell { --desktop-top: calc(var(--pa-top) - var(--window-controls-height)); }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review, .desktop-foot) { width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900); min-width: 0; }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review) { grid-area: 1 / 1; height: auto; min-height: 0; aspect-ratio: 1280 / 900; }
 .desktop-panel[data-expanded] .desktop-shell:has(.desktop-screen[data-host-browser]) :is(.desktop-screen, .desktop-foot) {
@@ -159,6 +164,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-notes:not(:has(> :not([hidden]))) { display: none; }
 .desktop-panel[data-expanded] .desktop-notes { overflow-y: scroll; padding-left: var(--sp-2); }
 .desktop-panel[data-expanded] .desktop-notes > p { max-width: min(100%, 520px); font-size: var(--fs-sm); line-height: var(--desktop-leading); }
+.desktop-panel[data-expanded] .desktop-shell:has(.desktop-screen[data-host-browser]) .desktop-notes > p { max-width: 100%; }
 .desktop-panel[data-expanded] .desktop-notes > .desktop-try { width: min(100%, 480px); }
 .desktop-panel[data-expanded] .desktop-notes > .desktop-teach-missing { max-width: min(100%, 520px); text-align: left; }
 .desktop-bar { grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) max-content minmax(max-content, 1fr); align-items: center; width: max-content; min-width: 100%; max-width: 100cqw; }

@@ -1624,10 +1624,10 @@ test("the large screen keeps its size as each kind of note appears and disappear
     const footBox = shell.querySelector<HTMLElement>(".desktop-foot")!;
     const size = () => {
       const reserve = getComputedStyle(shell).getPropertyValue("--desktop-foot");
-      const parts = /^calc\(calc\(([\d.]+)px \* ([\d.]+) \+ ([\d.]+)px \+ ([\d.]+)px\) \+ ([\d.]+)px \+ 2 \* ([\d.]+)px\)$/.exec(reserve);
+      const parts = /^calc\(calc\(([\d.]+)px \* ([\d.]+)(?: \+ ([\d.]+)px \+ ([\d.]+)px)?\) \+ ([\d.]+)px \+ 2 \* ([\d.]+)px\)$/.exec(reserve);
       expect(parts, reserve).toBeTruthy();
-      const [, font, leading, gap, field, controls, space] = parts!.map(Number);
-      expect(font * leading + gap + field, "one line and the row that tries the skill").toBeGreaterThanOrEqual(2 * font * leading + gap);
+      const [, font, leading, gap, field, controls, space] = parts!.map(part => Number(part ?? 0));
+      if (!screen.hasAttribute("data-host-browser")) expect(font * leading + gap + field, "one line and the row that tries the skill").toBeGreaterThanOrEqual(2 * font * leading + gap);
       const foot = font * leading + gap + field + controls + 2 * space;
       const toolbar = parseFloat(shell.style.getPropertyValue("--host-browser-toolbar-height")) || 0;
       return [[1371, 771], [1470, 923], [700, 400]].map(([w, h]) => {
