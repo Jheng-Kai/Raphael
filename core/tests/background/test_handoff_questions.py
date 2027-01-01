@@ -42,4 +42,10 @@ async def test_answer_reaches_both_sides_of_a_handoff_after_a_question(pair, int
     states = [(h["mode"], h["state"]) for h in sent["handoffs"]]
     assert (received["status"], received["text"], states) == ("done", "Tuesday is confirmed.", [("work", "done")])
     work = rig.service._history.get(rig.task(task).turn_id)
+    assert rig.service._store.exchange_turn_id(task) == exchange
+    if intervening:
+        assert rig.service._history.get(original).status != "running"
+        position = rig.conn.execute("SELECT turn_id,after_turn_id,after_message_seq FROM owner_questions WHERE id=?",
+                                    (question["id"],)).fetchone()
+        assert tuple(position) == (work.id, work.id, -1)
     assert (work.source_turn_id, work.peer_id) == (source, RAPHAEL.id)

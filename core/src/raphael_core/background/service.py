@@ -850,14 +850,17 @@ class BackgroundService(Alarms):
             if self._history.latest_shown(origin.member_id, origin.conversation_id) == origin.id:
                 return origin.id
         with self._metrics_conn:
+            exchange = self._store.exchange_turn_id(question["task_id"])
             moved = self._history.add(session_id=f"{origin.session_id}:asked-{question['id']}", question="", route=origin.route,
                                       prefix=origin.prefix, text="", status="done", source=origin.source, model=origin.model,
                                       member_id=origin.member_id, conversation_id=origin.conversation_id,
-                                      peer_id=origin.peer_id if is_task_step(origin) else None,
+                                      peer_id=origin.peer_id if exchange is not None or is_task_step(origin) else None,
+                                      source_turn_id=origin.source_turn_id if exchange is not None else None,
                                       scope=origin.scope, room_id=origin.room_id, thread_id=origin.thread_id, in_transaction=True)
             self._metrics_conn.execute("UPDATE owner_questions SET turn_id=?1,after_turn_id=?1,after_message_seq=-1 WHERE id=?2",
                                        (moved, question["id"]))
             self._metrics_conn.execute("UPDATE agent_inbox SET steered_into=? WHERE steered_into=?", (moved, origin.id))
+            self._store.link_exchange(exchange, moved)
             self._store.attach_turn(question["task_id"], moved, in_transaction=True)
             if origin.status == "running":
                 silent = self._history.silent(origin.id) and not self._history.has_generated(origin.id)
