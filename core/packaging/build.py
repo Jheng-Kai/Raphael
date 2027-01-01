@@ -59,6 +59,7 @@ def required_files(platform: str | None = None) -> list[str]:
         executable(platform), *native_files(platform),
         *prompt_files(),
         "_internal/raphael_core/phone_settings.json",
+        "_internal/raphael_core/slime_colours.json",
         "_internal/raphael_core/connectors/finder-data.json",
         "_internal/raphael_core/computer/driver_schemas.json",
         "_internal/licenses/python/LICENSE.txt",
