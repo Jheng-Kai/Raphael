@@ -16,6 +16,7 @@ from .phone_models import models
 from .phone_rooms import rooms
 from .phone_search import older_turns, removed, search
 from .phone_tasks import tasks
+from .phone_usage import allowances
 from .phone_voice import Recordings
 from .phone_viewer import Views
 from .phone_views import desktop, failure_view, members_view, owner_view, pick, turn_view, waiting_permissions
@@ -276,8 +277,10 @@ class Remote:
             return await library(app, params)
         if method in ("routines.list", "routines.create", "routines.update", "routines.run"):
             return await routines(app, method, params)
-        if method in ("members.models", "members.set_model"):
+        if method in ("members.models", "members.set_model", "members.set_fast"):
             return await models(app, method, params)
+        if method == "usage.allowances":
+            return await allowances(app, params)
         if method == "members.skills.list":
             return await capabilities(app, params["member_id"])
         if method == "members.set_avatar":

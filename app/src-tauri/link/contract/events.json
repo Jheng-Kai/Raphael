@@ -74,5 +74,10 @@
     "cursor": 12,
     "method": "models.changed",
     "params": null
+  },
+  {
+    "cursor": 13,
+    "method": "usage.changed",
+    "params": null
   }
 ]

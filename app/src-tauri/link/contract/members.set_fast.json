@@ -1,0 +1,23 @@
+{
+  "method": "members.set_fast",
+  "params": {
+    "member_id": 7,
+    "fast": true
+  },
+  "result": {
+    "member_id": 7,
+    "fast": true
+  },
+  "examples": [
+    {
+      "params": {
+        "member_id": 0,
+        "fast": false
+      },
+      "result": {
+        "member_id": 0,
+        "fast": false
+      }
+    }
+  ]
+}

@@ -834,6 +834,19 @@ test("a member whose model cannot run fast shows nothing of fast mode, even when
   expect([q(".cb-fast"), slot.querySelector(".cb-zap"), q(".cb-now")!.hasAttribute("data-fast")]).toEqual([null, null, false]);
 });
 
+test("a switch made on another device moves the bolt here", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  const { slot, emit } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3" } as Member);
+  for (const [members, pressed] of [[[3], "true"], [[], "false"]] as const) {
+    state.fast_members = [...members];
+    emit("SettingsChanged");
+    await flush();
+    expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe(pressed);
+    expect(!!slot.querySelector(".cb-zap")).toBe(pressed === "true");
+  }
+  expect(api.settingsSet).not.toHaveBeenCalled();
+});
+
 test("a late answer to an earlier press never switches a member back on", async () => {
   state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
   const answers: ((value: { settings: object }) => void)[] = [];

@@ -70,7 +70,7 @@ async def test_only_named_methods_cross_the_phone_boundary(tmp_path):
                             "routines.update", "routines.run", "proactive.overview", "proactive.task",
                             "proactive.task_finish", "proactive.step_answer", "proactive.step_assign",
                             "proactive.proposal_start", "proactive.proposal_like", "proactive.proposal_skip",
-                            "proactive.proposal_dismiss"}
+                            "proactive.proposal_dismiss", "usage.allowances"}
         window = (shell / "commands.rs").read_text(encoding="utf-8")
         internal = {"remote.read", "remote.write", "remote.call"}
         assert internal <= catalog

@@ -25,7 +25,9 @@
       "agent.history.subagent",
       "rooms.options",
       "rooms.board",
-      "rooms.report_file"
+      "rooms.report_file",
+      "usage.allowances",
+      "members.set_fast"
     ]
   }
 }

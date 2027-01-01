@@ -271,6 +271,12 @@ pub fn check(request: &Request) -> Result<()> {
         "members.set_model" => {
             fields(p, &["member_id", "model"]) && number(&p["member_id"]) && line(&p["model"])
         }
+        "members.set_fast" => {
+            fields(p, &["member_id", "fast"]) && number(&p["member_id"]) && p["fast"].is_boolean()
+        }
+        "usage.allowances" => {
+            fields(p, &["refresh"]) && p.get("refresh").is_none_or(Value::is_boolean)
+        }
         "settings.get" | "proactive.overview" => fields(p, &[]),
         "proactive.proposal_start" | "proactive.proposal_skip" | "proactive.proposal_dismiss" => {
             fields(p, &["id"]) && number(&p["id"])
@@ -760,6 +766,47 @@ mod tests {
         for method in ["remote.read", "remote.write", "remote.call"] {
             assert!(!crate::commands::is_allowed_method(method));
         }
+    }
+
+    #[test]
+    fn usage_and_fast_mode_take_only_their_own_fields() {
+        let request = |method: &str, params| {
+            check(&Request {
+                method: method.into(),
+                params,
+            })
+        };
+        for params in [json!({}), json!({"refresh":true}), json!({"refresh":false})] {
+            assert_eq!(request("usage.allowances", params), Ok(()));
+        }
+        for params in [
+            json!({"refresh":"true"}),
+            json!({"refresh":null}),
+            json!({"provider":"codex"}),
+        ] {
+            assert_eq!(request("usage.allowances", params), Err(Error::Invalid));
+        }
+        assert_eq!(
+            request("members.set_fast", json!({"member_id":0,"fast":true})),
+            Ok(())
+        );
+        for params in [
+            json!({"member_id":7}),
+            json!({"member_id":7,"fast":1}),
+            json!({"member_id":"7","fast":true}),
+            json!({"member_id":-1,"fast":true}),
+            json!({"member_id":7,"fast":true,"model":"x"}),
+            json!({"fast":true}),
+        ] {
+            assert_eq!(request("members.set_fast", params), Err(Error::Invalid));
+        }
+        for method in ["status.get", "usage.analytics", "chatgpt.status"] {
+            assert_eq!(request(method, json!({})), Err(Error::Unauthorized));
+        }
+        assert_eq!(
+            request("settings.set", json!({"key":"fast_members","value":[]})),
+            Err(Error::Invalid)
+        );
     }
 
     #[test]

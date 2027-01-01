@@ -314,7 +314,7 @@ async def test_usage_allowances_probes_local_clis_off_the_loop_on_every_read(mak
         assert all(result["brains"][0]["source"] == "unavailable" for result in results)
         assert live == []
     assert [(kind, name) for kind, name, _ in reads].count(("login", "codex")) == 2
-    assert all(thread != loop_thread for _, _, thread in reads)
+    assert all((thread != loop_thread) == (refresh or kind == "command") for kind, _, thread in reads)
 
 
 async def test_usage_allowances_prefers_live_then_timestamped_reports(make_rig, monkeypatch):

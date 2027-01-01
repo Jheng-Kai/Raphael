@@ -15,10 +15,12 @@ AGY_PERIODS = {"weekly": "weekly", "five hour": "fiveHour"}
 AGY_LIMIT = re.compile(r"Gemini Models\t(.+) Limit Remaining\t(\d{1,3}(?:\.\d+)?)%(?:\t(\S*))?")
 
 
-async def _local_login(brains, name):
+async def _local_login(brains, name, *, ask=True):
     command = await asyncio.to_thread(brains.command, name)
     disconnected = brains.disconnected(name) if hasattr(brains, "disconnected") else False
-    signed_in = await asyncio.to_thread(brains.logged_in, name) if command and not disconnected else False
+    signed_in = False
+    if command and not disconnected:
+        signed_in = await asyncio.to_thread(brains.logged_in, name) if ask else brains.logged_in(name)
     if hasattr(brains, "signins") and brains.signins.current(name).paid:
         return command, True, False
     return command, disconnected, signed_in
@@ -27,7 +29,7 @@ async def _local_login(brains, name):
 async def cached_allowances(brains, quotas):
     rows = []
     for name, label in SUBSCRIPTIONS:
-        command, disconnected, signed_in = await _local_login(brains, name)
+        command, disconnected, signed_in = await _local_login(brains, name, ask=False)
         windows = quotas.allowances(name)
         if cli_available(command, signed_in, disconnected) or command and not disconnected and signed_in is None and windows:
             credits = quotas.credits.get(name) if isinstance(getattr(quotas, "credits", None), dict) else None

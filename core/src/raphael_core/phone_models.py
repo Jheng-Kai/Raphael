@@ -49,6 +49,8 @@ def option(row, ref, ready, cli=False):
                   default_effort=row.get("default_effort") or "", efforts=choices)
     if not result["available"]:
         result["reason_key"] = REASONS.get(fit.get("reason"), "picker.reasonOther" if fit.get("reason") else "missing.modelFormat")
+    if cli and row.get("fast"):
+        result["fast"] = True
     return result
 
 
@@ -107,6 +109,12 @@ def choices(current, favorites, catalog, providers, clis, plan):
                 ref = row["id"]
                 if ref != prefix:
                     add(entry, row, ref if ref.startswith(prefix + ":") else prefix + ":" + ref, cli=True)
+    for key, cli in by_id.items():
+        entry = sources.get("cli:" + key)
+        if entry and any(item.get("fast") for item in entry["models"]):
+            entry["fast_cost"] = "billed" if key == "claude" else "plan"
+            if cli.get("fast_off"):
+                entry["fast_off"] = cli["fast_off"]
     for provider in providers:
         if not provider.get("enabled") or provider["id"] == "chatgpt":
             continue
@@ -132,11 +140,21 @@ def choices(current, favorites, catalog, providers, clis, plan):
     return visible, aliases
 
 
+def switch_fast(app, member, fast):
+    settings = app.agent._settings
+    others = [item for item in settings.get("fast_members") if item != member]
+    settings.set("fast_members", [*others, member] if fast else others)
+    app.notify("settings.changed", {})
+    return dict(member_id=member, fast=fast)
+
+
 async def models(app, method, params):
     member = params["member_id"]
     speaker = app.members.speaker(member)
     if speaker is None:
         raise invalid_params("no such member")
+    if method == "members.set_fast" and not params["fast"]:
+        return switch_fast(app, member, False)
     settings = app.agent._settings
     current = (speaker.model if member else "") or settings.get("agent_model")
 
@@ -151,7 +169,13 @@ async def models(app, method, params):
     sources, aliases = choices(current, settings.get("model_favorites").get("answer", []), catalog,
                                providers.get("providers", []), clis.get("clis", []), plan)
     if method == "members.models":
-        return dict(selection(member, current, sources, aliases), sources=sources)
+        return dict(selection(member, current, sources, aliases), sources=sources,
+                    fast=member in settings.get("fast_members"))
+    if method == "members.set_fast":
+        model = selection(member, current, sources, aliases)["model"]
+        if not any(item.get("fast") and item["id"] == model for s in sources for item in s["models"]):
+            raise invalid_params("model cannot run fast")
+        return switch_fast(app, member, True)
     wanted = params["model"]
     if not any(item["available"] and (wanted == item["id"] or any(e["ref"] == wanted for e in item["efforts"]))
                for s in sources for item in s["models"]):

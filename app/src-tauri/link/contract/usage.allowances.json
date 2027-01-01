@@ -1,0 +1,170 @@
+{
+  "method": "usage.allowances",
+  "params": {},
+  "result": {
+    "brains": [
+      {
+        "id": "codex",
+        "name": "Codex",
+        "source": "reported",
+        "windows": [
+          {
+            "period": "fiveHour",
+            "remaining_percent": 6,
+            "resets_at": 1900003600,
+            "updated_at_ms": 1900000000000,
+            "status": "allowed_warning"
+          },
+          {
+            "period": "weekly",
+            "remaining_percent": 62,
+            "resets_at": 1900500000,
+            "updated_at_ms": 1900000000000,
+            "status": "allowed"
+          }
+        ],
+        "credits": {
+          "has_credits": true,
+          "unlimited": false,
+          "balance": 12.5
+        }
+      },
+      {
+        "id": "claude",
+        "name": "Claude",
+        "source": "reported",
+        "windows": [
+          {
+            "period": "fiveHour",
+            "remaining_percent": 0,
+            "resets_at": 1900003600,
+            "updated_at_ms": 1900000000000,
+            "status": "rejected"
+          },
+          {
+            "period": "weekly",
+            "remaining_percent": 100,
+            "resets_at": 1900500000,
+            "updated_at_ms": 1900000000000,
+            "status": "allowed"
+          }
+        ]
+      }
+    ],
+    "quotas": [
+      {
+        "provider": "claude",
+        "reset_at_ms": 1900003600000
+      }
+    ],
+    "openrouter": {
+      "state": "spend",
+      "monthly_usd": 3.25,
+      "limit_usd": 20,
+      "remaining_usd": 16.75
+    }
+  },
+  "examples": [
+    {
+      "params": {
+        "refresh": false
+      },
+      "result": {
+        "brains": [
+          {
+            "id": "codex",
+            "name": "Codex",
+            "source": "reported",
+            "windows": [
+              {
+                "period": "fiveHour",
+                "remaining_percent": 6,
+                "resets_at": 1900003600,
+                "updated_at_ms": 1900000000000,
+                "status": "allowed_warning"
+              },
+              {
+                "period": "weekly",
+                "remaining_percent": 62,
+                "resets_at": 1900500000,
+                "updated_at_ms": 1900000000000,
+                "status": "allowed"
+              }
+            ],
+            "credits": {
+              "has_credits": true,
+              "unlimited": false,
+              "balance": 12.5
+            }
+          },
+          {
+            "id": "claude",
+            "name": "Claude",
+            "source": "reported",
+            "windows": [
+              {
+                "period": "fiveHour",
+                "remaining_percent": 0,
+                "resets_at": 1900003600,
+                "updated_at_ms": 1900000000000,
+                "status": "rejected"
+              },
+              {
+                "period": "weekly",
+                "remaining_percent": 100,
+                "resets_at": 1900500000,
+                "updated_at_ms": 1900000000000,
+                "status": "allowed"
+              }
+            ]
+          }
+        ],
+        "quotas": [
+          {
+            "provider": "claude",
+            "reset_at_ms": 1900003600000
+          }
+        ],
+        "openrouter": {
+          "state": "spend",
+          "monthly_usd": 3.25,
+          "limit_usd": null,
+          "remaining_usd": null
+        }
+      }
+    },
+    {
+      "params": {
+        "refresh": true
+      },
+      "result": {
+        "brains": [
+          {
+            "id": "codex",
+            "name": "Codex",
+            "source": "live",
+            "windows": [
+              {
+                "period": "fiveHour",
+                "remaining_percent": 81,
+                "resets_at": 1900003600,
+                "status": "allowed"
+              }
+            ]
+          }
+        ],
+        "quotas": [],
+        "openrouter": {
+          "state": "unreadable"
+        }
+      }
+    },
+    {
+      "params": {},
+      "result": {
+        "brains": [],
+        "quotas": []
+      }
+    }
+  ]
+}

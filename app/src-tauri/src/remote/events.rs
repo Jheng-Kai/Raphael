@@ -15,6 +15,7 @@ fn name(method: &str) -> Option<&'static str> {
         "agent.turn" => Some("agent.turn"),
         "providers.changed" | "brains.changed" => Some("models.changed"),
         "settings.changed" => Some("settings.changed"),
+        "quota.changed" | "quota.warning" => Some("usage.changed"),
         "proactive.changed" => Some("proactive.changed"),
         "rooms.changed" => Some("rooms.changed"),
         "routines.changed" => Some("routines.changed"),
@@ -120,6 +121,12 @@ mod tests {
             assert_eq!(
                 super::event(name, &json!({"value":"hidden","owner_name":"private"})),
                 Some((name, Value::Null))
+            );
+        }
+        for name in ["quota.changed", "quota.warning"] {
+            assert_eq!(
+                super::event(name, &json!({"provider":"codex","remaining_percent":6})),
+                Some(("usage.changed", Value::Null))
             );
         }
         assert_eq!(

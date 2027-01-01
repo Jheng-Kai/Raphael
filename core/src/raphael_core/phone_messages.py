@@ -13,7 +13,8 @@ from .services.attachment_store import turn_scope
 
 
 METHODS = ("messages.control", "messages.revise", "messages.suggest")
-FEATURES = [*METHODS, "side.attachments", "mentions.apps", "composer.history", "agent.history.subagent", "rooms.options", "rooms.board", "rooms.report_file"]
+FEATURES = [*METHODS, "side.attachments", "mentions.apps", "composer.history", "agent.history.subagent", "rooms.options", "rooms.board", "rooms.report_file",
+            "usage.allowances", "members.set_fast"]
 OWNERS = ("app", "phone", "voice", "continuation")
 UNAVAILABLE = "message unavailable"
 
