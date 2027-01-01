@@ -138,6 +138,9 @@ export const settingsSection = (title: string, rows: string[], foot = "", attrs 
 
 export const note = (html: string, attrs = ""): string => `<div class="note"${attrs}>${html}</div>`;
 
+export const unreadCardHTML = (words: string, attrs: string): string =>
+  `<div class="empty-card unread-card" role="alert"><span>${esc(words)}</span>${btn(esc(t("providers.retry")), "sm", attrs)}</div>`;
+
 export function group(rows: string[], foot = ""): string {
   return `<section class="group"><div class="list">${rows.join("")}</div>${foot ? `<p class="foot">${foot}</p>` : ""}</section>`;
 }

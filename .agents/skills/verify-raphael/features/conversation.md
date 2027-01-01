@@ -1823,7 +1823,8 @@ smokes: type a test key into the card, read the connection's result, and sign in
 R-CARD-28: the shell hears of a question from the reply of its own `agent.ask` or `agent.confirm`. A turn nothing waits for
 (`AgentService.begin_setup`, a queued row no request took, `_start_narrated` for a replaced or expired card,
 `resume_turn`, a page button's `pages.tool_call`) sends `agent.asked` instead (`agent/asked.py`), and the shell runs the same question loop from it
-(`dictation/asked.rs`). Its card's Allow and Deny are pressable like any other. Evidence: core/tests/agent/test_asked.py,
+(`dictation/asked.rs`). Its card's Allow and Deny are pressable like any other. A question the core ends by itself sends
+`agent.question_over`, and the shell closes it in the window without an answer. Evidence: core/tests/agent/test_asked.py,
 core/tests/members/test_setup_chain.py, core/tests/agent/test_pages.py, app/src-tauri/src/dictation/tests/asked.rs.
 
 **The permission card.** When the gate says an action needs the owner's yes (a connection's tool that changes something

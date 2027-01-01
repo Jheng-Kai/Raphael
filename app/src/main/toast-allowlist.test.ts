@@ -17,7 +17,7 @@ const failureKeys = [
   "mcp.testFailed", "members.nameEmpty", "members.nameTaken", "members.profile.badCommand",
   "members.profile.noRoutines", "members.sourceBad", "msg.tg.codeGone",
   "onboarding.clipboardEmpty", "page.failed", "page.report.saveFailed", "perm.notSaved", "perm.useCard", "plugins.connectFailed", "projectFolders.switchFilters", "projectFolders.switchInWorktree", "projectFolders.switchSlow",
-  "rooms.memberCount", "services.urlInvalid", "skillLib.duplicate",
+  "rooms.memberCount", "skillLib.duplicate",
   "skillLib.duplicateBoth", "skillLib.duplicateIn", "skillLib.failed", "store.notOpen", "store.unavailable", "ui.002", "undo.001",
 ];
 

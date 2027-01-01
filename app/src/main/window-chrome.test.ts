@@ -150,6 +150,24 @@ describe("main window chrome", () => {
     app.dispose();
   });
 
+  test.each(["interactive", "maximize"] as const)("a second click that falls on the titlebar after the first one pressed a control (%s) leaves the window as it is", async (control) => {
+    const app = fixture(true);
+    await settle();
+    app.dispatch("mousedown", control, 1);
+    app.calls.length = 0;
+    app.dispatch("mousedown", "drag", 2);
+    app.dispatch("dblclick", "drag", 2);
+    await settle();
+    expect(app.calls).not.toContain("maximize");
+    app.calls.length = 0;
+    app.dispatch("mousedown", "drag", 1);
+    app.dispatch("mousedown", "drag", 2);
+    app.dispatch("dblclick", "drag", 2);
+    await settle();
+    expect(app.calls).toEqual(["drag", "maximize"]);
+    app.dispose();
+  });
+
   test("resize events update restore state and maximized windows reject edge dragging", async () => {
     vi.useFakeTimers();
     const app = fixture();

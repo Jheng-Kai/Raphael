@@ -68,7 +68,7 @@ test("no rule of the page view, the report or the thread is keyed to the kind of
 });
 
 test("the composer over a page is a small floating pill centred over it, never the full-width bar", () => {
-  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock > :is\(\.composer, \.ask-card, \.draft-panel\) \{[^}]*width: 100%;[^}]*max-width: var\(--pgv-pill-max\);[^}]*margin-inline: auto;/);
+  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock > :is\(\.composer, \.ask-card-host, \.draft-panel\) \{[^}]*width: 100%;[^}]*max-width: var\(--pgv-pill-max\);[^}]*margin-inline: auto;/);
   expect(view).not.toMatch(/\.ra-stage\.is-page > \.ra-dock[^{]*\{[^}]*max-width: var\(--(pa-colw|layout-thread-max)\)/);
   expect(read("styles.css")).toMatch(/--pgv-pill-h: 52px; --pgv-pill-max: 660px; --pgv-pill-gap: 14px;/);
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \.composer \.cmp-row \{[^}]*min-height: var\(--pgv-pill-h\);[^}]*border-radius: calc\(var\(--pgv-pill-h\) \/ 2\);/);

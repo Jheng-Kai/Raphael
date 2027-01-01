@@ -49,6 +49,7 @@
 .pv-test-status.is-error { color: var(--err); }
 .pv-models .pv-test-status.is-error { display: flex; align-items: center; gap: var(--sp-2); }
 .pv-models .pv-test-status > .btn { flex: none; }
+.pv-feedback .pv-test-status.is-keychain { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .pv-footer { display: flex; flex: none; justify-content: flex-end; }
 .pv-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
 .btn.pv-link { flex: none; min-height: 0; height: auto; padding: 0; border: 0; background: transparent; color: var(--link); font: inherit; font-size: var(--fs-sm); text-align: start; white-space: nowrap; }

@@ -63,7 +63,7 @@ from ..members.activity import Activity, member_turn, step as activity_step, too
 from ..members.store import MemberError
 from .actions import action_call, end_waiting_step, observed_action, said_before
 from .answered import answered_through, left_unanswered
-from .asked import deliver_unheard, settle_setup, tell_asked, words_to_say
+from .asked import deliver_unheard, settle_setup, tell_asked, tell_over, words_to_say
 from .cli.compact import COMMAND as COMPACT_COMMAND, compact_session
 from .cli.context import PROJECT_RULES
 from .cli.discovery import CliBrains, brain_ref
@@ -5157,8 +5157,7 @@ class AgentService(TurnViews):
                 self._close_turn_browser(pending.turn_id)
                 if turn := self._history.get(pending.turn_id):
                     self._write(lambda: self._history.resolve(
-                        pending.turn_id, prefix=turn.prefix, text=turn.text, detail=turn.detail, status="superseded"
-                    ))
+                        pending.turn_id, prefix=turn.prefix, text=turn.text, detail=turn.detail, status="superseded"))
                     self._turn_changed(pending.turn_id)
             else:
                 self._outcome(pending, "understood", "", "cancelled")
@@ -5203,6 +5202,7 @@ class AgentService(TurnViews):
                 logger.warning("Could not write a permission card: %s", type(exc).__name__)
         if moved is not None and state in _UNSPOKEN:
             self._write(lambda: end_waiting_step(self._history, moved.turn_id, "blocked", "declined" if state == "denied" else "not_made"))
+        tell_over(self._notify, card_id)
 
     async def _history_stop(self, params):
         session = _str(params, "session_id")

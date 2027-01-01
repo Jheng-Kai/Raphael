@@ -91,6 +91,8 @@ export function installWindowChrome(
   let active = true;
   let generation = 0;
   let handledDoubleClick = false;
+  let titlebarPressed = false;
+  let strayDoubleClick = false;
   let unlisten: (() => void) | undefined;
   let drawn: WindowState | undefined;
   let height = 0;
@@ -133,6 +135,9 @@ export function installWindowChrome(
     const mouse = event as MouseEvent;
     if (mouse.button !== 0) return;
     const node = element(event);
+    const onTitlebar = !!node?.closest("[data-window-drag]") && !node.closest(INTERACTIVE);
+    strayDoubleClick = mouse.detail === 2 && !(titlebarPressed && onTitlebar);
+    titlebarPressed = onTitlebar;
     const direction = node?.closest<HTMLElement>("[data-window-resize]")?.dataset.windowResize as ResizeDirection | undefined;
     if (direction && DIRECTIONS.has(direction)) {
       if (!drawn?.maximized) {
@@ -141,7 +146,7 @@ export function installWindowChrome(
       }
       return;
     }
-    if (!node?.closest("[data-window-drag]") || node.closest(INTERACTIVE)) return;
+    if (!onTitlebar || strayDoubleClick) return;
     event.preventDefault();
     handledDoubleClick = mouse.detail === 2;
     if (handledDoubleClick) run(toggle);
@@ -151,7 +156,7 @@ export function installWindowChrome(
     const node = element(event);
     if ((event as MouseEvent).button !== 0 || !node?.closest("[data-window-drag]") || node.closest(INTERACTIVE)) return;
     event.preventDefault();
-    if (!handledDoubleClick) run(toggle);
+    if (!handledDoubleClick && !strayDoubleClick) run(toggle);
     handledDoubleClick = false;
   };
   target.addEventListener("click", click);

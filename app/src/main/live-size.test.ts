@@ -75,7 +75,7 @@ test("a centred column lands on whole pixels, so it moves by whole pixels while 
   const agent = strip("agent.css");
   const block = /@supports \(margin-left: round\(down, 1px, 1px\)\) \{([\s\S]*?)\n\}/.exec(agent)?.[1] ?? "";
   expect(block).toContain("--col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2) + var(--px-slack), var(--px)));");
-  for (const selector of [".ra-col", ".ra-dock > .composer", ".ra-dock > .ask-card", ".ra-dock > .draft-panel", ".peer-thread"]) {
+  for (const selector of [".ra-col", ".ra-dock > .composer", ".ra-dock > .ask-card-host", ".ra-dock > .draft-panel", ".peer-thread"]) {
     expect(block, selector).toContain(`.page-agent ${selector}`);
   }
   expect(block).toContain("margin-inline: var(--col-lead) 0;");
@@ -91,7 +91,7 @@ test("every row centred at the column's width takes its lead from the message bo
   const sized = new Set(rules.filter(rule => columnWide.test(rule.body)).map(rule => rule.subject));
   const found = [...new Set(rules.filter(rule => sized.has(rule.subject) && centred.test(rule.body)).map(rule => rule.subject))].sort();
   const leads: Record<string, string> = {
-    ".ask-card": ".ra-dock > .ask-card",
+    ".ask-card-host": ".ra-dock > .ask-card-host",
     ".au-room-controls": ".ra-dock > .au-room-controls",
     ".composer": ".ra-dock > .composer",
     ".draft-panel": ".ra-dock > .draft-panel",

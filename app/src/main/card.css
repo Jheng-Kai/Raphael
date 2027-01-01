@@ -38,7 +38,7 @@
 .conversation-card:not(.service-card, .composer-failure > .conversation-card) .card-heading:has(> .card-status):has(> .mono) { padding-left: calc(20px + var(--sp-2)); }
 .conversation-card:not(.service-card, .composer-failure > .conversation-card) .card-heading:has(> .card-status) > .mono { position: absolute; top: 0; left: 0; }
 .card-status.is-waiting { padding: 0; background: transparent; color: var(--text-3); }
-.card-status.is-waiting i { display: block; flex: 0 0 auto; box-sizing: border-box; width: var(--dot-12); height: var(--dot-12); border: 1.5px solid currentColor; border-right-color: transparent; border-radius: var(--r-pill); animation: card-spin 1.2s linear infinite; }
+.card-status.is-waiting i { display: block; flex: 0 0 auto; box-sizing: border-box; width: var(--dot-12); height: var(--dot-12); border: 1.5px solid currentColor; border-right-color: transparent; border-radius: var(--r-pill); animation: card-spin 1.2s linear infinite; animation-timing-function: linear(0, 1); }
 .card-status.is-done { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
 .card-status.is-failed { background: var(--danger-soft); color: var(--err); }
 .card-body.cc-state { margin: 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -188,7 +188,7 @@ button.approval-head:is(:hover, :focus-visible) .approval-line { color: var(--te
 .card-computer-screen > button { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; z-index: 1; }
 .card-computer-screen > .btn:hover:not(:disabled), .card-computer-screen > .btn:active:not(:disabled) { background: transparent; }
 .card-computer-screen:has(> :is(iframe:not([hidden]), .desktop-last:not([hidden]), .desktop-wallpaper[src])) > button > .i { display: none; }
-.card-computer-screen iframe { width: calc(100% * var(--frame-zoom, 1)); height: calc(100% * var(--frame-zoom, 1)); border: 0; pointer-events: none; color-scheme: normal; }
+.card-computer-screen iframe { width: calc(100% * var(--frame-zoom, 1)); height: calc(100% * var(--frame-zoom, 1)); border: 0; pointer-events: none; color-scheme: light; }
 
 .mail-form { min-width: 0; }
 .mail-rows { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); border-bottom: var(--hair) solid var(--row-line); }

@@ -578,7 +578,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 }
             }
             "dictation.progress" => self.on_progress(&notification.params),
-            "agent.asked" => self.on_agent_asked(&notification.params),
+            "agent.asked" | "agent.question_over" => self.on_question_news(notification),
             "agent.spoken" => self.on_spoken(&notification.params),
             "dictation.silence" => drop(self.on_silence(&notification.params, now_ms)),
             "dictation.sound" => self.on_sound(&notification.params),

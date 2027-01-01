@@ -28,7 +28,7 @@ test("a core that stopped is said once at the top of the main area until it is r
 test("moved recovery copy names Tools, Safety and the Computer tab in every language", () => {
   for (const [locale, panel] of [["zh-TW", "電腦分頁"], ["en", "Computer tab"], ["ja", "「コンピューター」タブ"]] as const) {
     setLocale(locale);
-    for (const key of ["missing.url", "missing.search", "missing.read", "missing.vision", "missing.pdf", "missing.no_text", "services.loadFailed"] as const) {
+    for (const key of ["missing.url", "missing.search", "missing.read", "missing.vision", "missing.pdf", "missing.no_text"] as const) {
       expect(t(key)).toContain(t("settings.paneTools"));
       expect(t(key)).not.toMatch(/設定 › 拉斐爾|Settings > Raphael|設定 › ラファエル/);
     }

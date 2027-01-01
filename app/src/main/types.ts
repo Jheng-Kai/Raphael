@@ -77,7 +77,7 @@ export interface ModelProvider {
   base_url: string;
   has_key: boolean;
   enabled: boolean;
-  status: "ok" | "auth" | "offline" | "unknown";
+  status: "ok" | "auth" | "offline" | "keychain" | "unknown";
   models: number;
 }
 export interface ProviderPatch {
@@ -95,7 +95,7 @@ export interface ProviderPatch {
 }
 export interface ProviderTest {
   ok: boolean;
-  kind?: "auth" | "offline" | "error";
+  kind?: "auth" | "offline" | "keychain" | "error";
   models: number;
   found?: ProviderModel[];
 }

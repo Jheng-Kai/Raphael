@@ -37,6 +37,7 @@
 .svc-tested.ok { color: var(--ok); }
 .svc-tested.ok .i { width: 16px; height: 16px; animation: svc-tested-pop 0.36s cubic-bezier(0.2, 0.8, 0.2, 1.4); }
 .svc-tested.err { color: var(--err); }
+.svc-tested > .btn { margin-inline-start: auto; }
 @keyframes svc-tested-pop { from { opacity: 0; transform: scale(0.4); } }
 @media (prefers-reduced-motion: reduce) { .svc-tested.ok .i { animation: none; } }
 

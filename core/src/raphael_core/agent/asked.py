@@ -8,6 +8,11 @@ def tell_asked(notify, session_id: str, member_id: int, conversation_id: int, re
         notify("agent.asked", {**result, "session_id": session_id, "member_id": member_id, "conversation_id": conversation_id})
 
 
+def tell_over(notify, card_id: str) -> None:
+    if notify is not None:
+        notify("agent.question_over", {"id": card_id})
+
+
 def words_to_say(session_id: str, prefix: str, text: str) -> dict:
     return {"prefix": "", "text": ""} if session_id.startswith("page-") else {"prefix": prefix, "text": text}
 

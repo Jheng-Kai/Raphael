@@ -86,7 +86,29 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
-    pub(super) fn on_agent_asked(&self, params: &Value) {
+    pub(super) fn on_question_news(&self, news: &Notification) {
+        if news.method == "agent.asked" {
+            self.on_agent_asked(&news.params);
+        } else if let Some(id) = news.params.get("id").and_then(Value::as_str) {
+            self.on_question_over(id);
+        }
+    }
+
+    fn on_question_over(&self, id: &str) {
+        let _transition = lock(&self.transitions);
+        for turn in self.typed_contexts() {
+            let asks = lock(&turn.state)
+                .ask
+                .as_ref()
+                .is_some_and(|ask| ask.prompt.id == id);
+            if asks {
+                log::info!("agent: the core withdrew a question the owner had not answered");
+                turn.end_session(&turn.cancel_owner);
+            }
+        }
+    }
+
+    fn on_agent_asked(&self, params: &Value) {
         let text = |value: Option<&Value>| {
             value
                 .and_then(Value::as_str)
