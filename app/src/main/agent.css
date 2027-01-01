@@ -453,7 +453,8 @@ button.message-quote:active { background: color-mix(in srgb, currentColor 10%, t
 
 .ra-dock { position: absolute; inset-inline: 0; bottom: var(--pa-dock-bottom); z-index: 2; padding: 0 var(--pa-dock-x); pointer-events: none; }
 .ra-dock > * { pointer-events: auto; }
-.ra-dock > .composer, .ra-dock > .ra-bgq, .ra-dock > .ask-card { max-width: var(--pa-colw); margin: 0 auto; }
+.ra-dock > .composer, .ra-dock > .ra-bgq, .ra-dock > .ask-card-host { max-width: var(--pa-colw); margin: 0 auto; }
+.ra-dock > .ask-card-host { margin-bottom: var(--sp-2); }
 .composer { --cmp-edge: 1px; width: 100%; max-width: var(--layout-thread-max); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); background: var(--rise); border: var(--cmp-edge) solid var(--composer-edge); border-radius: var(--pa-cmp-r); padding: calc(var(--pa-cmp-p) - var(--cmp-edge)); box-shadow: var(--composer-shadow); transition: border-color 0.16s ease; }
 .composer:hover, .composer[data-engaged], .composer:has(.cmp-input:not(:placeholder-shown, [data-empty])) { border-color: var(--line-lit); }
 @media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { --cmp-edge: var(--hair); } }
@@ -773,7 +774,7 @@ button.message-quote:active { background: color-mix(in srgb, currentColor 10%, t
 [data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-far] { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 @supports (margin-left: round(down, 1px, 1px)) {
   .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2) + var(--px-slack), var(--px))); }
-  .page-agent .ra-col, .page-agent .ra-dock > .composer, .page-agent .ra-dock > .ra-bgq, .page-agent .ra-dock > .ask-card, .page-agent .ra-dock > .draft-panel, .page-agent .peer-thread, .page-agent .ra-dock > .model-chips, .page-agent .ra-dock > .au-room-controls, .page-agent .ra-wait > .page-loading, .page-agent .rp-doc { margin-inline: var(--col-lead) 0; }
+  .page-agent .ra-col, .page-agent .ra-dock > .composer, .page-agent .ra-dock > .ra-bgq, .page-agent .ra-dock > .ask-card-host, .page-agent .ra-dock > .draft-panel, .page-agent .peer-thread, .page-agent .ra-dock > .model-chips, .page-agent .ra-dock > .au-room-controls, .page-agent .ra-wait > .page-loading, .page-agent .rp-doc { margin-inline: var(--col-lead) 0; }
   .page-agent .ra-stage > .room-meeting-row { align-self: flex-start; margin-inline: max(0px, round(down, calc((100% - var(--pa-colw)) / 2 - var(--q-inset)) + var(--px-slack), var(--px))) 0; }
   .ra { --reply-limit: round(down, 88% + var(--px-slack), var(--px)); max-width: var(--reply-limit); }
   .ra-body { --reply-width: round(down, min(var(--pa-bw), 88cqi, 100cqi - 82px) + var(--px-slack), var(--px)); }

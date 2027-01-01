@@ -139,6 +139,34 @@ async fn a_new_question_of_a_session_that_still_shows_one_replaces_it() {
 }
 
 #[tokio::test]
+async fn a_question_the_core_withdrew_closes_without_an_answer_and_leaves_the_others_open() {
+    let over = |id: &str| Notification {
+        method: "agent.question_over".into(),
+        params: json!({"id": id}),
+    };
+    let (c, heard) = listening(agent_core(question("c-1", 0)));
+    let turn = c
+        .ask_composed("Save it", Vec::new(), 3, Some("typed-1".into()), None, None)
+        .unwrap();
+    until_stage(&c, AgentStage::Asking).await;
+    hear(&c, pushed("queued-1", "c-2", 0)).await;
+    hear(&c, over("c-unknown")).await;
+    assert_eq!(news(&heard).len(), 2, "both are open");
+    hear(&c, over("c-1")).await;
+    turn.await.unwrap();
+    assert_eq!(news(&heard).last().unwrap(), "closed c-1");
+    assert_eq!(
+        c.open_question().map(|open| open.id),
+        Some("c-2".to_owned())
+    );
+    c.on_confirm("c-1", true);
+    hear(&c, over("c-2")).await;
+    assert_eq!(c.open_question(), None);
+    assert_eq!(c.agent_stage(), None);
+    assert_eq!(c.core().count("agent.confirm"), 0);
+}
+
+#[tokio::test]
 async fn the_late_reply_to_an_old_no_leaves_the_new_question_open() {
     let core = agent_core(question("c-1", 0));
     core.script("agent.confirm", Ok(silent()));

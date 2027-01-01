@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MailDraftCard, MainEvent, PermissionCard } from "../types";
 
@@ -215,6 +216,32 @@ test("a failed answer shows on the open question's own card even after a team dr
   document.querySelector<HTMLButtonElement>(".ask-card-host .ask-no")!.click();
   await flush();
   expect(document.querySelector(".ask-card-host .card-failure [data-card-retry]")).not.toBeNull();
+});
+
+test("a question that closes while the owner's next message is on its way leaves no card behind, and one whose turn is not here stands in the column over the message box", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
+  const agent = mount();
+  await flush();
+  const host = document.querySelector<HTMLElement>(".ask-card-host")!;
+  send({ ...asked, id: "waits" });
+  await flush();
+  expect(host.closest("[data-question-turn]")).not.toBeNull();
+  send({ type: "AgentQuestionClosed", id: "waits" });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "cancelled", text: "" }), turn(2, { status: "running", text: "" })] });
+  send({ type: "AgentTurn", turn_id: 1, member_id: 0 });
+  await flush();
+  expect(host.hidden).toBe(true);
+  send({ ...asked, id: "elsewhere" });
+  await flush();
+  await vi.waitFor(() => expect(host.hidden).toBe(false));
+  expect(host.parentElement!.classList).toContain("ra-dock");
+  expect(document.querySelector(".ask-card-host ~ .composer")).not.toBeNull();
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selectors]) => selectors!.split(",").some(one => one.trim().endsWith(`.ra-dock > .${host.classList[0]}`))).map(([, , body]) => body).join(";");
+  expect(rules).toContain("max-width: var(--pa-colw)");
+  expect(rules).toContain("margin-inline: var(--col-lead) 0");
+  expect(rules).toContain("margin-bottom: var(--sp-2)");
+  agent.hide();
 });
 
 describe("the permission card in the page", () => {
