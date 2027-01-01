@@ -45,7 +45,7 @@ METHODS = [
     "folders.switch_branch",
     "folders.member",
     "settings.get",
-    "settings.set",
+    "settings.set", "members.set_fast",
     "languages.list",
     "secrets.status",
     "secrets.set_openrouter_key",
