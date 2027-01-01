@@ -15,8 +15,8 @@ def _sent_ids(conn, turn):
     return [item["id"] for item in messages if isinstance(item, dict) and type(item.get("id")) is int]
 
 
-def _migrate_sessions(conn, room, thread, arrivals, through):
-    sessions = conn.execute("SELECT rowid,state FROM room_cli_sessions WHERE room_id=? AND thread_id=? AND json_valid(state)",
+def _migrate_sessions(conn, room, thread, arrivals, through, successful):
+    sessions = conn.execute("SELECT rowid,member_id,state FROM room_cli_sessions WHERE room_id=? AND thread_id=? AND json_valid(state)",
                             (room, thread)).fetchall()
     if not sessions:
         return
@@ -25,7 +25,7 @@ def _migrate_sessions(conn, room, thread, arrivals, through):
                           "WHERE t.id=? AND t.room_id=? AND m.room_id=t.room_id", (thread, room)).fetchone()
     if parent:
         keys[str(parent[0])] = str(parent[1])
-    for rowid, raw in sessions:
+    for rowid, member, raw in sessions:
         state = json.loads(raw)
         if not isinstance(state, dict) or type(state.get("turn")) is not int:
             continue
@@ -34,7 +34,8 @@ def _migrate_sessions(conn, room, thread, arrivals, through):
         if isinstance(records, dict):
             sent = [int(key) for key in records if key in keys]
             state["records"] = {keys[key]: digest for key, digest in records.items() if key in keys}
-        state["turn"] = through(state["turn"], sent)
+        mark = state["turn"]
+        state["turn"] = through(mark, sent) if sent else successful.get((member, mark), through(mark))
         conn.execute("UPDATE room_cli_sessions SET state=? WHERE rowid=?", (json.dumps(state), rowid))
 
 
@@ -61,6 +62,9 @@ def _migrate_thread(conn, room, thread):
             fixed.add(message)
         next_id = min(next_id, message)
 
+    summary = conn.execute("SELECT through_message_id,updated_at_ms FROM room_thread_summaries WHERE room_id=? AND thread_id=?",
+                           (room, thread)).fetchone()
+    covered = through(summary[0], [summary[0]]) if summary else 0
     successful = {}
     for message, _, member, turn, saved, snapshot, state in rows:
         if saved is None and snapshot is None:
@@ -71,6 +75,9 @@ def _migrate_thread(conn, room, thread):
         if snapshot is not None:
             arrival = through(snapshot, sent)
             conn.execute("UPDATE room_exchange_turns SET seen_through=? WHERE turn_id=?", (arrival, turn))
+            if summary and snapshot == summary[0] and arrival > covered and sent:
+                if conn.execute("SELECT 1 FROM agent_turns WHERE id=? AND created_at_ms<=?", (turn, summary[1])).fetchone():
+                    covered = arrival
             if state == "done":
                 successful[member, snapshot] = max(successful.get((member, snapshot), 0), arrival)
 
@@ -80,12 +87,10 @@ def _migrate_thread(conn, room, thread):
         conn.execute("UPDATE room_member_cursor SET seen_message_id=? WHERE room_id=? AND thread_id=? AND member_id=?",
                      (arrival, room, thread, member))
 
-    summary = conn.execute("SELECT through_message_id FROM room_thread_summaries WHERE room_id=? AND thread_id=?",
-                           (room, thread)).fetchone()
     if summary:
         conn.execute("UPDATE room_thread_summaries SET through_message_id=? WHERE room_id=? AND thread_id=?",
-                     (through(summary[0]), room, thread))
-    _migrate_sessions(conn, room, thread, arrivals, through)
+                     (covered, room, thread))
+    _migrate_sessions(conn, room, thread, arrivals, through, successful)
 
 
 def migrate_room_marks(conn):
@@ -100,4 +105,14 @@ def migrate_room_marks(conn):
                                "WHERE m.seen_through IS NOT NULL OR x.seen_through IS NOT NULL").fetchall()
         for room, thread in threads:
             _migrate_thread(conn, room, thread)
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS place_finished_room_alarm AFTER UPDATE OF status ON agent_turns
+            WHEN NEW.scope='room' AND NEW.source='alarm' AND NEW.status='done' AND OLD.status<>'done'
+                AND EXISTS (SELECT 1 FROM room_messages WHERE turn_id=NEW.id AND kind='report')
+            BEGIN
+                UPDATE room_arrival_sequence SET last_id=last_id+1;
+                UPDATE room_messages SET arrival_id=(SELECT last_id FROM room_arrival_sequence)
+                WHERE turn_id=NEW.id AND kind='report';
+            END
+        """)
         conn.execute("PRAGMA user_version = 134")

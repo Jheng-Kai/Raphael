@@ -131,3 +131,29 @@ async def test_upgrade_keeps_each_members_unread_messages_in_arrival_order(tmp_p
         finally:
             await rooms.aclose()
             await rig.close()
+
+
+async def test_legacy_program_and_summary_keep_both_answers_read_before_upgrade(tmp_path, monkeypatch):
+    path = tmp_path / "legacy.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 132)
+        with closing(db.connect(path)) as conn:
+            plans, _, thread, lead, mark, ready, pending = await save_rooms(conn, tmp_path, False)
+            conn.execute("UPDATE room_cli_sessions SET state=?", (json.dumps({"turn": mark}),))
+            sent = json.dumps([{"id": ready}, {"id": pending}])
+            conn.execute("UPDATE agent_turns SET question=? WHERE member_id=? AND room_id=?", (sent, lead, plans["id"]))
+            conn.execute("UPDATE room_thread_summaries SET updated_at_ms=(SELECT MAX(created_at_ms) FROM agent_turns)")
+            conn.commit()
+    with closing(db.connect(path)) as conn:
+        last = conn.execute("SELECT arrival_id FROM room_messages WHERE id=?", (pending,)).fetchone()[0]
+        assert json.loads(conn.execute("SELECT state FROM room_cli_sessions").fetchone()[0])["turn"] == last
+        assert conn.execute("SELECT through_message_id FROM room_thread_summaries").fetchone()[0] == last
+        room = plans["id"]
+        alarm = AgentHistory(conn).add(session_id="alarm", question="Check", route="room", prefix="", text="",
+                                        status="running", member_id=lead, source="alarm", scope="room", room_id=room, thread_id=thread)
+        conn.execute("INSERT INTO room_messages(room_id,member_id,turn_id,kind,text,created) VALUES (?,?,?,'report','',1)",
+                     (room, lead, alarm))
+        later = message(conn, room, "While waiting")
+        AgentHistory(conn).resolve(alarm, prefix="", text="Ready", status="done")
+        assert conn.execute("SELECT arrival_id FROM room_messages WHERE turn_id=?", (alarm,)).fetchone()[0] > (
+            conn.execute("SELECT arrival_id FROM room_messages WHERE id=?", (later,)).fetchone()[0])
