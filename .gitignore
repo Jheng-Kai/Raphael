@@ -34,9 +34,11 @@ coverage/
 /core/build/
 /app/src-tauri/release-notices/
 
-# Editor settings
+# Editors and systems
 /.vscode/
 /app/.vscode/
+/.worktrees/
+.DS_Store
 
 # Shared visual verification output
 /app/.look/

@@ -14,6 +14,7 @@
     "native": "node scripts/look/native/index.mjs",
     "set-version": "node scripts/set-version.mjs",
     "verify": "node scripts/verify.mjs",
+    "worktrees": "node scripts/worktrees.mjs",
     "judge": "node scripts/guardian.mjs"
   },
   "dependencies": {
