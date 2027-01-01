@@ -36,7 +36,7 @@ describe("every screen", () => {
   test("is real buttons and the app's own switches: no native select and no link-looking text", () => {
     const html = [
       welcomeHTML(),
-      toolsHTML(accounts(), ""),
+      toolsHTML(accounts()),
       servicesHTML({ ...pendingServices, services: [service("notion", "Notion")] }),
       abilitiesHTML('<section class="sgroup svc"></section>'),
     ].join("");
@@ -45,7 +45,7 @@ describe("every screen", () => {
   });
 
   test("has a headline of its own and no line of purpose under it", () => {
-    for (const html of [toolsHTML(accounts(), ""), servicesHTML({ ...pendingServices, services: "loading" }), abilitiesHTML("")]) {
+    for (const html of [toolsHTML(accounts()), servicesHTML({ ...pendingServices, services: "loading" }), abilitiesHTML("")]) {
       const host = dom(html);
       expect(host.querySelectorAll("h2")).toHaveLength(1);
       expect(host.querySelector(".ob-sub, .ob-line")).toBeNull();
@@ -54,7 +54,7 @@ describe("every screen", () => {
 
   test("three of the team's characters float by each step's title, others on every step and in other places, as decoration only", () => {
     const seen = new Set<string>(), places = new Set<string>();
-    for (const html of [toolsHTML(accounts(), ""), servicesHTML({ ...pendingServices, services: "loading" }), abilitiesHTML("")]) {
+    for (const html of [toolsHTML(accounts()), servicesHTML({ ...pendingServices, services: "loading" }), abilitiesHTML("")]) {
       const host = dom(html);
       const floaters = host.querySelector(".ob-floaters")!;
       expect(floaters.getAttribute("aria-hidden")).toBe("true");
@@ -92,7 +92,7 @@ describe("the welcome", () => {
 
 describe("step 1: the AI tools", () => {
   test("is a store: every AI agent first, in one order for everyone, then the rest by kind, every tile alike with one control", () => {
-    const host = dom(toolsHTML(accounts(), ""));
+    const host = dom(toolsHTML(accounts()));
     expect([...host.querySelectorAll("[data-ob-group]")].map((el) => el.getAttribute("data-ob-group"))).toEqual(["agents"]);
     expect(items(host.querySelector<HTMLElement>('[data-ob-group="agents"]')!)).toEqual(["chatgpt", ...CLIS.map((known) => known.id)]);
     expect([...host.querySelectorAll(".ob-section")].map((el) => el.textContent)).toEqual(["AI agents"]);
@@ -102,21 +102,21 @@ describe("step 1: the AI tools", () => {
   });
 
   test("what one owner has set up never moves a tile", () => {
-    const none = items(dom(toolsHTML(accounts({ clis: [cli("claude", { available: false }), cli("codex", { available: false }), cli("gemini", { available: false })] }), "")));
-    const all = items(dom(toolsHTML(accounts({ chatgpt: { signed_in: true, email: "me@example.test", plan_scope_granted: true }, clis: [cli("claude"), cli("codex"), cli("gemini")] }), "")));
+    const none = items(dom(toolsHTML(accounts({ clis: [cli("claude", { available: false }), cli("codex", { available: false }), cli("gemini", { available: false })] }))));
+    const all = items(dom(toolsHTML(accounts({ chatgpt: { signed_in: true, email: "me@example.test", plan_scope_granted: true }, clis: [cli("claude"), cli("codex"), cli("gemini")] }))));
     expect(all).toEqual(none);
   });
 
   test("the search finds tools by name, forgiving a typo, in one grid", () => {
-    const host = dom(toolsHTML(accounts(), "", emptyProvidersView(), "codx"));
+    const host = dom(toolsHTML(accounts(), emptyProvidersView(), "codx"));
     expect(items(host)[0]).toBe("codex");
     expect(items(host)).not.toContain("openrouter");
     expect(host.querySelector("[data-ob-found]")).not.toBeNull();
-    expect(dom(toolsHTML(accounts(), "", emptyProvidersView(), "zzzz")).querySelector(".ob-state")!.textContent).toBe("No tool matches");
+    expect(dom(toolsHTML(accounts(), emptyProvidersView(), "zzzz")).querySelector(".ob-state")!.textContent).toBe("No tool matches");
   });
 
   test("each tile is one row: its mark in a square, a name over one line, the control on the right", () => {
-    const host = dom(toolsHTML(accounts({ chatgpt: { signed_in: true, email: "someone.with.a.long.address@example.test", plan_scope_granted: true } }), ""));
+    const host = dom(toolsHTML(accounts({ chatgpt: { signed_in: true, email: "someone.with.a.long.address@example.test", plan_scope_granted: true } })));
     for (const el of host.querySelectorAll(".ob-tile")) {
       expect([...el.children].map((child) => child.className)).toEqual(["ob-ic", "ob-tx", "ob-ctl"]);
       expect(el.querySelectorAll(".ob-tx > span")).toHaveLength(2);
@@ -125,7 +125,7 @@ describe("step 1: the AI tools", () => {
   });
 
   test("what is ready says so and has the check; what is not has the button the account controller listens to", () => {
-    const host = dom(toolsHTML(accounts(), ""));
+    const host = dom(toolsHTML(accounts()));
     const control = (id: string) => host.querySelector(`[data-item="${id}"] .ob-ctl`)!;
     expect(control("claude").querySelector('.ob-tick[role="img"]')!.getAttribute("aria-label")).toBe("Signed in");
     expect(control("claude").querySelector("button")).toBeNull();
@@ -165,7 +165,7 @@ describe("step 1: the AI tools", () => {
   });
 
   test("OpenRouter has no key tile of its own: it is a gateway among the providers, connected in the same editor", () => {
-    const host = dom(toolsHTML(accounts(), "Sign-in did not finish"));
+    const host = dom(toolsHTML(accounts({ chatgptError: "Sign-in did not finish" })));
     expect(host.querySelector("#ob-key-input, [data-ob=\"key-replace\"], [data-item=\"openrouter\"]")).toBeNull();
     expect([...host.querySelectorAll('[role="alert"]')].map((el) => el.textContent)).toEqual(["Sign-in did not finish"]);
   });
@@ -176,7 +176,7 @@ describe("step 1: the AI tools", () => {
     const providers = { ...emptyProvidersView(), state: "ready" as const,
       kinds: [kind("ollama", "Ollama", "local"), kind("openrouter", "OpenRouter", "gateway"), kind("xai", "xAI", "official"), kind("google", "Google Gemini", "official"), kind("anthropic", "Anthropic", "official"), kind("openai", "OpenAI", "official"), kind("future", "Future AI", "official", false)],
       providers: [{ id: "p1", kind: "anthropic", name: "Anthropic", enabled: true, status: "ok", models: 3 } as unknown as ModelProvider] };
-    const host = dom(toolsHTML(accounts(), "", providers));
+    const host = dom(toolsHTML(accounts(), providers));
     expect([...host.querySelectorAll("[data-ob-group]")].map((el) => el.getAttribute("data-ob-group"))).toEqual(["agents", "official", "gateway", "local"]);
     expect(items(host.querySelector<HTMLElement>('[data-ob-group="official"]')!)).toEqual(["provider:openai", "provider:anthropic", "provider:google", "provider:future", "provider:xai"]);
     expect(items(host.querySelector<HTMLElement>('[data-ob-group="gateway"]')!)).toEqual(["provider:openrouter"]);
@@ -338,6 +338,16 @@ describe("step 2: the services", () => {
     expect(line.getAttribute("title")).toBe(line.textContent);
   });
 
+  test("providers that cannot be read are one card with Retry in the place of their tiles", () => {
+    const host = dom(toolsHTML(accounts(), { ...emptyProvidersView(), state: "failed" }));
+    const card = host.querySelector("[data-ob-tools]")!.lastElementChild!;
+    expect(card.matches('.empty-card.unread-card[role="alert"]')).toBe(true);
+    expect(card.querySelector("span")!.textContent).toBe(t("providers.unread"));
+    expect(card.previousElementSibling!.matches("h3.ob-section")).toBe(true);
+    expect(card.querySelector<HTMLElement>("button")!.dataset.pv).toBe("retry");
+    expect(host.querySelector('[data-ob-group="official"]')).toBeNull();
+  });
+
   test("a managed app's tile can stop waiting too", () => {
     const host = dom(servicesHTML(view({ services: [service("gmail", "Gmail", { source: "composio" })], waiting: "gmail" })));
     expect(host.querySelector('[data-ob="conn-cancel"]')!.hasAttribute("disabled")).toBe(false);
@@ -346,7 +356,11 @@ describe("step 2: the services", () => {
   test("loading shows a spinner, a failure offers another try, a login that failed is told", () => {
     expect(dom(servicesHTML({ ...pendingServices, services: "loading" })).querySelector(".spin")).not.toBeNull();
     expect(dom(servicesHTML({ ...pendingServices, services: "failed" })).querySelector('[data-ob="conn-reload"]')).not.toBeNull();
-    expect(dom(servicesHTML(view({ failed: "The sign-in did not finish" }))).querySelector('[role="alert"]')?.textContent).toBe("The sign-in did not finish");
+    const told = dom(servicesHTML(view({ services: [service("gmail", "Gmail"), service("slack", "Slack", { needs: "key" }), service("notion", "Notion")], failed: { id: "gmail", words: "The sign-in did not finish" } })));
+    expect([...told.querySelectorAll('[role="alert"]')].map(el => [el.closest<HTMLElement>(".ob-tile")?.dataset.item, el.textContent])).toEqual([["gmail", "The sign-in did not finish"]]);
+    expect(told.querySelector("[data-ob-services-list]")!.lastElementChild!.hasAttribute("data-ob-services")).toBe(true);
+    const keyed = dom(servicesHTML(view({ services: [service("slack", "Slack", { needs: "key" })], query: "slack", failed: { id: "slack", words: "The sign-in did not finish" } })));
+    expect(keyed.querySelector('[data-item="slack"] .ds.is-failed[role="alert"]')?.textContent).toBe("The sign-in did not finish");
     expect(dom(servicesHTML({ ...pendingServices, services: "loading" })).querySelector(".ob-find")).toBeNull();
   });
 
@@ -408,4 +422,13 @@ test("keeps a step's title one size at every height, the way back grey and a way
 test("the buttons beside a tile's fields stand as high as the fields", () => {
   const css = readFileSync(join(__dirname, "..", "styles.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain(".ob-tile.entry > .ob-ctl:has(> .field) > .btn { min-height: var(--h-field); }");
+});
+
+describe("failures in the guide stand on their own tile", () => {
+  test("a CLI that did not connect and a ChatGPT sign-in that failed are said on those tiles only", () => {
+    const host = dom(toolsHTML(accounts({ failed: "codex", chatgptError: "Sign-in did not finish" })));
+    expect([...host.querySelectorAll('[role="alert"]')].map(el => [el.closest("[data-item]")!.getAttribute("data-item"), el.textContent, el.classList.contains("is-failed")]))
+      .toEqual([["chatgpt", "Sign-in did not finish", true], ["codex", t("brains.rowFailed"), true]]);
+    expect(host.querySelector(".ob-alert")).toBeNull();
+  });
 });

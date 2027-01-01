@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
   desktopStatus: vi.fn(),
   historyList: vi.fn(), historyClear: vi.fn(), agentHistoryClear: vi.fn(), core: vi.fn(),
   keyboardHasAltgr: vi.fn(), microphonePermission: vi.fn(), microphoneAsk: vi.fn(), accessibilityAccess: vi.fn(), languagesList: vi.fn(), modelsCatalog: vi.fn(), modelsLocal: vi.fn(), modelsLocalUse: vi.fn(), hotkeysPause: vi.fn(), audioMonitor: vi.fn(),
-  providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(), speechVoices: vi.fn(),
+  providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersUpdate: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(), speechVoices: vi.fn(),
   brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })),
   usageAllowances: vi.fn(), usageAnalytics: vi.fn(), membersList: vi.fn(),
@@ -1184,6 +1184,38 @@ test("a refused Keychain stands at the top of Models with 再問一次 until the
   expect(api.keychainAskAgain).toHaveBeenCalledOnce();
   expect(page.el.querySelector(".keychain-refused")).toBeNull();
   expect(document.querySelector(".toast")).toBeNull();
+});
+
+test("a key being saved stays in its field when the Keychain's refusal repaints the page, and asking again saves it, however often it is refused", async () => {
+  const provider = { id: "p1", kind: "openai_compatible", name: "Local", base_url: "http://127.0.0.1:9/v1", enabled: true, has_key: false, status: "ok" as const, models: 1 };
+  api.providersList.mockResolvedValue({ providers: [provider] });
+  api.providersKinds.mockResolvedValue({ kinds: [{ kind: "openai_compatible", name: "Custom", default_base_url: "", fields: ["name", "base_url", "key"], group: "custom" }] });
+  api.providersTest.mockResolvedValue({ ok: true, models: 1, found: [] });
+  api.providersModels.mockResolvedValue({ models: [] });
+  api.keychainAskAgain.mockResolvedValue({ refused: false });
+  await mount("models");
+  const press = (selector: string) => page.el.querySelector<HTMLButtonElement>(selector)!.click();
+  press('[data-pv="open"][data-id="p1"]'); await flush();
+  press('#pv-dialog [data-pv="settings"]'); await flush();
+  const key = () => page.el.querySelector<HTMLInputElement>('#pv-dialog input[type="password"]')!;
+  key().value = "typed-key"; key().dispatchEvent(new Event("input", { bubbles: true }));
+  const refuse = () => api.providersUpdate.mockImplementationOnce(async () => {
+    send({ type: "KeychainRefused" });
+    throw new Error("Provider operation failed: keychain_refused");
+  });
+  refuse();
+  press("#pv-dialog .pv-footer button"); await flush();
+  refuse();
+  for (const _ of [1, 2]) {
+    expect(page.el.querySelector("#pv-dialog .pv-test-status span")?.textContent).toBe(t("providers.keychainSave"));
+    expect(key().value).toBe("typed-key");
+    expect(page.el.innerHTML).not.toContain("typed-key");
+    api.providersUpdate.mockResolvedValue({ provider: { ...provider, has_key: true } });
+    press('#pv-dialog [data-pv="keychain"]'); await flush();
+  }
+  expect(api.providersUpdate).toHaveBeenCalledTimes(3);
+  expect(api.providersUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ id: "p1", key: "typed-key" }));
+  expect(page.el.querySelector('#pv-dialog [data-pv="keychain"]')).toBeNull();
 });
 
 test("a 再問一次 the core could not take keeps the line and its button for another try", async () => {

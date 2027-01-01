@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 
+from .. import keychain
 from ..agent.ledger import Ledger
 from ..brain.catalog import FILE_INPUT, IMAGE_INPUT, LLM, VIDEO_INPUT, CatalogEntry, find
 from ..brain.clis import CLI
@@ -488,6 +489,8 @@ class ServiceHub:
         except KeyRefused as refused:
             message = f"Invalid params: key must be a key ({refused.kind})"
             raise RpcError(INVALID_PARAMS, message, {"kind": refused.kind}) from None
+        except keychain.Refused:
+            raise RpcError(INTERNAL_ERROR, "The key could not be stored: keychain_refused", {"kind": "keychain"}) from None
         except Exception as exc:
             logger.warning("Could not store the key of %s: %s", service, type(exc).__name__)
             raise RpcError(INTERNAL_ERROR, "The key could not be stored", {"kind": "vault"}) from None
@@ -498,6 +501,8 @@ class ServiceHub:
         service = self._service(params)
         try:
             self._keys.clear(service)
+        except keychain.Refused:
+            raise RpcError(INTERNAL_ERROR, "The key could not be removed: keychain_refused", {"kind": "keychain"}) from None
         except Exception as exc:
             logger.warning("Could not remove the key of %s: %s", service, type(exc).__name__)
             raise RpcError(INTERNAL_ERROR, "The key could not be removed", {"kind": "vault"}) from None
