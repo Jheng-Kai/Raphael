@@ -118,16 +118,16 @@ ACTIONS = (
         "ssh://, or an https address of a Git host, fetched with this computer's own git and keys), owner/repo, a local folder or "
         "file, pasted text or an uploaded file. The folder of a skill you wrote (SKILL.md and its files) is imported as a local folder. "
         "Only what already is a skill (SKILL.md with its front matter) imports: anything else is refused with no_skill. No size limit refuses an ordinary skill. A source of several skills is one package; skills "
-        "imported alone whose names begin with the same word join one plugin by themselves. `plugin` imports a GitHub link or local "
+        "imported alone without `access` group by first word. An explicit `access` makes a separate package. `plugin` imports a GitHub link or local "
         "folder that holds .claude-plugin/plugin.json as a plugin (its skills, commands and MCP cards). Unless the owner already said who it "
         "is for, ask first with ask_owner: one character alone (`access` [its id]; Raphael is 0) or the team's skills for everyone "
         "(`access` all, the default of a new package).", {
         "source": TEXT, "text": TEXT, "file": obj({"name": TEXT, "data": TEXT}, ("name", "data")),
         "name": TEXT, "marketplace": TEXT, "plugin": BOOL, "set_id": ID,
-        "access": {"type": ["string", "array"], "items": ID}}, destructive=True),
+        "access": {"type": ["string", "array"], "items": MEMBER_ID}}, destructive=True),
     row("member_library_update", "skills.library.update", "Change or refresh a team skill package, or with `rename` give one skill of "
         "it another name (not a plugin's skill).", {
-        "key": TEXT, "access": {"type": ["string", "array"], "items": ID}, "enabled": BOOL, "refresh": BOOL,
+        "key": TEXT, "access": {"type": ["string", "array"], "items": MEMBER_ID}, "enabled": BOOL, "refresh": BOOL,
         "skill": obj({"id": ID, "enabled": BOOL}, ("id", "enabled")), "rename": obj({"id": ID, "name": TEXT}, ("id", "name"))},
         ("key",), destructive=True),
     row("member_library_delete", "skills.library.delete",

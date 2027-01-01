@@ -9,6 +9,7 @@ from agent.test_service import Rig as AgentRig
 from harness_kit import Wait
 from raphael_core.agent.attribution import owner_lines, turn_speakers
 from raphael_core.agent.history import AgentHistory
+from raphael_core.agent.safety import ASK
 from raphael_core.agent.speaker import RAPHAEL
 from raphael_core.background.cli import member_loop
 from raphael_core.brain.db import connect
@@ -17,6 +18,7 @@ from raphael_core.members.service import MembersService
 from second_conversation import another_conversation
 from .conftest import NOW_MS, Plugins, Rig, call, report, turn, until, use
 from .test_handoff import team_of, unused
+from .test_questions import note_rule
 
 
 def source(rig, *, member=0, conversation=None, room=None, thread=None, session="first"):
@@ -322,3 +324,33 @@ async def test_a_side_alarm_runs_in_its_chat_and_leaves_the_main_alarm_in_place(
     assert "Other private note." not in context
     assert [turn["id"] for turn in await agent.turns()] == [main.id]
     assert (await alarm(agent, main, 0)).data["cancelled"]
+
+
+@pytest.mark.parametrize("delayed", [False, True], ids=["direct", "alarm"])
+async def test_routine_actions_that_need_approval_are_skipped_even_after_an_alarm(pair, plugins, calls, delayed):
+    rig, agent, members, _ = pair
+    await plugins.connect(note="T1")
+    note_rule(rig.gate.safety.rules, plugins, ASK)
+    agent.settings.set("action_mode", "direct")
+    members.register(rig.rpc)
+    routine = (await rig.rpc.call("routines.create", {
+        "member_id": 0, "title": "Build", "prompt": "Check the build and save a note",
+        "schedule": {"kind": "every", "hours": 1},
+    }))["routine"]
+    if delayed:
+        rig.client.replies = [turn(calls=[use("set_alarm", {"minutes": 1, "note": "Check the build"})]),
+                              report("Checking again in one minute.")]
+    rig.client.replies.extend([turn(calls=[use("Notes__note", {"text": "Build completed."})]), report("Checked.")])
+    rig.wall.now = routine["next_run"]
+    assert members.tick() == [routine["id"]]
+    [task] = rig.service._active
+    await asyncio.wait_for(rig.service._active[task][0], 5)
+    if delayed:
+        assert rig.task(task).state == "done"
+        [(task,)] = rig.conn.execute("SELECT id FROM worker_tasks WHERE dispatch_policy='alarm'")
+        rig.wall.advance(60_000)
+        rig.service.start()
+        await asyncio.wait_for(rig.service._active[task][0], 5)
+    assert calls == []
+    assert (len(rig.service.waiting_questions()), rig.task(task).model_calls) == (0, 3)
+    assert "Notes" in rig.task(task).full_report and "Checked." in rig.task(task).full_report

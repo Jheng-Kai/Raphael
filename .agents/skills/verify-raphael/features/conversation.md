@@ -318,8 +318,8 @@ extension set, `text/*`, JSON, XML, YAML, JavaScript) is read as its source, cha
 `read_text`: the inline context of an API or CLI turn (`agent/service.py`, the background worker's `_prompts`) and the
 `read_attachment` tool. In the inline context a line of facts is followed by the raw text (never inside a JSON string, so no
 quote or line end is escaped), inside the same untrusted wrapper; the prompt's own delimiter tags are neutralized. A file over
-the limit is not pasted (R-ATTACH-RAW-02): the facts line (`lines`, `pasted: false`) and a note (`reference_note`) name
-`read_attachment (index N, offset 1)` and the stored path; a CLI brain opens that path with its own Read. `read_attachment`
+the limit stays out of the message (R-ATTACH-RAW-02). Rooms can pass files to private work with `handoff` (R-ATTACH-09).
+Where indexed reads are offered, `reference_note` gives `read_attachment (index N, offset 1)` and the stored path. `read_attachment`
 reads a text file like Claude Code's Read (R-ATTACH-RAW-03, `read_lines`): `offset` (1-based line) and `limit`, 2000 lines by
 default, `cat -n` numbering, a line over 2000 characters cut with a note (base64 inside it shown as a marker first), a
 60,000-character cap per call, and `next_offset` with a note when there is more. Images, PDF, Office
@@ -368,7 +368,7 @@ webm; `ServiceHub._watch_video`, `Vision.watch_raw`); every other brain's readin
 every ~5 s, 8 to 32, each labelled `Frame at 0:35`, at most 768 px, JPEG; `extract_frames`) read by the vision model
 (`Vision.watch`) beside the transcript: the member's own model when it takes images, the Images row only for one that does not (R-HELPER-01). Any other CLI brain gets the frames themselves from `read_attachment`, as it gets an attached image and a PDF's scanned pages (MCP image blocks, `Tools.read_attachment`), and a Claude or Codex member is handed those frames natively with its message
 (`CliLoop._native_images`, `drivers.py`: a text line with the time before each image); the original stays in the store and
-the prompt names `attachment_to_computer` to take a copy onto its computer, as for any file (R-COMP-FILE-03). `read_attachment` takes `start` and `end`
+the prompt names `attachment_to_computer` when offered to take a copy onto its computer (R-COMP-FILE-03). `read_attachment` takes `start` and `end`
 (seconds) to look closer at part of a video. Offline evidence: `core/tests/services/test_video.py` (real ffmpeg on a generated
 clip: the frames, the sizes, the range, the OpenRouter parts, the numbered copy), `core/tests/agent/test_video_attachments.py` (a fake
 Claude and Codex given a 20 s clip: the frames, the labels, the `attachment_to_computer` note; the task and room prompt).
@@ -559,8 +559,8 @@ The words, files and quote follow the current draft in the focused composer with
 **Cancel and Stop.** Two actions put an unanswered message back in the composer
 (`gaveTurn` in `message-edit.ts`, the core's `answered_through` in `agent/answered.py`: a reply or media line with words, the answer of a turn without reply lines, a draft, a page, a template or a question
 the owner answered; thinking, progress lines, steps and cards that wait are no answer): `common.cancel` in its menu (`takesBack` in `timeline.ts` gives the line `data-owner-act="cancel"`; `agent.history.retract`,
-the words after what the composer held, R-UI-190) and Stop or Escape twice (`agent.history.stop`, with the waiting messages, R-CHAT-STOP-01). Once something was given, the message has no `common.cancel` and Stop only stops; `agent.history.retract` decides again, so a message
-answered as `common.cancel` was pressed is stopped and stays (`deleted: 0`), and the page reads the thread anew after either. Both put the exchange before an unanswered edit back (`AgentHistory.restore_previous`). `common.cancel` holds the queue of its conversation until the
+the words after what the composer held, R-UI-190) and Stop or Escape twice (`agent.history.stop`, with the waiting messages, R-CHAT-STOP-01). Once something was given, the message has no `common.cancel` and Stop keeps that exchange. Stop still returns words read after the last answer, even if they arrived while it was being written. The core's `agent.history.retract` decides again, so a message
+answered as `common.cancel` was pressed is stopped and stays (`deleted: 0`), and the page reads the thread anew after either. Both restore the exchange before an unanswered edit at its original read position (`AgentHistory.restore_previous`). `common.cancel` holds the queue of its conversation until the
 message is gone (`_taking_back`), and a message that had joined it unanswered goes back to the front of the queue. Taken back, the message's steps leave the thread with it, while what they did outside it (a file written) stays.
 
 **Nothing the composer holds is touched by an edit (verified against every kind of message, state and ending, `pages/agent-edit.test.ts`).** The kinds
@@ -575,14 +575,13 @@ Cancel and Send restore following if the reader stayed at the bottom. Edit above
 **The edit stands where its message stood.** With routine turns
 newer than the owner's message, an edit written at the end of the thread would move away from its message, and when the message was the newest the new row
 would take the old row's id (the table reuses the id of a deleted last row), which the app would hide by id until the member had finished answering, so the message
-would vanish for the whole turn. `agent.ask` with `replace_turn_id` writes the edit with the id and `created_at_ms` of the turn it replaces (`place` in
+would vanish for the whole turn. `agent.ask` with `replace_turn_id` writes the edit with the id, `created_at_ms` and read position of the turn it replaces (`place` in
 `AgentHistory.add`, `_Ask.place`), unless that row is still there (a message that only waited in the queue is withdrawn, not deleted: the edit is then
 written at the end). The app keeps the old message in its place while the edit is on its way (`Outgoing.replaces`, `lines()` in `pages/agent.ts`)
 and keeps a reader higher up in place. `settlePending` takes a turn that names the request as the edit whatever its time. The retraction forgets the
 brain's resume session and the summary because they hold the old words, and `MembersService.forget_delivery` so the edit's "finished" is told again
 (its key is the id and the time, which the edit shares with the message).
-Unchecked: an edit sent while the member is working on a later message is steered into that work by the queue (as any message), and then stands in its
-place as a message without a reply of its own.
+An edit to a message the member has read waits for its own turn. The inbox keeps `original_read_id` until the edit starts, so the thread and the next request keep the same order even after a routine posts results.
 
 ```powershell
 npm run look -- message-edit-open message-edit-long message-edit-armed message-edit-cancelled message-edit-sent message-edit-placed message-edit-picture message-edit-draft message-edit-draft-sent chat actions message-hugs-bubble reaction-owner reaction-row member-text --theme both --width 1120,720,1920x1080
@@ -3669,9 +3668,9 @@ for that owner turn while still holding the lock or expect a busy reply.
 R-PERF-14 through R-PERF-21 separate native latency budgets from deterministic
 rendering and reading contracts. `transcript-window.ts` owns the private/room
 25/20/100-turn policy and the 300px sentinel margin. Stable keys preserve a reader
-across history prepends, capped windows and bottom arrivals. Existing history
-before/around paging remains unchanged. A turn contains owner words, reply, work
-and cards, so its cold window is smaller than a message-only transcript.
+across history prepends, capped windows and bottom arrivals. A private search result opens
+with history on both sides. Read on in either direction, or use latest or send to return
+to the newest page (R-READING-01). A turn holds a message with its reply, work and cards.
 
 Search indexes the rendered words of loaded records, including source it can reveal, and mounts the selected result's surrounding
 window before highlighting. Explicit quote jumps, member links and pending-question
@@ -3841,8 +3840,8 @@ sends (`pages.viewing`, answered `{viewing}`; the look fixture records them in `
 Checks: page-inplace (also under the names page-expanded, page-opened-whole and page-library-open) measures the place, the one frame, the absence of any dialog, scrim or ×, the arrow's size, place, name and
 surface, the folded panel, the page's pill (and that the member's gave way; a room keeps its heading), Share leading the tools at 36 px level with the arrow, the area against the pane and the sidebar, the page's frame against the view's left and right edges (within 1 px, to the window's right edge) and (R-PAGE-11) the area's bottom and the frame's bottom at the window's foot with the composer standing over it on its own surface, no band in its row (the dock transparent and taking no pointer), nothing painted behind the page (no `::before`, no `--pgv-bg`) and only a measuring `.pgv-foot` in the area, (R-PAGE-15) the composer one line (the permission, the folder and branch and the model are `display: none`; the +, the words, the microphone and any Send or Stop stand in one row; the look checks the pill's 52 px height within 2 px, its 660 px maximum width and its 14 px bottom gap within 1 px) and, at rest, no frame (no corner, edge or clip), the area not scrolling; page-inplace-before/-kept the thread's place, the same frame and no reload; page-inplace-escaped the draft and that nothing was sent or stopped.
 
-A page opened from the member's Library (R-PAGE-08) opens the page itself, with its share button, and not the thread at its reply: the press folds the panel, stands the view with the page's title at once and takes the page's place when its card has read it (`pagesHost.show`, `agent.ts openLibraryPage`);
-a page of an older conversation opens that conversation quietly (no turn marked) and the arrow brings back the one that was open, the thread where it was (`TranscriptWindow.snapshot` / `restore`, the scroll) and the panel on its Library tab (`members.foldForPage` / `unfoldAfterPage`, which every open page uses, so a press on the card folds the panel too).
+A page opened from the Library folds the panel and shows its title and share button. An off-screen card opens separately, leaving the thread in place with no gaps (R-PAGE-08, R-READING-02).
+A page in another conversation opens that conversation quietly. Back restores the original thread, scroll position and Library tab. Sending under the page keeps its conversation open at the new exchange.
 The scenes use the fixture's `libraryPages` (the Library lists the page scenes' pages) and `libraryOlder` (those pages belong to an older conversation of the member): `page-library-open` (HTML page, whole, panel folded), `page-library-scrolled` (the page scrolls in its frame), `page-library-report`, `page-library-back` (the arrow: the Library tab, the thread read higher up exactly where it was, the same frame, no reload: `page-library-kept` on top of `page-inplace-kept`),
 `page-library-esc` (Escape does the same), `page-library-older` (`page-library-older-open` / `-kept`: the page's own conversation under it, then the one that was open) and `page-library-share` (`page-library-shared`: one `report_save` with the page's id and no text, a word of where it went, the page still open). The file itself is the core's (`page_file` in `core/src/raphael_core/agent/pages.py`, tested in core/tests/agent/test_pages.py); a look cannot open it, as the core is not there.
 `answer-forms.test.mjs` and `page-card.test.ts` hold the same with stubs and the real module. The look fixture's pages (the product page and the news page) mimic the core's helper, scroll and Escape messages included, and

@@ -1,3 +1,6 @@
+import { accountIt } from "./account-catalogs";
+import { skillEditsIt } from "./skill-edit-catalogs";
+import { updateIt } from "./update-catalogs";
 import { proactiveIt } from "./proactive-catalogs";
 import { rewindIt } from "./rewind-catalogs";
 import { permissionIt } from "./permission-catalogs";
@@ -183,14 +186,9 @@ export const it = {
   "desktop.dockerReady": "Docker Desktop è pronto",
   "desktop.sendFile": "Invia un file al computer",
   "desktop.filePlaced": "Messo nella cartella team del computer: {p0}",
-  "update.found": "Nuova versione {p0}",
-  "update.checking": "Controllo aggiornamenti…",
-  "update.current": "Nessun aggiornamento disponibile",
-  "update.downloading": "Download e verifica dell’aggiornamento…",
-  "update.restart": "Riavvia per aggiornare",
-  "update.updating": "Aggiornamento…",
-  "update.now": "Aggiorna",
-  "update.toLatest": "Aggiornamento all’ultima versione…",
+  ...accountIt,
+  ...skillEditsIt,
+  ...updateIt,
   "desktop.update": "Aggiorna",
   "members.setUp": "Configura",
   "chat.ask.setupTelegram": "Aiutami a configurare Telegram",
@@ -216,13 +214,6 @@ export const it = {
   "services.why.pdfOpenrouter": "Il riconoscimento del testo OpenRouter legge bene anche le scansioni; costo per pagina.",
   "services.why.visionSame": "Il modello di ogni membro legge le sue immagini; se non può, le legge il modello di risposta, oppure scegline qui un altro.",
   "services.why.visionModel": "Questo modello legge le immagini solo per un membro il cui modello non può.",
-  "update.openReleases": "Apri pagina dei rilasci",
-  "update.waiting": "L'aggiornamento partirà quando i membri avranno finito",
-  "update.cancel": "Annulla aggiornamento",
-  "update.unavailable": "Gli aggiornamenti non sono disponibili in questa build",
-  "update.versionError": "La versione firmata non corrisponde. Gli aggiornamenti vecchi o riproposti sono rifiutati",
-  "update.signatureError": "La firma non è valida o l’aggiornamento è stato alterato. Installazione rifiutata",
-  "update.feedError": "Impossibile controllare gli aggiornamenti. Riprova più tardi",
   "conn.audit.error": "Non riuscito",
   "conn.acct.failed": "Non riuscito",
   "zone.title": "Fuso orario",
@@ -541,7 +532,7 @@ export const it = {
   "missing.docker": "Il computer richiede Docker Desktop. Scaricalo e installalo dalla scheda Computer.",
   "missing.hidden": "Al momento non è possibile leggere personaggi e gruppi nascosti. Se fallisce di nuovo, riavvia Raphael.",
   "missing.routines": "Al momento non è possibile leggere le routine. Riapri i dettagli e riprova.",
-  "missing.startup": "Raphael non ha completato l’avvio, quindi le impostazioni non sono disponibili. Chiudi la finestra e riavvia; segnala se persiste.",
+  "missing.startup": "Raphael non si è avviato. Le impostazioni non sono disponibili.",
   "missing.newerDatabase": "Questi dati sono stati creati con una versione più recente di Raphael. Aggiorna Raphael per aprirli.",
   "missing.databaseRecovery": "Raphael non è riuscito ad aprire i dati. Chiudi Raphael prima di spostare o ripristinare i file.",
   "missing.databaseRecoveryPath": "File del database: {p0}",

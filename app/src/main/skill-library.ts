@@ -17,7 +17,7 @@ import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, me
 import "./skill-library.css";
 
 export type Access = "all" | number[];
-export interface LibrarySkill { id: number; name: string; description: string; enabled: boolean }
+export interface LibrarySkill { id: number; name: string; description: string; enabled: boolean; update_waiting?: boolean; revision?: string }
 export interface LibraryPackage {
   key: string; name: string; kind: "plugin" | "pack" | "single"; source: string; description: string; version: string;
   enabled: boolean; access: Access; updatable: boolean; latest?: boolean | null; skills: LibrarySkill[];
@@ -28,7 +28,7 @@ type Face = Parameters<typeof faceHTML>[0];
 export interface ImportStep { kind: "fetch" | "read" | "install"; done: number; total: number }
 export interface SkillLibraryView {
   packages: LibraryPackage[]; members: LibraryMember[]; loaded: boolean; failed: boolean;
-  page: string | null; busy: boolean; refreshing: Set<string>; error: string;
+  page: string | null; busy: boolean; refreshing: Set<string>; replacing: Map<string, number>; error: string;
   draft: string;
   importId: string;
   source: string;
@@ -41,7 +41,7 @@ export interface SkillLibraryView {
   renaming: { id: number; name: string } | null;
 }
 export const emptySkillLibraryView = (): SkillLibraryView => ({
-  packages: [], members: [], loaded: false, failed: false, page: null, busy: false, refreshing: new Set(), error: "",
+  packages: [], members: [], loaded: false, failed: false, page: null, busy: false, refreshing: new Set(), replacing: new Map(), error: "",
   draft: "", importId: "", source: "", step: { kind: "fetch", done: 0, total: 0 }, stopping: false, notSkill: null, alone: null,
   skill: null, doc: null, docFailed: false, skipped: null, renaming: null,
 });
@@ -76,8 +76,9 @@ const switchHTML = (p: LibraryPackage, v: SkillLibraryView): string =>
 const controlsHTML = (p: LibraryPackage, v: SkillLibraryView): string => `<div class="ctl">${accessHTML(p, v)}${switchHTML(p, v)}</div>`;
 
 function updateHTML(p: LibraryPackage, v: SkillLibraryView): string {
-  if (!p.updatable) return "";
+  if (!p.updatable || v.replacing.has(p.key)) return "";
   const busy = v.refreshing.has(p.key);
+  if (p.latest === true && !busy && p.skills.some(skill => skill.update_waiting)) return "";
   if (p.latest === true && !busy) return `<span class="skl-latest">${ico("check")}${esc(t("skillLib.latest"))}</span>`;
   return btn((busy ? `<span class="spin" aria-hidden="true"></span>` : "") + esc(t("skillLib.update")), "sm skl-update",
     ` data-skl="refresh" data-key="${esc(p.key)}"${busy ? ' disabled aria-busy="true"' : ""}`);
@@ -95,7 +96,7 @@ const descriptionOf = (p: LibraryPackage): string =>
 function packageHTML(p: LibraryPackage, v: SkillLibraryView): string {
   const plugin = isPlugin(p);
   const count = plugin ? '<span class="skl-count">' + esc(t(p.skills.length === 1 ? "skillLib.countOne" : "skillLib.count", { count: p.skills.length })) + ico("right") + '</span>' : "";
-  const words = libraryLabelHTML(p.name, descriptionOf(p), count);
+  const words = libraryLabelHTML(p.name, p.skills.some(s => s.update_waiting) ? t("skillLib.updateWaiting") : descriptionOf(p), count);
   const name = plugin
     ? '<button type="button" class="btn skl-open" data-skl="open" data-key="' + esc(p.key) + '">' + words + '</button>'
     : '<button type="button" class="btn skl-single skl-doc-open" data-skl="open-skill" data-key="' + esc(p.key) + '" data-id="' + (p.skills[0]?.id ?? "") + '" data-library-skill="' + (p.skills[0]?.id ?? "") + '">' + words + '</button>';
@@ -162,10 +163,23 @@ function skippedHTML(v: SkillLibraryView, key?: string): string {
   return `<div class="skl-skipped" role="status"><p>${esc(t(skipped.items.length === 1 ? "skillLib.leftOutOne" : "skillLib.leftOut", { count: skipped.items.length }))}</p><ul>${items}</ul></div>`;
 }
 
+function waitingHTML(p: LibraryPackage, v: SkillLibraryView, skills = p.skills): string {
+  return skills.filter(skill => skill.update_waiting).map(skill => {
+    const busy = v.replacing.get(p.key) === skill.id;
+    const warning = `skl-replace-${skill.id}`;
+    const button = actionRow({ destructive: {
+      label: (busy ? '<span class="spin" aria-hidden="true"></span>' : "") + esc(t("skillLib.replaceVersion")), kind: "sm",
+      attrs: ` data-skl="replace" data-id="${skill.id}" data-key="${esc(p.key)}" aria-describedby="${warning}"` +
+        busyAttr(p, v) + (busy ? ' aria-busy="true"' : ""),
+    } });
+    return `<div class="skl-about"><p role="status" id="${warning}">${esc(t("skillLib.replaceWarning", { p0: skill.name }))}</p>${button}</div>`;
+  }).join("");
+}
+
 function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, notice: string): string {
   const skills = p.skills.map(skill => pluginSkillHTML(p, skill, v)).join("");
   return `<section class="skl skl-page" data-skl-page="${esc(p.key)}" aria-labelledby="set-title">` +
-    packageHeadHTML(p, v) + notice + skippedHTML(v, p.key) +
+    packageHeadHTML(p, v) + notice + skippedHTML(v, p.key) + waitingHTML(p, v) +
     aboutHTML(p.description) + `<div class="slist skl-skills">${skills}</div></section>`;
 }
 
@@ -179,7 +193,7 @@ function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryVi
   const body = doc !== null ? (doc ? replyContentHTML(doc) : "")
     : v.docFailed ? `<p class="d skl-empty" role="alert">${esc(t("skillLib.failed"))}</p>` : `<p class="d skl-empty">${esc(t("vault.busy"))}</p>`;
   return `<section class="skl skl-page skl-doc-page" data-skl-page="${esc(p.key)}" data-skl-doc="${skill.id}" aria-labelledby="set-title">` +
-    head + notice + aboutHTML(skill.description) + `<div class="skl-doc">${body}</div></section>`;
+    head + notice + waitingHTML(p, v, [skill]) + aboutHTML(skill.description) + `<div class="skl-doc">${body}</div></section>`;
 }
 
 const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "sm skl-add", ' data-skl="import-open"');
@@ -552,6 +566,27 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     catch (error) { toaster.info(failureText(error)); }
     finally { state.refreshing.delete(key); redraw(); }
   };
+  const replaceVersion = async (key: string, id: number): Promise<void> => {
+    const known = byKey(key)?.skills.find(skill => skill.id === id);
+    if (!known?.update_waiting || !known.revision || state.refreshing.has(key)) return;
+    const scope = { member_id: 0, shared: true, id };
+    state.refreshing.add(key);
+    state.replacing.set(key, id);
+    redraw();
+    try {
+      const { skill } = await core<{ skill: { update_text?: string; revision: string } }>("members.skills.read", scope);
+      if (!skill.update_text || skill.revision !== known.revision) throw new Error();
+      await core("members.skills.update", { ...scope, text: skill.update_text, expected_hash: known.revision });
+    } catch (error) {
+      toaster.info(failureText(error));
+    } finally {
+      await reload();
+      state.replacing.delete(key);
+      state.refreshing.delete(key);
+      if (state.page === key && state.skill === id) void readDocument(id, true);
+      redraw();
+    }
+  };
   const arrived = async (made: LibraryPackage, skipped: SkippedSkill[] | undefined): Promise<void> => {
     state.draft = "";
     dlg?.close();
@@ -745,6 +780,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       case "open": if (hasPage(byKey(key))) open(key); break;
       case "open-skill": openSkill(key, Number(target.dataset.id)); break;
       case "refresh": void refresh(key); break;
+      case "replace": void replaceVersion(key, Number(target.dataset.id)); break;
       case "back": back(); break;
       case "toggle": {
         const p = byKey(key);

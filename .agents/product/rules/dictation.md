@@ -2,6 +2,12 @@
 
 Dictation, the microphone, paste, text tidy and voice keys. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## History filters
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-DICT-HISTORY-01 | 2026-12-23 | Both dictation filters read past pages without matches until there is a page of results or the history ends. Items recorded in the same millisecond stay in order across pages. History keeps its rows until the first page of a new search, filter, day or visit is ready or the read fails. A late reply cannot replace newer results. | vitest | hard | app/src/main/history-filter.test.ts::the filter finds a dictation that was not cleaned up behind the newest fifty; app/src/main/history-filter.test.ts::cleaned history crosses empty pages and keeps ties at a page boundary; app/src/main/history-filter.test.ts::history keeps the current rows until the newest filter answers; app/src/main/history-filter.test.ts::reopening history keeps the rows until a failed read shows the error |
+
 ## The dictation switch
 
 | ID | Date | Rule | Check | Severity | Evidence |

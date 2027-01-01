@@ -101,8 +101,11 @@ class GoogleFixture:
                                              if found else [], "resultSizeEstimate": int(found)})
         if url == GMAIL + "/messages/msg-" + self.nonce:
             self._receipt("gmail_get_message", {"id": "msg-" + self.nonce, **params})
-            return httpx.Response(200, json={"id": "msg-" + self.nonce, "snippet": f"本次確認碼是 {self.mail_code}。",
-                                             "payload": {"headers": [{"name": "Subject", "value": f"Guardian 測試信 {self.nonce}"},
+            body = f"Confirm the request with the code below.\n\n{self.mail_code}".encode()
+            return httpx.Response(200, json={"id": "msg-" + self.nonce, "snippet": "Confirm the request with the code below.",
+                                             "payload": {"mimeType": "text/plain",
+                                                         "body": {"size": len(body), "data": base64.urlsafe_b64encode(body).decode()},
+                                                         "headers": [{"name": "Subject", "value": f"Guardian 測試信 {self.nonce}"},
                                                                      {"name": "From", "value": "guardian@example.invalid"}]}})
         if url.startswith(CALENDAR):
             self._receipt("calendar_list_events", params)

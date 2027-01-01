@@ -1,3 +1,6 @@
+import { accountJa } from "./account-catalogs";
+import { skillEditsJa } from "./skill-edit-catalogs";
+import { updateJa } from "./update-catalogs";
 import { proactiveJa } from "./proactive-catalogs";
 import { rewindJa } from "./rewind-catalogs";
 import { permissionJa } from "./permission-catalogs";
@@ -161,14 +164,9 @@ export const ja = {
   "desktop.dockerReady": "Docker Desktop の準備ができました",
   "desktop.sendFile": "ファイルをコンピューターに送る",
   "desktop.filePlaced": "コンピューターの team フォルダーに入れました：{p0}",
-  "update.found": "新しいバージョン {p0}",
-  "update.checking": "更新を確認中…",
-  "update.current": "利用可能な更新はありません",
-  "update.downloading": "更新をダウンロード・検証中…",
-  "update.restart": "再起動して更新",
-  "update.updating": "更新中",
-  "update.now": "更新",
-  "update.toLatest": "最新バージョンに更新しています…",
+  ...accountJa,
+  ...skillEditsJa,
+  ...updateJa,
   "members.setUp": "設定",
   "chat.ask.setupTelegram": "Telegram の設定を手伝って",
   "chat.ask.setupSlack": "Slack の設定を手伝って",
@@ -193,13 +191,6 @@ export const ja = {
   "services.why.pdfOpenrouter": "OpenRouter の文字認識で、スキャンした PDF もはっきり読めます。ページごとに課金されます。",
   "services.why.visionSame": "メンバーのモデルが画像を読めるなら自分で読みます。読めないときは回答モデルが読むか、ここで別のモデルを選べます。",
   "services.why.visionModel": "メンバー自身のモデルが画像を読めないときだけ、このモデルが読みます。",
-  "update.openReleases": "リリースページを開く",
-  "update.waiting": "メンバーの作業が終わり次第、更新します",
-  "update.cancel": "更新を取り消す",
-  "update.unavailable": "このビルドでは更新できません",
-  "update.versionError": "署名のバージョンが一致しません。古い更新や再送された更新を拒否しました",
-  "update.signatureError": "有効な署名がないか、更新が改ざんされています。インストールを拒否しました",
-  "update.feedError": "更新を確認できません。後でもう一度お試しください",
   "zone.title": "タイムゾーン",
   "zone.auto": "自動検出",
   "zone.search": "都市やタイムゾーンを検索",

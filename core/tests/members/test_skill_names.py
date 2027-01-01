@@ -119,6 +119,7 @@ async def test_existing_plugin_non_slug_can_refresh_without_renaming(rig, tmp_pa
     skill = next(s for s in cap.skills(0) if s["name"] == "write")
     old_text = DOCUMENT.replace("research-summary", "Old Weather")
     with rig.conn:
+        rig.conn.execute("UPDATE skill_sets SET metadata=json_remove(metadata,'$.source_hashes') WHERE id=?", (installed["id"],))
         rig.conn.execute("UPDATE member_skills SET name=? WHERE id=?", ("desk:Old Weather", skill["id"]))
     cap._path(0, skill["id"]).write_text(old_text, encoding="utf-8")
     cap._mirror(-1)

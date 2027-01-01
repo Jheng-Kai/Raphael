@@ -61,6 +61,7 @@ from .chat_messages import SEND, pass_marker
 from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
 from ..members.activity import Activity, member_turn, step as activity_step, tool_step
+from ..members.draft_names import NameTaken
 from ..members.store import MemberError
 from .actions import action_call, end_waiting_step, observed_action, said_before
 from .answered import answered_through, left_unanswered
@@ -77,7 +78,7 @@ from ..folders import choice, default_folders
 from .failure import AgentFailure, failure_kind, provider_of, skill_failure, skill_instruction, turn_failure
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, OUTSIDE_READS, WEB_ACTIONS, ToolGate
-from . import interruption, prediction, rewind
+from . import interruption, prediction, rewind, team_cards
 from .one_off import bare_loop
 from .side_chat import SideChats
 from .spoken import SpokenWords
@@ -147,7 +148,7 @@ from .permissions import (
 )
 from .safety import ALLOW, ASK, DENY, PASS, RUN, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
 from .steps import Step, reason_of
-from .owner_questions import SYSTEM
+from .owner_questions import SYSTEM, MessageAnswer
 from .team import (
     attach_skills,
     ANSWER_MAX_CHARS,
@@ -339,6 +340,7 @@ class _Ask:
     place: tuple[int, int] | None = None
     replacing_session: str | None = None
     keep_answer: bool = False
+    pending_answers: list[MessageAnswer] = field(default_factory=list)
     draft_text: str | None = None
     words_loaded: bool = False
     admission_stopped: bool = False
@@ -650,6 +652,7 @@ class AgentService(TurnViews):
         self._allowance_read: asyncio.Task | None = None
         self._named_conversations: dict[int, Conversation] = {}
         self._confirmations = Confirmations(clock)
+        self._confirmation_cards.active_cards = self._confirmations.active_cards
         self._plugins = plugins
         self._gate = gate if gate is not None else ToolGate(plugins, conn=conn, now_ms=now_ms)
         if self._connection_proposals:
@@ -809,7 +812,7 @@ class AgentService(TurnViews):
         return copy.deepcopy(await asyncio.shield(task))
 
     async def _read_allowances_live(self) -> dict:
-        from .cli.allowances import cached_allowances, read_allowances
+        from .cli.allowances import cached_allowances, include_credits, read_allowances
         try:
             result = await read_allowances(self._cli_brains)
         except Exception:
@@ -824,6 +827,7 @@ class AgentService(TurnViews):
             else:
                 brain["windows"] = self.quotas.allowances(brain["id"])
                 brain["source"] = "reported" if brain["windows"] else "unavailable"
+            include_credits(brain, self.quotas)
         return {**result, "quotas": self.quotas.list()}
 
     async def _list_clis(self, params: dict) -> dict:
@@ -1141,7 +1145,7 @@ class AgentService(TurnViews):
         self._last_language = ask.language
         if not side:
             self._yield_reactions((speaker.id, conversation_id))
-        if not side and resumption is None and ask.source in _OWNER_MESSAGES and self._close_waiting_question(ask):
+        if not side and not ask.place and resumption is None and ask.source in _OWNER_MESSAGES and self._close_waiting_question(ask):
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if ask.resume_turn_id is not None or resumption is None and (ask.place or ask.source in _OWNER_MESSAGES):
@@ -1217,13 +1221,13 @@ class AgentService(TurnViews):
         seen = receipts.find(key)
         if seen is None:
             return None
-        turn = self._history.get(seen["turn_id"])
-        if turn is not None and turn.status in ("error", "expired") and seen["state"] == "pending":
-            receipts.forget(key)
-            return None
         duplicate = {"status": "duplicate", "turn_id": seen["turn_id"], "redelivered": True}
         if seen["state"] != "pending":
             return duplicate
+        turn = self._history.get(seen["turn_id"])
+        if turn is not None and turn.status in ("error", "expired"):
+            receipts.forget(key)
+            return None
         stored = self.stored_reply(seen["turn_id"])
         return duplicate if stored is None else {**stored, "redelivered": True}
 
@@ -1232,7 +1236,7 @@ class AgentService(TurnViews):
         if questions is None or ask.conversation_id is None or self._compacts(ask):
             return False
         return questions.close_for_message(said=ask.original_text or ask.text, conversation_id=ask.conversation_id, member_id=ask.speaker.id,
-                                           source=None if ask.attachments else ask.source)
+                                           source=None if ask.attachments else ask.source, pending=ask.pending_answers)
 
     def _joinable(self, scope):
         active = self._owner_loops.get(scope)
@@ -1274,6 +1278,8 @@ class AgentService(TurnViews):
                 or await self._steer_scope((0, conversation), note, harness_note=True))
 
     async def _queue_ask(self, ask):
+        for recovered in self._inbox.retry_failed_saves():
+            self._start_drain(recovered)
         scope = ask.lane
         lock = self._admissions.setdefault(scope, asyncio.Lock())
         self._admitting.append(ask)
@@ -1356,8 +1362,7 @@ class AgentService(TurnViews):
         if active and may_steer and not active.owner_input.closed and await self._hand_words(ask, active):
             self._replace_cards(active)
             return self._steering_receipt(ask)
-        if may_steer and getattr(self._background, "steer", None) is not None:
-            self._inbox.transfer(ask.turn_id)
+        if may_steer and getattr(self._background, "steer", None) is not None and self._inbox.transfer(ask.turn_id):
             self._handing.add(ask.turn_id)
             try:
                 steered = await self._steer_background(scope, _steered_words(ask), ticket=ask.turn_id)
@@ -1413,14 +1418,8 @@ class AgentService(TurnViews):
         ask = self._running_requests.get(next((session for session, held in self._inflight_scopes.items() if held == scope), None))
         return bool(ask and ask.side and ask.side.from_main)
 
-    def _queued(self, scope):
-        where, args = lane_sql(scope)
-        return self._conn.execute(
-            f"SELECT * FROM agent_inbox WHERE {where} AND state='queued' ORDER BY seq", args,
-        ).fetchall()
-
     def _next_words(self, scope, *, before=None):
-        return next((row for row in self._queued(scope) if (before is None or row['seq'] < before) and not self._queued_compact(row)), None)
+        return next((row for row in self._inbox.queued(scope) if (before is None or row['seq'] < before) and not self._queued_compact(row)), None)
 
     def _queued_compact(self, row):
         if row['chat_id']:
@@ -1595,35 +1594,31 @@ class AgentService(TurnViews):
                     asyncio.get_running_loop().call_soon(checkpoint.set_result, None)
                     await checkpoint
                     current = self._inbox.get(turn_id)
-                    if current is None or current['request_id'] != row['request_id'] or current['state'] != 'started':
-                        result = self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
-                    elif self._was_cancelled(ask.session_id):
-                        self._inbox.settle(turn_id, 'cancelled')
+                    if (current is None or current['request_id'] != row['request_id'] or current['state'] != 'started'
+                            or self._was_cancelled(ask.session_id)):
                         result = self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
                     else:
                         result = await self._run_ask(ask)
-                        turn = self._history.get(turn_id)
-                        outcome = ('cancelled' if self._was_cancelled(ask.session_id) or (turn and turn.status == 'superseded')
-                                   else 'failed' if turn and turn.status in ('error','expired') else 'completed')
-                        self._inbox.settle(turn_id, outcome)
                     turn = self._history.get(turn_id)
-                    if turn and turn.status == 'queued' and self._was_cancelled(ask.session_id):
+                    outcome = ('cancelled' if self._was_cancelled(ask.session_id) or (turn and turn.status == 'superseded')
+                               else 'failed' if turn and turn.status in ('error','expired') else 'completed')
+                    settled = self._inbox.settle(turn_id, outcome, claim=row)
+                    if settled and turn and turn.status == 'queued' and outcome == 'cancelled':
                         self._history.resolve(turn_id, prefix='', text='', detail=None, status='cancelled', cost_usd=0)
                         self._turn_changed(turn_id, scope[0])
-                    if not ask.direct_reply:
+                    if settled and not ask.direct_reply:
                         await deliver_unheard(ask, result, self._notify, self.report_platform_reply, _PLATFORMS)
                     if first and not waiter.done():
                         waiter.set_result(result)
                 except asyncio.CancelledError:
                     if not self._closing:
-                        self._inbox.settle(turn_id, 'cancelled')
+                        self._inbox.settle(turn_id, 'cancelled', claim=row)
                     if first and not waiter.done():
                         waiter.cancel()
                     raise
                 except Exception as error:
                     logger.warning("Queued turn failed: %s", type(error).__name__)
-                    self._inbox.settle(turn_id, 'failed')
-                    if self._history.get(turn_id):
+                    if self._inbox.settle(turn_id, 'failed', claim=row):
                         self._history.resolve(turn_id, prefix='', text='', detail=None, status='error', cost_usd=0)
                         self._turn_changed(turn_id, scope[0])
                     if first and not waiter.done():
@@ -1637,17 +1632,25 @@ class AgentService(TurnViews):
         self._release_steering(scope)
         if scope in self._taking_back or self._background_busy(scope):
             return None
-        queued = self._queued(scope)
-        if queued and self._queued_compact(queued[0]) and self._card_waits(scope):
+        try:
+            waiting = self._card_waits(scope)
+        except sqlite3.Error as exc:
+            logger.warning("Could not check for a waiting permission card: %s", type(exc).__name__)
+            return None
+        if waiting:
             words = self._next_words(scope)
-            if words is None:
+            if words is None or json.loads(words["payload_json"]).get("attachments"):
                 return None
             self._inbox.promote(words['turn_id'])
         return self._inbox.claim(scope, aside=self._held_by_background())
 
     def _card_waits(self, scope):
-        return self._conn.execute("SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private'"
-                                  " AND status='confirm' LIMIT 1", scope).fetchone() is not None
+        place = "id IN (SELECT turn_id FROM agent_side_chat WHERE chat_id=?)" if len(scope) > 2 else "scope='private'"
+        return self._conn.execute(
+            f"SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND {place} AND (status='confirm'"
+            " OR (status='running' AND id IN (SELECT turn_id FROM permission_cards WHERE state='pending'))) LIMIT 1",
+            scope,
+        ).fetchone() is not None
 
     def _held_by_background(self):
         held = getattr(self._background, "words_held", None)
@@ -1812,6 +1815,9 @@ class AgentService(TurnViews):
         ledger.job, ledger.member_id = "chat", ask.speaker.id
         ledger.conversation_id, ledger.turn_id = ask.conversation_id, ask.turn_id
         ask.ledger = ledger
+        if ask.resume_turn_id and self._management_chat(ask) and self._team is not None:
+            if operations := team_cards.interrupted_operations(self._conn, ask):
+                return await self._propose_admin(ask, ledger, [], operations=operations)
         if not ask.text.strip() and not ask.attachments:
             return self._finish(ask, "unclear", "negative", phrase(ask.language, "unclear"), ledger)
         off = self._files_off(ask)
@@ -2702,7 +2708,7 @@ class AgentService(TurnViews):
             call_id, arguments = ask.owner_question
             greeting = ask.source == "greeting"
             said = "\n\n".join(loop.delivery.sent) if loop.delivery else ""
-            if not greeting or not self._queued((ask.speaker.id, ask.conversation_id)):
+            if not greeting or not self._inbox.queued(ask.lane).fetchone():
                 self._background.park_owner_turn(ask, settings.model, loop, call_id, arguments,
                                                  None if greeting else loop.owner_seen_urls)
             ask.owner_question = None
@@ -2732,9 +2738,7 @@ class AgentService(TurnViews):
             text = said if ask.source == "greeting" else authored_chinese(said, chinese_variant(self._settings.get("languages")))
             return self._finish(ask, "greeting" if ask.source == "greeting" else "answer", "", text, ledger, delivered=reply.delivered)
         if ask.admin_pending:
-            asked = await self._propose_admin(ask, ledger, loop.seen)
-            self._followups[asked["confirm"]["id"]].carry = loop
-            return asked
+            return await self._propose_admin(ask, ledger, loop.seen, carry=loop)
         if ask.management_pending:
             asked = self._propose_management(ask, ledger, loop.seen)
             self._followups[asked["confirm"]["id"]].carry = loop
@@ -2953,19 +2957,19 @@ class AgentService(TurnViews):
         ask.management_screenings.clear()
         return self._outcome(pending, "understood" if done else "negative", text, "done" if done else "error", cost_usd=ledger.total)
 
-    async def _propose_admin(self, ask: _Ask, ledger: Ledger, seen: list[ToolResult]) -> dict:
-        from .team_admin import proposal_operations
-
-        operations = proposal_operations([{"name": call.tool.key, "arguments": call.arguments} for call in ask.admin_pending])
-        text = "\n\n".join(self._team.admin_confirmation(op["name"], op["arguments"], ask.language, question=False) for op in operations)
-        text = asked_batch(ask.language, ask.admin_screenings, text)
-        text += with_ui_words({"en": "\n\nAllow all these changes?", "zh-TW": "\n\n允許以上所有變更嗎？", "ja": "\n\nすべての変更を許可しますか？"})[ask.language]
-        drafts, groups = await self._team.admin_drafts(operations, ask.language)
-        edits = {"drafts": drafts, "groups": groups}
-        action = Action("team_admin_batch", {"operations": operations, **edits})
+    async def _propose_admin(self, ask: _Ask, ledger: Ledger, seen: list[ToolResult], *,
+                             operations=None, conflict=None, carry=None) -> dict:
+        action, text, warning = await team_cards.proposal(self._team, ask, operations, conflict)
+        if warning and team_cards.new_warning(self._history, ask.turn_id, warning):
+            self._message(ask, "reply", warning)
         result = self._open_question(ask, action, "answer", text, ledger)
-        result["confirm"].update(edits)
-        self._followups[result["confirm"]["id"]] = _Followup(ask, ask.admin_pending[0], seen, admin_batch=True)
+        card = result["confirm"]
+        card.update(drafts=action.args["drafts"], groups=action.args["groups"])
+        self._write(lambda: team_cards.remember(self._conn, card["id"], action))
+        first = action.args["operations"][0]
+        tool = team_tool(first["name"]) if first["name"] in TEAM_TOOLS else harness_tool(first["name"])
+        call = PlannedCall(tool, first["arguments"])
+        self._followups[card["id"]] = _Followup(ask, call, seen, admin_batch=True, carry=carry)
         return result
 
     async def _cli_permission(self, ask: _Ask, args: dict, ledger: Ledger, loop: CliLoop) -> ToolOutcome:
@@ -4719,7 +4723,9 @@ class AgentService(TurnViews):
         ask.steps.append(step)
         ask.recorded_steps = len(ask.steps)
         ask.member_creates += sum(item["did"] == "member_create" for item in made)
-        ask.resumption = Resumption(ask.turn_id, (), frozenset(ask.made), changes=tuple(made), management=management)
+        resume = ask.resume_turn_id if followup.carry is None else None
+        ask.resumption = Resumption(resume or ask.turn_id, (), frozenset(ask.made), changes=tuple(made),
+                                    management=management, interrupted=resume is not None)
         self._message(ask, "event", text)
         self._record(ask, "answer", "", "", "running", None, ledger)
         loop = followup.carry
@@ -4753,19 +4759,7 @@ class AgentService(TurnViews):
             operations = pending.action.args["operations"]
             began = time.perf_counter()
             try:
-                if "drafts" not in pending.action.args and (drafts is not None or groups is not None):
-                    raise NotApproved("team_admin_batch")
-                if drafts:
-                    proposed = {item["id"]: item for item in pending.action.args["drafts"]}
-                    edited = []
-                    for item in drafts:
-                        key = item.get("id")
-                        shown = proposed.get(key, {}) if isinstance(key, str) else {}
-                        if item.get("model_changes") != shown.get("model_changes"):
-                            raise NotApproved("team_admin_batch")
-                        edited.append({k: v for k, v in item.items()
-                                       if k in ("id", "member_id") or k not in shown or v != shown[k]})
-                    drafts = edited
+                drafts = team_cards.edited_drafts(pending.action, drafts, groups)
                 planned = self._team.plan_admin_batch(operations, drafts=drafts, groups=groups)
                 for operation in planned:
                     tool = team_tool(operation["name"]) if operation["name"] in TEAM_TOOLS else harness_tool(operation["name"])
@@ -4778,6 +4772,9 @@ class AgentService(TurnViews):
                         followup.ask.speaker.id, operations, drafts=drafts, groups=groups,
                         interactive=self._management_chat(followup.ask),
                     )
+            except NameTaken as conflict:
+                return await self._propose_admin(followup.ask, ledger, followup.results, operations=planned,
+                                                 conflict=conflict.name, carry=followup.carry)
             except (RpcError, ValueError, NotApproved, UnknownTool):
                 self._gate.record_unrun("team_admin_batch", outcome="error")
                 step = self._step("tool", "team_admin_batch", BUILTIN_SERVER, "error", began, "bad_arguments")
@@ -4835,7 +4832,7 @@ class AgentService(TurnViews):
             else:
                 text = with_ui_words({"en": "Applied: ", "zh-TW": "已套用：", "ja": "適用済み："}).get(language, "Applied: ") + ", ".join(names)
             detail = "\n".join(detail_lines) if detail_lines else None
-            if followup.carry is not None:
+            if followup.carry is not None or followup.ask.resume_turn_id:
                 return await self._go_on_after_admin(followup, step, made, text, detail, ledger)
             return self._outcome(pending, "understood", text, "done", detail=detail, cost_usd=ledger.total)
 
@@ -4871,10 +4868,9 @@ class AgentService(TurnViews):
             result = ToolResult(_label(call), False, None, "blocked", instruction=forbidden(language, ruled))
             steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "forbidden"))
         else:
-            result = await self._make_call(
-                followup.ask, call, approval, ledger, pending.action, steps=steps
-            )
-            if approval is not None:
+            result = await self._make_call(followup.ask, call, approval, ledger, pending.action, steps=steps)
+            made = result.ok if result.result_class is None else result.result_class in (ResultClass.DONE, ResultClass.DONE_READBACK_FAILED)
+            if approval is not None and call.tool.key != "cli_permission" and made:
                 result.note = "\n\n".join(filter(None, (ALLOWED_NOTE, result.note)))
         self._write(lambda: self._history.add_steps(pending.turn_id, steps))
         if followup.ask.page_call:
@@ -5120,17 +5116,8 @@ class AgentService(TurnViews):
                      if message['kind'] == 'reply']
             if saved:
                 text = '\n\n'.join(filter(None, [*saved, text]))
-        self._write(
-            lambda: self._history.resolve(
-                pending.turn_id,
-                prefix=prefix,
-                text=text,
-                status=status,
-                detail=detail,
-                cost_usd=cost_usd,
-                model=model,
-            )
-        )
+        self._inbox.record_result(pending.turn_id, pending.session_id, prefix=prefix, text=text, status=status,
+                                  detail=detail, cost_usd=cost_usd, model=model)
         if turn is not None and (turn.source != VOICE or turn.member_id != 0) and text:
             self._write(lambda: self._history.add_message(
                 pending.turn_id, "reply", compose(prefix, reply_text, None)
@@ -5303,7 +5290,7 @@ class AgentService(TurnViews):
             "SELECT * FROM agent_inbox WHERE request_id=? AND member_id=? AND state IN ('queued','steering') ORDER BY seq", (session, member)).fetchone()
         turn = self._history.get(row['turn_id']) if row is not None else None
         if (row is None or turn is None or not (turn.scope == 'private' or self.side_chats.owns(turn))
-                or row['member_id'] != member or row['request_id'] != session):
+                or row['member_id'] != member or turn.session_id != session):
             raise invalid_params('send now must identify a message of this private conversation')
         scope = lane_of(row)
         if row['state'] == 'steering':
@@ -5796,6 +5783,8 @@ class AgentService(TurnViews):
         return {"text": text if text and self.turn(turn_id) == turn and self._prediction_current(turn) else ""}
 
     async def _history_list(self, params: dict) -> dict:
+        for recovered in self._inbox.retry_failed_saves():
+            self._start_drain(recovered)
         member_id = self._member_param(params)
         limit = _opt_int(params, "limit")
         before_id = _opt_int(params, "before_id")
@@ -6058,7 +6047,7 @@ class AgentService(TurnViews):
         turn_id = self._record(ask, route, prefix, text, status, detail, ledger, failure=failure)
         if status != "confirm":
             self._gate.clear_session(ask.session_id)
-            self._close_turn_browser(turn_id, keep_page=status == "done")
+            self._close_turn_browser(turn_id or ask.turn_id, keep_page=status == "done")
         replies = []
         if status != "confirm" and (ask.replies or ask.source != VOICE or not ask.speaker.is_raphael):
             replies = ask.replies or ([text] if text and status != "superseded" else [])
@@ -6130,14 +6119,13 @@ class AgentService(TurnViews):
                     ask.conversation_id = self.conversations.main(member_id)
             if ask.turn_id:
                 turn_id = ask.turn_id
-                self._history.resolve(
-                    turn_id, prefix=prefix, text=text, detail=detail, status=status,
+                status = self._inbox.record_result(
+                    turn_id, ask.session_id, prefix=prefix, text=text, detail=detail, status=status,
                     cost_usd=max(cost - ask.recorded_cost, 0.0), model=ledger.model,
-                    route="exchange" if ask.nested else route, failure=failure,
+                    route="exchange" if ask.nested else route, failure=failure, steps=ask.steps[ask.recorded_steps:],
                 )
-                self._history.add_steps(turn_id, ask.steps[ask.recorded_steps:])
             else:
-                with self._conn:
+                with self._inbox.message_transaction(ask):
                     turn_id = self._history.add(
                         session_id=ask.session_id, question=question,
                         route="exchange" if ask.nested else route, prefix=prefix, text=text,
@@ -6160,6 +6148,20 @@ class AgentService(TurnViews):
                     if claim_inputs:
                         self._claim_inputs(ask, turn_id)
                 ask.turn_id = turn_id
+        except sqlite3.Error as exc:
+            if route == "owner_input" and not ask.turn_id:
+                raise
+            logger.warning("Could not write the turn to the history: %s", type(exc).__name__)
+            if status == "confirm" and ask.turn_id:
+                return ask.turn_id
+            if not ask.turn_id or status == "running":
+                return 0
+            self._inbox.fail_save(ask.turn_id, ask.session_id)
+            self._turn_changed(ask.turn_id, member_id)
+            return ask.turn_id
+        ask.recorded_cost = cost
+        ask.recorded_steps = len(ask.steps)
+        try:
             ledger.turn_id, ledger.conversation_id = turn_id, ask.conversation_id
             if ledger.member_id is None:
                 ledger.member_id = member_id
@@ -6171,14 +6173,12 @@ class AgentService(TurnViews):
                 from ..memory.tool_events import record as record_tool_event
                 if loaded := slash_skill(ask.text):
                     record_tool_event(self._conn, turn_id, "slash", SKILL_READ, {"name": loaded[0]}, {"text": loaded[1]}, ok=True)
-            ask.recorded_cost = cost
             from ..brain.runs import save_metrics
-            save_metrics(self._metrics_conn, "turn", turn_id, ask.started_at_ms,
-                         None if status in ("running", "confirm") else self._now_ms(), ledger.calls[ask.call_base:])
-            ask.recorded_steps = len(ask.steps)
+            with self._metrics_conn:
+                save_metrics(self._metrics_conn, "turn", turn_id, ask.started_at_ms,
+                             None if status in ("running", "confirm") else self._now_ms(), ledger.calls[ask.call_base:])
         except sqlite3.Error as exc:
-            logger.warning("Could not write the turn to the history: %s", type(exc).__name__)
-            return 0
+            logger.warning("Could not save the turn's extra records: %s", type(exc).__name__)
         self._turn_changed(turn_id, member_id)
         if turn_id in self._consulting and status not in ("running", "confirm"):
             self._consulting.discard(turn_id)
@@ -6198,7 +6198,7 @@ class AgentService(TurnViews):
                     self._memory.after_turn()
             except Exception as exc:
                 logger.warning("The memory could not follow the turn: %s", type(exc).__name__)
-        return turn_id
+        return 0 if status is None and ask.source == VOICE else turn_id
 
     def _action_changed(self, ask: _Ask) -> None:
         if ask.side and not ask.side.relay:

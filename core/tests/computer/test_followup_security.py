@@ -85,7 +85,7 @@ async def test_private_page_requires_changed_origin_and_absent_fields(desktop, t
             assert "Private fields are hidden" in result.text
             assert "sensitive display value" not in result.text
         else:
-            assert not result.blocks and hub.private_pages
+            assert not result.blocks and hub.vm.private_pages.on(hub.vm.target(0))
     await hub.aclose()
 
 

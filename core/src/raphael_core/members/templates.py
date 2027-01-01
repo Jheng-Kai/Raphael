@@ -94,7 +94,7 @@ def export(service, member_id, *, review=False):
         raise invalid_params("No such member")
     result = {"format": "raphael-member", "version": 1, **{key: getattr(member, key) for key in FIELDS},
               "skills": [export_skill(service.capabilities, member_id, s["id"])
-                         for s in service.capabilities.owned_skills(member_id)],
+                         for _, s, _, _ in service.capabilities._owned_skill_inputs(member_id)],
               "routines": [{"title": r.title, "prompt": r.prompt,
                             "schedule": r.schedule.to_json() if r.schedule else None, "when": r.when}
                            for r in service.store.routines(member_id)],
@@ -141,11 +141,12 @@ def used_connections(service, member, recipe):
 
 def export_skill(capabilities, member_id, identifier):
     from .skill_library import package
-    snapshot = package(capabilities._path(member_id, identifier).parent)
-    snapshot.pop(".raphael-source.json", None)
     try:
+        snapshot = package(capabilities._path(member_id, identifier).parent, installed=True)
         text = snapshot.pop("SKILL.md").decode("utf-8-sig")
         files = {name: data.decode("utf-8") for name, data in snapshot.items()}
+    except MemberError as error:
+        raise invalid_params(f"Cannot share this skill: {error}") from None
     except UnicodeError:
         raise invalid_params("Remove pictures and binary/private files from this skill before sharing") from None
     return {"text": text, **({"files": files} if files else {})}

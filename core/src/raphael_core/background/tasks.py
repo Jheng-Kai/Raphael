@@ -390,9 +390,7 @@ class TaskStore:
             self._conn.execute("UPDATE worker_tasks SET turn_id=? WHERE id=?", (cursor.lastrowid,task_id))
             if files:
                 attachment_store.share(files, f"task:{task_id}")
-            if exchange_id is not None:
-                self._conn.execute('UPDATE agent_turns SET session_id=? WHERE id=?',
-                                   (f'handoff:{cursor.lastrowid}',exchange_id))
+            self.link_exchange(exchange_id, cursor.lastrowid)
             self._conn.execute("INSERT INTO task_outbox VALUES (?,?, 'queued',?,?,?,?,NULL,NULL)",
                 (f'{task_id}:queued',task_id,source.id,source.room_id,source.thread_id,now))
         return task_id, False
@@ -438,6 +436,10 @@ class TaskStore:
             f"VALUES ({NEXT_AGENT_TURN_ID},?,?,?,'exchange','','','running','member',?,?,'exchange',?,?,?)",
             (max(now, source.created_at_ms),f'handoff-pending:{task_id}',request,assignee,source.member_id,source.id,model,conversation))
         return cursor.lastrowid
+
+    def link_exchange(self, exchange_id, turn_id):
+        if exchange_id is not None:
+            self._conn.execute("UPDATE agent_turns SET session_id=? WHERE id=?", (f"handoff:{turn_id}", exchange_id))
 
     def exchange_turn_id(self, task_id):
         task = self.get(task_id)

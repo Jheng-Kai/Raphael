@@ -1,3 +1,6 @@
+import { accountTr } from "./account-catalogs";
+import { skillEditsTr } from "./skill-edit-catalogs";
+import { updateTr } from "./update-catalogs";
 import { proactiveTr } from "./proactive-catalogs";
 import { rewindTr } from "./rewind-catalogs";
 import { permissionTr } from "./permission-catalogs";
@@ -183,14 +186,9 @@ export const tr = {
   "desktop.dockerReady": "Docker Desktop hazır",
   "desktop.sendFile": "Bilgisayara dosya gönder",
   "desktop.filePlaced": "Bilgisayarın team klasörüne kondu: {p0}",
-  "update.found": "Yeni sürüm {p0}",
-  "update.checking": "Güncellemeler denetleniyor…",
-  "update.current": "Güncelleme yok",
-  "update.downloading": "Güncelleme indirilip doğrulanıyor…",
-  "update.restart": "Güncellemek için yeniden başlat",
-  "update.updating": "Güncelleniyor",
-  "update.now": "Güncelle",
-  "update.toLatest": "En son sürüme güncelleniyor…",
+  ...accountTr,
+  ...skillEditsTr,
+  ...updateTr,
   "desktop.update": "Güncelle",
   "members.setUp": "Kur",
   "chat.ask.setupTelegram": "Telegram kurulumunda bana yardım et",
@@ -216,13 +214,6 @@ export const tr = {
   "services.why.pdfOpenrouter": "OpenRouter metin tanıma taramaları da iyi okur; sayfa başına ücretlendirilir.",
   "services.why.visionSame": "Her üyenin modeli kendi görsellerini okur; okuyamazsa yanıt modeli okur ya da buradan başka bir model seçin.",
   "services.why.visionModel": "Bu model görselleri yalnızca kendi modeli okuyamayan bir üye için okur.",
-  "update.openReleases": "Sürümler sayfasını aç",
-  "update.waiting": "Üyeler işlerini bitirince güncellenir",
-  "update.cancel": "Güncellemeyi iptal et",
-  "update.unavailable": "Bu derlemede güncelleme kullanılamıyor",
-  "update.versionError": "İmzalı sürüm eşleşmiyor. Eski veya yeniden sunulan güncellemeler reddedilir",
-  "update.signatureError": "Güncellemenin imzası geçersiz veya içerik değiştirilmiş. Yükleme reddedildi",
-  "update.feedError": "Güncellemeler denetlenemedi. Daha sonra deneyin",
   "conn.audit.error": "Başarısız",
   "conn.acct.failed": "Başarısız",
   "zone.title": "Saat dilimi",
@@ -541,7 +532,7 @@ export const tr = {
   "missing.docker": "Bilgisayarın Docker Desktop'a ihtiyacı var. Bilgisayar sekmesinden indirip kurun.",
   "missing.hidden": "Gizlenen karakterler ve gruplar şu anda okunamıyor. Yine başarısız olursa Raphael'i yeniden başlatın.",
   "missing.routines": "Rutinler şu anda okunamıyor. Ayrıntıları yeniden açıp tekrar deneyin.",
-  "missing.startup": "Raphael başlatılamadığı için ayarlar kullanılamıyor. Pencereyi kapatıp yeniden başlatın; sürerse bildirin.",
+  "missing.startup": "Raphael başlatılamadığı için ayarlar açılamıyor.",
   "missing.newerDatabase": "Bu veriler Raphael’in daha yeni bir sürümüyle oluşturuldu. Verileri açmak için Raphael’i güncelleyin.",
   "missing.databaseRecovery": "Raphael verilerini açamadı. Dosyaları taşımadan veya geri yüklemeden önce Raphael’i kapatın.",
   "missing.databaseRecoveryPath": "Veritabanı dosyası: {p0}",

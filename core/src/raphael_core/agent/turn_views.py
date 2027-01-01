@@ -1,5 +1,7 @@
+from dataclasses import replace
+
 from . import colleague_notes, interruption, rewind
-from .history import Turn
+from .history import Turn, card_views
 from .reactions import private_reactions_for_turns
 from .side_place import sent_here
 from .steps import step_view
@@ -19,16 +21,16 @@ class TurnViews:
         tasks = self._background.tasks_for_turns(ids)
         asked = self._history.asked_from(ids)
         resumed = [turn.source_turn_id for turn in turns if turn.source == RESUMED and turn.source_turn_id]
-        cards = self._cards.views([*ids, *resumed]) if self._cards is not None else {}
-        keys = self._secret_cards.views([*ids, *resumed]) if self._secret_cards is not None else {}
-        proposals = self._connection_proposals.views(ids) if self._connection_proposals else {}
-        hands = self._handbacks.views([*ids, *resumed]) if self._handbacks is not None else {}
-        permitted = self._confirmation_cards.views(ids)
-        drafted = self._drafts.views(ids) if self._drafts is not None else {}
+        cards = card_views(self._cards, [*ids, *resumed])
+        keys = card_views(self._secret_cards, [*ids, *resumed])
+        proposals = card_views(self._connection_proposals, ids)
+        hands = card_views(self._handbacks, [*ids, *resumed])
+        permitted = card_views(self._confirmation_cards, ids)
+        drafted = card_views(self._drafts, ids)
         template_cards = getattr(self._team, "template_cards", None)
-        templates = template_cards.views(ids) if template_cards else {}
+        templates = card_views(template_cards, ids)
         messaging = getattr(self._secret_cards, "messaging", None)
-        pairings = messaging.cards.views(ids) if messaging and messaging.cards else {}
+        pairings = card_views(messaging.cards, ids) if messaging else {}
         pages = self.pages.store.shown_in(ids)
         reactions = private_reactions_for_turns(self._conn, ids)
         questions = self._background.owner_questions.for_turns(ids) if hasattr(self._background, "owner_questions") else {}
@@ -45,6 +47,8 @@ class TurnViews:
         works = self._history.get_many(work_ids)
         views = []
         for turn in turns:
+            if self._inbox.failed_saves.get(turn.id) == turn.session_id:
+                turn = replace(turn, status="error")
             task, task_steps = tasks.get(turn.id or 0, (None, []))
             turn_steps = task_steps if turn.route == "routine" and task else (
                 [step_view(step) for step in steps.get(turn.id or 0, [])] + task_steps)

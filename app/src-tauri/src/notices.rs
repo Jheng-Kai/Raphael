@@ -43,6 +43,18 @@ impl Notice {
     }
 }
 
+pub const MEMBER_FINISHED: Notice = Notice {
+    zh: "工作已完成。",
+    en: "Finished the task.",
+    ja: "作業が完了しました。",
+};
+
+pub const MEMBER_NEEDS_INPUT: Notice = Notice {
+    zh: "需要你的回覆。",
+    en: "Needs your reply.",
+    ja: "返信を待っています。",
+};
+
 pub const ELEVATED: Notice = Notice {
     zh: "《告。此視窗權限較高，無法貼上。文字已複製，請按 Ctrl+V。》",
     en: "《Notice. This window has higher privileges and refuses the paste. The text is copied. Press Ctrl+V.》",

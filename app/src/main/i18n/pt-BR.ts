@@ -1,3 +1,6 @@
+import { accountPtBR } from "./account-catalogs";
+import { skillEditsPtBR } from "./skill-edit-catalogs";
+import { updatePtBR } from "./update-catalogs";
 import { proactivePtBR } from "./proactive-catalogs";
 import { rewindPtBR } from "./rewind-catalogs";
 import { permissionPtBR } from "./permission-catalogs";
@@ -183,14 +186,9 @@ export const ptBR = {
   "desktop.dockerReady": "O Docker Desktop está pronto",
   "desktop.sendFile": "Enviar um arquivo para o computador",
   "desktop.filePlaced": "Colocado na pasta team do computador: {p0}",
-  "update.found": "Nova versão {p0}",
-  "update.checking": "Verificando atualizações…",
-  "update.current": "Nenhuma atualização disponível",
-  "update.downloading": "Baixando e verificando a atualização…",
-  "update.restart": "Reiniciar para atualizar",
-  "update.updating": "Atualizando",
-  "update.now": "Atualizar",
-  "update.toLatest": "Atualizando para a versão mais recente…",
+  ...accountPtBR,
+  ...skillEditsPtBR,
+  ...updatePtBR,
   "desktop.update": "Atualizar",
   "members.setUp": "Configurar",
   "chat.ask.setupTelegram": "Ajude-me a configurar o Telegram",
@@ -216,13 +214,6 @@ export const ptBR = {
   "services.why.pdfOpenrouter": "O reconhecimento de texto do OpenRouter também lê bem arquivos digitalizados; cobrança por página.",
   "services.why.visionSame": "O modelo de cada membro lê as próprias imagens; se não puder, o modelo de resposta lê, ou escolha outro aqui.",
   "services.why.visionModel": "Este modelo lê imagens só para um membro cujo modelo não consegue.",
-  "update.openReleases": "Abrir página de versões",
-  "update.waiting": "A atualização começa quando os membros terminarem",
-  "update.cancel": "Cancelar atualização",
-  "update.unavailable": "Esta compilação não oferece atualizações",
-  "update.versionError": "A versão assinada não corresponde. Atualizações antigas ou repetidas são recusadas",
-  "update.signatureError": "A atualização não tem assinatura válida ou foi adulterada. Instalação recusada",
-  "update.feedError": "Não foi possível verificar atualizações. Tente mais tarde",
   "conn.audit.error": "Falhou",
   "conn.acct.failed": "Falhou",
   "zone.title": "Fuso horário",
@@ -541,7 +532,7 @@ export const ptBR = {
   "missing.docker": "O computador precisa do Docker Desktop. Baixe e instale pela aba Computador.",
   "missing.hidden": "Não foi possível ler os personagens e grupos ocultos agora. Se falhar de novo, reinicie o Raphael.",
   "missing.routines": "Não foi possível ler as rotinas agora. Abra os detalhes de novo e tente outra vez.",
-  "missing.startup": "O Raphael não terminou de iniciar e as configurações estão indisponíveis. Feche a janela e reinicie; relate se persistir.",
+  "missing.startup": "O Raphael não pôde ser iniciado. As configurações estão indisponíveis.",
   "missing.newerDatabase": "Estes dados foram criados por uma versão mais recente do Raphael. Atualize o Raphael para abri-los.",
   "missing.databaseRecovery": "O Raphael não conseguiu abrir os dados. Feche o Raphael antes de mover ou restaurar arquivos.",
   "missing.databaseRecoveryPath": "Arquivo do banco de dados: {p0}",

@@ -3,7 +3,7 @@ import type { MessageKey } from "../i18n/zh-TW";
 
 import { type InventoryView, appOf, isConnected } from "../apps-inventory";
 import { spinnerHTML } from "../loading";
-import { CLIS, cliStatus, type CliBrainsView } from "../cli-brains";
+import { chatgptDisconnect, CLIS, cliStatus, type CliBrainsView } from "../cli-brains";
 import { COMPOSIO_KEYS_URL, composioMark, connectionStatusHTML, entryIcon, ownServerForm } from "../connections";
 import { nameScore } from "../find-match";
 import { RAPHAEL_ID } from "../members";
@@ -100,6 +100,7 @@ export interface ToolCard {
   line: string;
   ready: boolean;
   failed?: boolean;
+  disconnect?: string;
   action: { label: string; attrs: string } | null;
 }
 
@@ -119,6 +120,7 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
       name: "ChatGPT",
       line: v.chatgptError || chatgptLine,
       failed: !!v.chatgptError,
+      disconnect: chatgptDisconnect(v),
       ready: !waiting && signedIn,
       action: waiting || signedIn ? null : signing ? { label: t("common.cancel"), attrs: ' data-chatgpt="cancel" data-k="chatgpt:cancel"' } : { label: t("providers.connect"), attrs: ' data-chatgpt="sign-in" data-k="chatgpt:sign-in"' },
     },
@@ -143,7 +145,11 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
 }
 
 const toolTile = (card: ToolCard): string =>
-  tile({ id: card.id, mark: card.mark, name: card.name, line: card.line, failed: card.failed, on: card.ready ? t("brains.ready") : undefined, control: !card.ready && card.action ? btn(esc(card.action.label), "sm", card.action.attrs) : "" });
+  tile({
+    id: card.id, mark: card.mark, name: card.name, line: card.line, failed: card.failed, on: card.ready ? t("brains.ready") : undefined,
+    wide: !!card.disconnect && !card.ready,
+    control: (card.action ? btn(esc(card.action.label), "sm", card.action.attrs) : "") + (card.disconnect ?? ""),
+  });
 
 function keyEntry(o: { id: string; placeholder: string; label: string; busy: boolean; invalid: boolean; cancel: string; paste: string }): string {
   return (

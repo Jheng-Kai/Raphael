@@ -97,6 +97,7 @@ export interface SettingsView {
   microphone?: import("../types").MicrophonePermission | null;
   accessibility?: AccessNeeded | null;
   keychainRefused?: boolean;
+  lockedFile?: string;
   keepAwake?: boolean | null;
   keepAwakeSaving?: boolean;
   version: string;
@@ -277,6 +278,10 @@ const keychainNote = (v: SettingsView): string => v.keychainRefused
   ? `<div class="missing-note keychain-refused" role="status"><span>${esc(t("keychain.refused"))}</span>${btn(esc(t("keychain.askAgain")), "sm", ' data-act="keychain-ask"')}</div>`
   : "";
 
+const keyMissingNote = (v: SettingsView): string => v.lockedFile
+  ? `<div class="missing-note keychain-missing" role="alert"><span>${esc(t("keychain.missing", { path: v.lockedFile }))}</span>${btn(esc(t("learnHint.dismiss")), "sm", ' data-act="keychain-dismiss"')}</div>`
+  : "";
+
 function generalHTML(v: SettingsView): string {
   return (
     settingsHeaderHTML(v) +
@@ -357,7 +362,7 @@ export const retentionOf = (v: SettingsView): string => String(v.brain?.history_
 
 function modelsHTML(v: SettingsView): string {
   const providers = v.providers ?? emptyProvidersView();
-  return settingsHeaderHTML(v) + coreNote(v) + keychainNote(v) + `<div class="models-page">` +
+  return settingsHeaderHTML(v) + coreNote(v) + keychainNote(v) + keyMissingNote(v) + `<div class="models-page">` +
     section(t("models.used"), MODEL_ROWS.map(r => modelRow(v, r)), v.catalog === "failed" ? priceSpan(v, "note") : "") +
     cliBrainsHTML(v.cliBrains ?? emptyCliBrainsView()) + providersHTML(providers) + providersAddHTML(providers, cliDirectoryHTML(v.cliBrains ?? emptyCliBrainsView(), providers.role)) +
     `</div>`;

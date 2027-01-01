@@ -77,8 +77,28 @@ class GrowingSkills:
         if self.new_skills_in_window(member_id) >= NEW_SKILL_CAP:
             raise HomeError("a new skill was already learned in the last day; update an existing skill, or wait")
 
-    def _read_skill_details(self, inputs, *, tolerate_missing=False):
-        mirrors, journals = {}, {}
+    def _latest_skill_change(self, journals, member_id, relative):
+        if member_id not in journals:
+            folder = self.homes.safe(self.homes.state(member_id) / "journal")
+            journals[member_id] = iter(sorted(folder.glob("*.json"), reverse=True)), {}
+        unread, latest = journals[member_id]
+        if relative not in latest:
+            for journal in unread:
+                try:
+                    entry = json.loads(self.homes.safe(journal).read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(entry, dict) or entry.get("applied") is not True or "after_hash" not in entry:
+                    continue
+                path = entry.get("path")
+                if isinstance(path, str) and path.startswith("skills/") and path.endswith("/SKILL.md"):
+                    latest.setdefault(path, (entry.get("id"), entry["after_hash"]))
+                    if path == relative:
+                        break
+        return latest.get(relative, (None, None))
+
+    def _read_skill_details(self, inputs, *, tolerate_missing=False, journal_dates=True):
+        mirrors, journals = {}, {} if journal_dates else None
         result = []
         for member_id, skill, path, plugin in inputs:
             try:
@@ -99,20 +119,8 @@ class GrowingSkills:
         data = path.read_bytes() if path.exists() else None
         revision = digest(data)
         updated = previous.get("updated_at")
-        if plugin_details is None and (revision != previous.get("revision") or not updated):
-            if member_id not in journals:
-                folder = self.homes.safe(self.homes.state(member_id) / "journal")
-                journals[member_id] = iter(sorted(folder.glob("*.json"), reverse=True)), {}
-            unread, latest = journals[member_id]
-            if relative not in latest:
-                for journal in unread:
-                    entry = json.loads(self.homes.safe(journal).read_text(encoding="utf-8"))
-                    entry_path = entry.get("path")
-                    if entry.get("applied") and isinstance(entry_path, str) and entry_path.startswith("skills/"):
-                        latest.setdefault(entry_path, entry["id"])
-                        if entry_path == relative:
-                            break
-            stamp = latest.get(relative)
+        if journals is not None and plugin_details is None and (revision != previous.get("revision") or not updated):
+            stamp, _ = self._latest_skill_change(journals, member_id, relative)
             if stamp:
                 updated = datetime.strptime(stamp.split("-")[0], "%Y%m%dT%H%M%S%f").isoformat()
         provenance = previous.get("provenance") or (skill["source"] if skill["source"] in ("learned", "owner") else "imported")

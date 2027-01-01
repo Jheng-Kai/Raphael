@@ -1,3 +1,6 @@
+import { accountFr } from "./account-catalogs";
+import { skillEditsFr } from "./skill-edit-catalogs";
+import { updateFr } from "./update-catalogs";
 import { proactiveFr } from "./proactive-catalogs";
 import { rewindFr } from "./rewind-catalogs";
 import { permissionFr } from "./permission-catalogs";
@@ -183,14 +186,9 @@ export const fr = {
   "desktop.dockerReady": "Docker Desktop est prêt",
   "desktop.sendFile": "Envoyer un fichier à l’ordinateur",
   "desktop.filePlaced": "Placé dans le dossier team de l’ordinateur : {p0}",
-  "update.found": "Nouvelle version {p0}",
-  "update.checking": "Recherche de mises à jour…",
-  "update.current": "Aucune mise à jour disponible",
-  "update.downloading": "Téléchargement et vérification de la mise à jour…",
-  "update.restart": "Redémarrer pour mettre à jour",
-  "update.updating": "Mise à jour…",
-  "update.now": "Mettre à jour",
-  "update.toLatest": "Mise à jour vers la dernière version…",
+  ...accountFr,
+  ...skillEditsFr,
+  ...updateFr,
   "desktop.update": "Mettre à jour",
   "members.setUp": "Configurer",
   "chat.ask.setupTelegram": "Aide-moi à configurer Telegram",
@@ -216,13 +214,6 @@ export const fr = {
   "services.why.pdfOpenrouter": "La reconnaissance de texte OpenRouter lit aussi les fichiers numérisés ; facturation à la page.",
   "services.why.visionSame": "Le modèle de chaque membre lit ses images ; s'il ne le peut pas, le modèle de réponse les lit, ou choisissez-en un autre ici.",
   "services.why.visionModel": "Ce modèle lit les images seulement pour un membre dont le modèle ne le peut pas.",
-  "update.openReleases": "Ouvrir la page des versions",
-  "update.waiting": "La mise à jour démarrera dès que les membres auront terminé",
-  "update.cancel": "Annuler la mise à jour",
-  "update.unavailable": "La mise à jour est indisponible dans cette version",
-  "update.versionError": "La version signée ne correspond pas. Les mises à jour anciennes ou rejouées sont refusées",
-  "update.signatureError": "Signature de mise à jour invalide ou contenu altéré. Installation refusée",
-  "update.feedError": "Impossible de rechercher les mises à jour. Réessayez plus tard",
   "conn.audit.error": "Échec",
   "conn.acct.failed": "Échec",
   "zone.title": "Fuseau horaire",
@@ -541,7 +532,7 @@ export const fr = {
   "missing.docker": "L’ordinateur nécessite Docker Desktop. Téléchargez-le et installez-le depuis l’onglet Ordinateur.",
   "missing.hidden": "Impossible de lire les personnages et groupes masqués pour le moment. Si l’échec persiste, redémarrez Raphael.",
   "missing.routines": "Impossible de lire les routines pour le moment. Rouvrez les détails et réessayez.",
-  "missing.startup": "Raphael n’a pas terminé son démarrage ; les réglages sont indisponibles. Fermez la fenêtre et redémarrez ; signalez le problème s’il persiste.",
+  "missing.startup": "Raphael n’a pas pu démarrer. Les réglages sont indisponibles.",
   "missing.newerDatabase": "Ces données ont été créées avec une version plus récente de Raphael. Mettez Raphael à jour pour les ouvrir.",
   "missing.databaseRecovery": "Raphael n’a pas pu ouvrir ses données. Fermez Raphael avant de déplacer ou de restaurer des fichiers.",
   "missing.databaseRecoveryPath": "Fichier de la base de données : {p0}",

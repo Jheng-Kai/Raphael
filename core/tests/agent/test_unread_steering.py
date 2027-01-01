@@ -15,7 +15,7 @@ from raphael_core.worker.loop import ToolOutcome
 from .test_service import make_rig, until  # noqa: F401
 from .test_narration import chat, typed, use
 from .test_plugins import plugins, calls  # noqa: F401
-from .test_send_now import ask_with_file
+from .test_send_now import ask_with_file, send_now
 
 
 def answer(text):
@@ -393,3 +393,30 @@ async def test_a_wait_started_after_input_only_yields_until_it_is_read(make_rig,
     finally:
         state.release.set()
         await first
+
+
+@pytest.mark.parametrize("action", ["decline", "send now", "compact"])
+async def test_files_and_compaction_wait_for_permission_unless_sent_now(make_rig, plugins, client, calls, action):
+    await plugins.connect(note="T2")
+    rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
+    client.chats = [chat("Saving.", use("Notes__note", {"text": "Mileage"})), chat("Read the file.")]
+    asked = await typed(rig, "Save a note")
+    assert asked["status"] == "confirm"
+    card = asked["confirm"]["id"]
+    assert rig.service._confirmation_cards.get(card).state == "pending"
+    if action != "compact":
+        reply = await ask_with_file(rig, "file", "Read this")
+    else:
+        reply = await typed(rig, "/compact")
+    state = rig.service._confirmation_cards.get(card).state
+    assert (reply["status"], state, len(client.chat_calls)) == ("queued", "pending", 1)
+    if action == "send now":
+        assert (await send_now(rig, reply, "file"))["sent"]
+    else:
+        await rig.call("agent.confirm", {"id": card, "approved": False})
+    await until(lambda: rig.history.get(reply["turn_id"]).status == "done")
+    assert not calls
+    assert rig.service._confirmation_cards.get(card).state == ("cancelled" if action == "send now" else "denied")
+    if action != "compact":
+        assert rig.history.get(reply["turn_id"]).text == "Read the file."

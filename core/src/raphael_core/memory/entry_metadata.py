@@ -75,6 +75,8 @@ class EntryMetadata:
         return cursor.rowcount > 0
 
     def recalled(self, entries):
+        if not entries:
+            return
         self.sync(entries, entries)
         with self.conn:
             self.conn.executemany('UPDATE memory_entry_metadata SET last_recalled_at_ms=? WHERE scope=? AND entry_id=?',

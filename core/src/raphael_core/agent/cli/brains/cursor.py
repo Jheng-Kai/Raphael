@@ -124,6 +124,7 @@ class Cursor(Brain):
     async def stream(self, driver, launch):
         driver.child.process.stdin.close()
         pending, segment, held, tools = "", "", None, False
+        replacing = False
         while True:
             try:
                 packet = await driver._read()
@@ -135,6 +136,10 @@ class Cursor(Brain):
                                     {"kind": "cli_stopped", "message": "CLI process ended before completion"})
                 return
             kind, subtype = packet.get("type"), packet.get("subtype")
+            if kind == "retry" and subtype == "starting" and not packet.get("is_resume"):
+                pending, segment, held = "", "", None
+                replacing = True
+                continue
             if held is not None:
                 if kind == "assistant":
                     pending, segment = pending + held, segment + held
@@ -150,6 +155,9 @@ class Cursor(Brain):
                 content = (packet.get("message") or {}).get("content") or []
                 text = "".join(block.get("text", "") for block in content if isinstance(block, dict) and block.get("type") == "text")
                 if packet.get("model_call_id") or "timestamp_ms" not in packet:
+                    if replacing and text and not segment:
+                        segment = text
+                    replacing = False
                     if text or pending:
                         yield Event("message", text or pending, data={"id": packet.get("model_call_id")})
                     pending = ""
@@ -166,7 +174,7 @@ class Cursor(Brain):
                 mcp = key == "mcpToolCall"
                 name = (arguments.get("toolName") or arguments.get("name") or "tool") if mcp else key.removesuffix("ToolCall")
                 if subtype == "started":
-                    segment, tools = "", True
+                    segment, tools, replacing = "", True, False
                     yield Event("tool_start", data={"id": packet.get("call_id"), "name": name,
                                                     "server": str(arguments.get("providerIdentifier") or "").split("::")[0]})
                 elif subtype == "completed":
@@ -175,9 +183,10 @@ class Cursor(Brain):
                     if mcp:
                         driver._last_tool_error = None if ok else redact(json.dumps(result or "CLI tool failed", ensure_ascii=False),
                                                                          secrets=driver._diagnostic_secrets, limit=1800)
-                    yield Event("tool_end", data={"id": packet.get("call_id"), "name": name, "ok": ok})
-            elif kind == "retry" and subtype == "starting" and not packet.get("is_resume"):
-                segment = ""
+                    data = {"id": packet.get("call_id"), "name": name, "ok": ok}
+                    if isinstance(result.get("rejected"), dict) and "success" not in result:
+                        data["rejected"] = True
+                    yield Event("tool_end", data=data)
             elif kind == "result":
                 if packet.get("session_id"):
                     driver.session = packet["session_id"]

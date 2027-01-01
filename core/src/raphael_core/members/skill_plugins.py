@@ -12,7 +12,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from ..bots.homes import atomic
+from ..bots.homes import atomic, digest
 from . import skill_git
 from .store import MemberError
 from .skill_errors import oversized_file, oversized_package, too_many_files
@@ -393,6 +393,7 @@ class PluginInstall:
     skipped: list = field(default_factory=list)
     links: list = field(default_factory=list)
     source_revision: object = None
+    documents: dict = field(default_factory=dict)
 
 
 class PluginSets:
@@ -512,10 +513,13 @@ class PluginSets:
         return result
 
     def install_set(self, source, files, *, marketplace="", target=None, access=None, expected_id=None, require_new=False, required_skill=None):
+        from .skill_packages import SkillPackages
+
         plan = self._plan_set(source, files, marketplace=marketplace, target=target, access=access,
                               expected_id=expected_id, require_new=require_new, required_skill=required_skill)
         folder, info = self._write_set(plan)
         try:
+            SkillPackages(self).check_documents(plan.documents)
             identifier = self._commit_set(plan, folder, info)
         except BaseException:
             self._discard_set(folder)
@@ -533,9 +537,13 @@ class PluginSets:
             return await self._install_set(source, files, **options)
 
     async def _install_set(self, source, files, *, enabled=None, skill=None, **options):
+        from .skill_packages import SkillPackages
+
         plan = self._plan_set(source, files, **options)
         folder, info = await stage_files(self._write_set, plan, discard=lambda staged: self._discard_set(staged[0]))
         try:
+            if plan.documents:
+                await asyncio.to_thread(SkillPackages(self).check_documents, plan.documents)
             identifier = self._commit_set(plan, folder, info, enabled=enabled, skill=skill)
         except BaseException:
             await asyncio.to_thread(self._discard_set, folder)
@@ -548,6 +556,7 @@ class PluginSets:
 
     def _plan_set(self, source, files, *, marketplace="", target=None, access=None, expected_id=None,
                   require_new=False, required_skill=None, identity=None):
+        from .skill_packages import InstalledSkill, SkillPackages, deleted_skills, taken_by
         from .skills import stored_skill_name
 
         manifest = manifest_from(files)
@@ -563,17 +572,19 @@ class PluginSets:
         if expected_id is not None and (not previous or previous["id"] != expected_id):
             raise MemberError("not_found", "the plugin set changed during refresh")
         if access is not None:
-            from .skill_packages import SkillPackages
             SkillPackages(self).validate_access(access)
         old = {row["set_key"]: dict(row) for row in self.conn.execute("SELECT * FROM member_skills WHERE set_id=?", (previous["id"],))} if previous else {}
         _, parts = plugin_parts(files, existing_names={key: row["name"].partition(":")[2] for key, row in old.items()})
         own = self.conn.execute("SELECT name FROM member_skills WHERE member_id=-1 AND (set_id IS NULL OR set_id IS NOT ?)", (previous["id"] if previous else None,))
         taken = {r[0].casefold() for r in own}
-        from .skill_packages import taken_by
-
+        deleted_names, deleted_paths = deleted_skills(SkillPackages(self).row(f"set:{previous['id']}")) if previous else (set(), set())
         skipped, refused, left, gone = [], None, [], []
         for part in parts:
             name = stored_skill_name(part["name"], manifest["name"])
+            path = str(PurePosixPath(part["key"]).parent) if part["kind"] == "skill" else part["key"]
+            if folded_path(path) in deleted_paths or path not in old and name.casefold() in deleted_names:
+                gone.append(part)
+                continue
             if name.casefold() not in taken:
                 left.append(part)
                 continue
@@ -585,7 +596,7 @@ class PluginSets:
             gone.append(part)
         if not left and refused:
             raise refused
-        if skipped:
+        if gone:
             files = without_skipped(files, parts, gone)
             parts = left
         by_name = {row["name"].casefold(): row for row in old.values()}
@@ -611,21 +622,44 @@ class PluginSets:
             checked[path] = data
         return PluginInstall(identity, manifest, previous, old, retained, components, checked,
                              source, marketplace, target, access, mcp_servers(files, manifest), self._set_state(previous), skipped, links,
-                             getattr(files, "revision", None))
+                             getattr(files, "revision", None),
+                             documents={row["id"]: InstalledSkill(self.set_skill_path(row["id"]), {}, None, None)
+                                        for row in old.values()})
 
     def _write_set(self, plan):
         root = self.homes.safe(self.homes.home(SHARED) / "skills")
         root.mkdir(parents=True, exist_ok=True)
         folder = Path(tempfile.mkdtemp(prefix="set-", dir=root))
         try:
+            from .skill_packages import installed_text, mirrored_revisions
+            from .capabilities import parse_skill
+
             files = dict(plan.files)
-            for part, *_ in plan.components:
+            previous = json.loads(plan.previous["metadata"]).get("source_hashes", {}) if plan.previous else {}
+            mirrored = mirrored_revisions(self.homes) if plan.previous and not previous else {}
+            changed, sources = {}, {}
+            for row in plan.old.values():
+                identifier = row["id"]
+                document = plan.documents[identifier]
+                old = installed_text(self.homes.safe(document.path))
+                document.revision = digest(old)
+                if old is not None and document.revision != previous.get(row["set_key"], mirrored.get(identifier)):
+                    if identifier not in plan.retained:
+                        raise MemberError("taken", "an edited plugin skill is missing from the update")
+                    changed[identifier] = old
+            for part, source, _, existing in plan.components:
                 key = part["key"] if part["kind"] == "skill" else f".raphael-commands/{part['key']}/SKILL.md"
                 files[key] = part["text"].encode()
+                sources[source] = digest(files[key])
+                if existing and existing["id"] in changed:
+                    files[key] = changed[existing["id"]]
+                    fields = parse_skill(files[key].decode("utf-8-sig"))
+                    for field in ("description", "disable_model_invocation", "user_invocable"):
+                        part[field] = getattr(fields, field)
             for key, data in files.items():
                 atomic(self.homes.safe(folder / key), data)
             servers = json.loads(json.dumps(plan.servers).replace("${CLAUDE_PLUGIN_ROOT}", str(folder).replace("\\", "/")))
-            info = {"marketplace": plan.marketplace, "target": plan.target, "mcp_servers": servers,
+            info = {"source_hashes": sources, "marketplace": plan.marketplace, "target": plan.target, "mcp_servers": servers,
                     **({"skipped_links": plan.links} if plan.links else {}),
                     **({"revision": plan.source_revision} if plan.source_revision else {}),
                     "fingerprint": local_stamp(Path(plan.source[6:])) if plan.source.startswith("local:") else None}
@@ -723,6 +757,8 @@ class PluginSets:
 
             files, identity = await fetch_plugin(source)
             source = source.strip()
+        if set_id is not None:
+            identity = previous["identity"]
         return await self._install_set_async(source, files, marketplace=marketplace or "", target=target, access=access,
                                              expected_id=set_id, require_new=require_new, required_skill=required_skill,
                                              enabled=enabled, skill=skill, identity=identity, expected=expected)
@@ -755,7 +791,19 @@ class PluginSets:
         return await unchanged(row["source"], info.get("revision"))
 
     async def import_tree(self, tree, *, access=None):
-        return await self._install_set_async(tree.source, tree.files, access=access, require_new=True, identity=tree.identity)
+        identity = tree.identity
+        if tree.source.startswith("local:"):
+            identity = await asyncio.to_thread(self._local_plugin_identity, tree.source)
+        return await self._install_set_async(tree.source, tree.files, access=access, require_new=True, identity=identity)
+
+    def _local_plugin_identity(self, source):
+        try:
+            folder, root = location(self.skill_home, source)
+        except MemberError:
+            return source
+        if root.name == "cache" and len(folder.relative_to(root).parts) == 3:
+            return "local:" + str(folder.parent)
+        return source
 
     def _local_plugin_snapshot(self, source, update=False):
         from .skill_layouts import folder_is_plugin, normalized
@@ -765,14 +813,11 @@ class PluginSets:
             raise MemberError("not_found" if not folder.exists() else "source",
                               f"{folder} is not a plugin: it has no .claude-plugin/plugin.json",
                               reason="source" if not folder.exists() else "no_manifest", file=str(folder))
-        try:
-            cached = location(self.skill_home, source)[1].name == "cache"
-        except MemberError:
-            cached = False
         files = normalized(local_files(folder), folder.name)
         if files is None:
             raise MemberError("source", f"{folder} lists no plugin of its own", reason="no_manifest", file=str(folder))
-        return "local:" + str(folder), files, None if cached else "local:" + str(folder)
+        source = "local:" + str(folder)
+        return source, files, self._local_plugin_identity(source)
 
     async def add_marketplace(self, repo):
         data = await catalog(repo)

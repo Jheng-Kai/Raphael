@@ -73,6 +73,7 @@ export interface ThreadHost {
   visible(): boolean;
   alive(): boolean;
   turns(): AgentTurn[];
+  hasLaterTurns?(): boolean;
   pending(): OwnerQuestion[];
   look(): TurnLook;
   render(follow?: boolean): void;
@@ -170,7 +171,7 @@ export function mountThreadActions(host: ThreadHost) {
     return versionTurns.get(`${key}:${versions}:${pick.version}`) ?? turn;
   }
 
-  const lastOwnerId = (): number | undefined => lastOwnerTurnId(host.turns(), outgoing.some(sent => belongs(sent) && !sent.replaces));
+  const lastOwnerId = (): number | undefined => lastOwnerTurnId(host.turns(), host.hasLaterTurns?.() || outgoing.some(sent => belongs(sent) && !sent.replaces));
   const editable = (turn: AgentTurn): boolean => ownerEditable(turn, lastOwnerId() === turn.id);
 
   function showLastEdit(): void {

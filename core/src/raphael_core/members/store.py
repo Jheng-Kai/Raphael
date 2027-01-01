@@ -801,12 +801,14 @@ class MemberStore:
                 return None
             claim = self._conn.execute(
                 "INSERT INTO routine_slots(routine_id,scheduled,skipped_at,reason) VALUES(?,?,?,?)"
-                " ON CONFLICT(routine_id,scheduled) DO NOTHING",
-                (routine.id, scheduled, skipped_at, reason),
-            )
-            if claim.rowcount and skipped_at is not None:
+                " ON CONFLICT(routine_id,scheduled) DO UPDATE SET skipped_at=excluded.skipped_at, reason=excluded.reason"
+                " WHERE ? AND run_id IS NULL AND skipped_at IS NOT NULL AND reason IN ('paused','routine_changed')"
+                " RETURNING id",
+                (routine.id, scheduled, skipped_at, reason, routine.schedule.kind == "once"),
+            ).fetchone()
+            if claim is not None and skipped_at is not None:
                 self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=?", (skipped_at, routine.id))
-            return claim.lastrowid if claim.rowcount else None
+            return claim["id"] if claim is not None else None
 
     def pending_slots(self, now: int) -> list[sqlite3.Row]:
         return self._conn.execute(
