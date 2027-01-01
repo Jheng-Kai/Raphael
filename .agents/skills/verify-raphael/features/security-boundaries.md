@@ -96,3 +96,36 @@ any of these files with the shell itself or a file tool is refused. The skill li
 and it is read and searched, under the usual approval, while `.raphael-*` folders in it stay guarded (R-FLOOR-06). The roots are resolved once per access check, and each candidate path is
 resolved fresh. The next check picks up any changes to junctions or links (R-PERF-30).
 Core only: `core/tests/agent/test_data_floor.py`.
+
+## Offline root and dispatch security
+
+R-SEC-FILES-01/02: core/tests/computer/test_security_boundaries.py uses real temporary
+Windows junctions (symlinks on other systems) and a fake Docker runner. It verifies
+workspace/shared/parent redirection, both team-file handle forms, library root rejection,
+and grant revocation, target change or owner hold during preparation/checkpointing.
+The same checks apply to cached starts. Existing test_vm.py/test_takeover.py assertions
+include vault_entries/fill_contact and the firm T3 fill_card exception, without weakening
+owner-hold or single-use approval tests. No UI markup, scene or navigation changes.
+The Docker forwarding and screenshot-lifetime decisions are settled in the private SSH
+entry below. Do not call offline fake tests authorized SSH or native acceptance.
+
+R-SEC-FILES-04 additionally checks artifact receipt roots and bounds bytes before
+hashing. Include background/test_tasks.py, test_handoff.py and test_team_flow.py
+alongside the security regressions and architecture suite for that consumer boundary.
+
+## Private SSH and filled-page lifetime
+
+R-SEC-SSH-01 and R-SEC-PRIVATE-01 settle the Docker forwarding and screenshot-lifetime decisions left open above.
+Run tests/computer/test_followup_security.py, test_smooth_computer.py,
+test_login_visibility.py and test_vault_entries.py with tests/computer,
+tests/services and tests/architecture. Fake SSH covers socket success, unsupported
+transport fallback, directory protection/cleanup and absence of TCP/SOCKS forwarding.
+Fake browser states cover time, same-origin URL changes, other tabs, filled refs,
+complete cross-origin clearance and incomplete/unknown/error observations. Only a
+complete safe observation restores screenshots; payment holds remain independent.
+No UI markup/navigation changes; real Windows OpenSSH/Docker AF_UNIX compatibility
+and live browser behavior require separate native acceptance.
+
+The private-picture capture race also requires test_navigation_after_capture_cannot_release_the_captured_private_picture:
+a safe observation authorizes the next read, never earlier captured pixels. Recheck
+grant/target before and after the final observation; revoked reads return no tree.

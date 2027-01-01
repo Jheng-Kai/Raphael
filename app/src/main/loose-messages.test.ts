@@ -7,6 +7,7 @@ const main = import.meta.dirname;
 type Place = "dialog" | "popover" | "row" | "field" | "card" | "list's place" | "top of the page with its button" | "conversation";
 
 const places: Record<string, Place> = {
+  "pages/settings-view.ts › div.missing-note.keychain-missing": "top of the page with its button",
   "card.ts › p.card-body.cc-state.card-failure-note": "card",
   "card.ts › note": "card",
   "chat-composer.ts › failed": "conversation",
