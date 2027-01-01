@@ -161,8 +161,10 @@ R-PANEL-03 and R-COMP-CHOICE-01. The preview starts where the Library's filter
 row starts, with the same gap below the tabs and the same side insets. The host
 browser's tabs and address bar form the top of its screen card above the 1280:900
 page. The virtual machine's 1280:900 canvas starts at the same height. The
-preview grows down and scrolls within the panel when needed. The Docker setup
-note and contextual page or action feedback can appear below it as needed.
+preview takes the panel's width or, in a low window, the size at which it and
+the lines under it still fit, so the panel does not scroll unless its room is
+under 200 px. The Docker setup note and contextual page or action feedback can
+appear below it as needed.
 The larger view keeps its own fitted frame.
 
 On a Mac the window's page zoom (Command with +, - and 0) changes the frame with the rest of the window

@@ -24,3 +24,12 @@ test("the review of a taught draft takes the form of a skill's page, its save th
   expect(sheet).toContain(".desktop-review > .mp-card { display: flex; flex-direction: column; box-sizing: border-box; min-height: 0; height: 100%; }");
   expect(sheet).toContain(".desktop-review .ms-fields .mb-ta { height: 100%; min-height: 0; resize: none; }");
 });
+
+test("the Computer tab fits its screen and the lines under it into the panel, so the panel has nothing to scroll", () => {
+  const sheet = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
+  const tab = '.mb-det[data-details-tab="computer"] .desktop-panel:not([data-expanded])';
+  expect(sheet).toContain(`${tab} { flex: 1 1 0; min-height: 200px; container-type: size; }`);
+  expect(sheet).toContain(`${tab} .desktop-screen { width: min(100cqw, max(0px, (100cqh - var(--desktop-under-height, 0px) - var(--host-browser-toolbar-height, 0px)) * 1280 / 900)); justify-self: center; }`);
+  const viewer = readFileSync(resolve(__dirname, "desktop-viewer.ts"), "utf8");
+  expect(viewer).toContain('panel.style.setProperty("--desktop-under-height", `${under.offsetHeight}px`)).observe(under, { box: "border-box" })');
+});

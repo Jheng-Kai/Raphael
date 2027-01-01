@@ -5,7 +5,9 @@
 .desktop-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .desktop-shell { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--sp-2); min-height: 0; }
 .desktop-panel:not([data-expanded]) { flex: none; }
-.desktop-panel:not([data-expanded]) .desktop-shell { grid-template-rows: auto; }
+.mb-det[data-details-tab="computer"] .desktop-panel:not([data-expanded]) { flex: 1 1 0; min-height: 200px; container-type: size; }
+.desktop-panel:not([data-expanded]) .desktop-shell { grid-template-rows: auto; align-content: start; }
+.desktop-panel:not([data-expanded]) .desktop-stand { display: grid; grid-template-columns: minmax(0, 1fr); }
 .desktop-panel:not([data-expanded]) .desktop-under { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-1); padding-top: var(--sp-2); }
 .desktop-panel:not([data-expanded]) .desktop-under:not(:has(> :not([hidden]))) { display: none; }
 .desktop-panel[data-expanded] :is(.desktop-stand, .desktop-under) { display: contents; }
@@ -147,6 +149,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
   width: min(100cqw, max(0px, (100cqh - var(--desktop-foot) - var(--host-browser-toolbar-height, 0px)) * 1280 / 900));
   aspect-ratio: auto;
 }
+.mb-det[data-details-tab="computer"] .desktop-panel:not([data-expanded]) .desktop-screen { width: min(100cqw, max(0px, (100cqh - var(--desktop-under-height, 0px) - var(--host-browser-toolbar-height, 0px)) * 1280 / 900)); justify-self: center; }
 .desktop-panel[data-expanded] .desktop-screen { box-shadow: 0 0 0 var(--hair) var(--chip-edge); border-radius: var(--r-md); background: var(--desktop-frame-bg); }
 .desktop-panel[data-expanded]:has(.desktop-review:not([hidden])) .desktop-screen { display: none; }
 .desktop-panel[data-expanded] .desktop-review { box-sizing: border-box; grid-template-rows: minmax(0, 1fr); overflow-y: auto; padding: var(--sp-1); border-radius: var(--r-md); background: var(--panel); }

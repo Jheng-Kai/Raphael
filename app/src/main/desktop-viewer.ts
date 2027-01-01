@@ -75,6 +75,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const choice = computerSettings.querySelector<HTMLElement>(".desktop-computer-choice")!;
   const lifecycleControls = computerSettings.querySelector<HTMLElement>('[data-k="ms-computer-maintenance"]')!;
   const under = panel.querySelector<HTMLElement>(".desktop-under")!;
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => panel.style.setProperty("--desktop-under-height", `${under.offsetHeight}px`)).observe(under, { box: "border-box" });
   const status = computerSettings.querySelector<HTMLElement>("[data-computer-state-text]")!;
   const setupNotes = [panel, computerSettings].map(root => root.querySelector<HTMLElement>(".desktop-docker-setup")!);
   let placing = false;
