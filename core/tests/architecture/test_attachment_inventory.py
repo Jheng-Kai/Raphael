@@ -68,6 +68,7 @@ REQUIRED = {
     ("agent/service.py", "_narrated"): {"_stored_path"},
     ("agent/service.py", "_ask"): {"composer_files"},
     ("agent/side_chat.py", "_take"): {"composer_files", "ask"},
+    ("agent/side_exchange.py", "ask_main"): {"files_to_pass", "resolve_owned", "_queue_ask"},
     ("agent/service.py", "execute"): {"read_input", "read_result_attachment"},
     ("agent/attachment_inputs.py", "read_input"): {"owned_path", "read_bytes", "read_attachment"},
     ("agent/attachment_inputs.py", "previous_inputs"): {"earlier_entries", "earlier_files"},

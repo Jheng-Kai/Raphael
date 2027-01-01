@@ -58,10 +58,12 @@ describe("what a colleague said to a member, in that member's own chat", () => {
 test("a side chat and its main conversation use the line and page two members use", () => {
   setLocale("zh-TW");
   const look: TurnLook = { face: () => "", memberName: partyName, memberFace: id => `<i class="face-${id}"></i>` };
-  const asked: AgentTurn = { ...HANDED, id: 7, source: "side", peer_id: null, question: "查一下來源", text: "來源正確" };
+  const asked: AgentTurn = { ...HANDED, id: 7, source: "side", scope: "private", route: "answer", peer_id: null, question: "查一下來源", text: "來源正確" };
   const wanted: AgentTurn = { ...HANDED, id: -8, source: "main", scope: "private", route: "answer", peer_id: null, question: "整理一下", text: "整理好了" };
   expect(visible(receivedLineHTML(asked, look))).toBe("與 側邊對話 的 2 則訊息");
   expect(visible(receivedLineHTML(wanted, look))).toBe("與 主對話 的 2 則訊息");
+  expect(visible(receivedLineHTML({ ...asked, status: "queued", text: "" }, look))).toBe("與 側邊對話 的 1 則訊息 已排隊");
+  expect(exchangeView({ ...asked, status: "queued", text: "" })).toMatchObject({ state: "queued", finished_at_ms: null });
   const stopped = exchangeView({ ...asked, status: "cancelled", text: "" });
   expect(visible(peerChatHTML(SIDE_CHAT, [stopped], id => ({ name: partyName(id), face: "", accent: "" }), 6000))).toContain("已停止");
   const question = { id: "q", state: "asked" } as unknown as NonNullable<AgentTurn["owner_questions"]>[number];

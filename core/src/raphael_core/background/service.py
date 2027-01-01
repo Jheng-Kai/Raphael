@@ -39,14 +39,7 @@ from ..agent.ledger import Ledger
 from ..agent.progress_updates import ProgressUpdates
 from ..agent.quotes import quoted_words
 from ..agent.persona import (
-    FULL_PERMISSION,
-    PLAN_MODE,
-    PREFIXES,
-    fit_text,
-    language_reminder,
-    member_worker_system_prompt,
-    phrase,
-    worker_system_prompt,
+    FULL_PERMISSION, PLAN_MODE, PREFIXES, fit_text, language_reminder, member_worker_system_prompt, phrase, worker_system_prompt,
 )
 from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S, command_scope, run_context
 from ..agent.effects import Effect, EffectReceipts, call_event_id, replay_arguments

@@ -448,9 +448,9 @@ describe("work that is under way while a message is edited", () => {
     agent.hide();
   });
 
-  test.each([["the conversation's own work first", true, ["run9", 3, 9]], ["what a side chat handed over when nothing else runs", false, ["side:c1:4:x", 3, 10]]] as const)(
+  test.each([["the conversation's own work first", true, ["run9", 3, 9]], ["what a side chat passed on once it runs", false, ["side:c1:4:x", 3, 10]]] as const)(
     "Stop ends %s", async (_name, busy, stopped) => {
-      const handed = turn(10, { question: "Write the note", scope: "exchange", route: "exchange", source: "side", status: "running", session_id: "side:c1:4:x", text: "" });
+      const handed = turn(10, { question: "Write the note", source: "side", status: busy ? "queued" : "running", session_id: "side:c1:4:x", text: "" });
       const agent = mount([...(busy ? [running()] : []), handed, ended()]); await flush(); await pickMember(3);
       api.agentStop.mockResolvedValue({ returned: [] });
       pressStop(); await flush();

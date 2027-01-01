@@ -27,7 +27,6 @@ class SideChats:
         self.agent = agent
         self.conn = agent._conn
         self.running = {}
-        self.handed = {}
         self.activity_events = WeakValueDictionary()
         self.requests = {}
         self.emptied = set()
@@ -85,7 +84,7 @@ class SideChats:
         if turn is None:
             return None, None, None
         if not turn.chat_id:
-            here = turn.scope == "private" and turn.source in _AT_THIS_COMPUTER and self._saved(turn.member_id, turn.conversation_id)
+            here = turn.scope == "private" and turn.source in (*_AT_THIS_COMPUTER, "side") and self._saved(turn.member_id, turn.conversation_id)
             return turn, None, "side_chats" if here else None
         row = typed_here(self.conn, turn)
         side = SidePlace(chat=turn.chat_id, conversation_id=turn.conversation_id, row=row) if row else None
@@ -105,9 +104,7 @@ class SideChats:
                           instruction=None if said.ok else said.content)
 
     def link(self, request, turn):
-        if request.relay:
-            self.exchanged(request.row, turn)
-        elif not self.conn.execute("UPDATE agent_side_chat SET turn_id=? WHERE id=?", (turn, request.row)).rowcount:
+        if not self.conn.execute("UPDATE agent_side_chat SET turn_id=? WHERE id=?", (turn, request.row)).rowcount:
             raise invalid_params("The side chat was deleted.")
 
     def changed(self, turn_id):
@@ -120,7 +117,7 @@ class SideChats:
 
         return row is not None
 
-    def exchanged(self, row, turn=0):
+    def exchanged(self, row, turn):
         with self.conn:
             self.conn.execute("UPDATE agent_side_chat SET through_turn=max(through_turn,?) WHERE id=?", (turn, row))
         self._wake(row)
@@ -416,17 +413,12 @@ class SideChats:
 
     async def resume(self, origin, resumption):
         scope = origin.member_id, origin.conversation_id
-        relay = origin.source == "side"
-        if relay:
-            _, chat, row, _ = origin.session_id.split(":", 3)
-            messages = []
-        else:
-            chat = origin.chat_id
-            messages = self._heard(self._messages(scope, chat))
-            with self.conn:
-                row = continue_side(self.conn, origin.id, None, self.agent._now_ms())
-        request, _ = prepare(self.agent, *scope, origin.question, messages, chat, [], False, None, relay=relay)
-        request.row = int(row)
+        chat = origin.chat_id
+        messages = self._heard(self._messages(scope, chat))
+        with self.conn:
+            row = continue_side(self.conn, origin.id, None, self.agent._now_ms())
+        request, _ = prepare(self.agent, *scope, origin.question, messages, chat, [], False, None)
+        request.row = row
         return await self.execute(request, resumption)
 
     async def execute(self, request, resumption=None):
@@ -441,25 +433,6 @@ class SideChats:
         result = await agent._run_ask(ask)
         tell_asked(agent._notify, key, ask.speaker.id, ask.conversation_id, result)
         return result
-
-    def hand_over(self, request):
-        task = asyncio.create_task(self._handed(request), context=Context())
-        self.handed[task] = request
-        task.add_done_callback(self.handed.pop)
-
-    async def _handed(self, request):
-        try:
-            await self.execute(request)
-        except Exception as error:
-            logger.warning("Work handed over by a side chat failed (%s)", type(error).__name__)
-
-    async def stop_handed(self, session):
-        await self.agent._stop_work(None, [session])
-        return {"stopped": True}
-
-    def _handed_here(self, member=None, conversation=None):
-        return [task for task, request in self.handed.items()
-                if member in (None, request.speaker.id) and conversation in (None, request.conversation_id)]
 
     async def _run(self, request):
         state, text = "stopped", ""
@@ -524,9 +497,6 @@ class SideChats:
             for scope in list(self.requests):
                 if member in (None, scope[0]) and conversation in (None, scope[1]):
                     self.requests.pop(scope)
-            if since is None:
-                for task in self._handed_here(member, conversation):
-                    task.cancel()
         self.emptied = {place for place in self.emptied if not (
             member in (None, place[0]) and conversation in (None, place[1]) and chat in (None, place[2]))}
         where = []
@@ -549,7 +519,6 @@ class SideChats:
         if member is not None:
             rows = self.conn.execute("SELECT id FROM agent_side_chat WHERE member_id=? AND state='running'", (member,))
             active = [self.running[row[0]] for row in rows if row[0] in self.running]
-        active += self._handed_here(member)
         for task in active:
             task.cancel()
         await asyncio.gather(*active, return_exceptions=True)

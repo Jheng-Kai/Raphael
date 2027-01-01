@@ -19,7 +19,7 @@ from ..agent.owner_questions import BACKGROUND_TOOLS
 from ..agent.harness_tools import ROUTINE_TOOLS
 from ..agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE, TEAM_READS
 from ..answer_forms import MAP_KINDS, MAP_URL
-from ..services.attachment_store import TRANSFER_NOTE
+from ..services.attachment_store import FILES_PROPERTY, TRANSFER_NOTE
 from ..agent.toolpick import scored
 from ..agent.show_items import DEFINITION as SHOW_ITEMS
 from ..agent.trip import SHOW_TRIP
@@ -41,8 +41,8 @@ _MAP_WORDS = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"\
 _DEFINITIONS: dict[str, dict[str, Any]] = {
     **SEARCHES,
     "ask_main": {
-        "description": "Hand something to the main conversation when the owner wants it there. Say what it is to do, in the owner's own words, plus only what it cannot know, such as the change you two settled on. Ask for the finished work, never only for a check or an opinion unless that is what they want. Never add a limit such as not to act yet. It starts at once and answers the owner there, not here.",
-        "parameters": {"type": "object", "properties": {"message": {"type": "string", "minLength": 1, "maxLength": 16000}},
+        "description": "Pass something on to the main conversation, only when the owner says to hand it over, tell it or keep it there. Say what it is to do or know, in the owner's own words, plus only what it cannot know, such as the change you two settled on. Ask for the finished work, never only for a check or an opinion unless that is what they want. Never add a limit such as not to act yet. It takes this up after the work it is doing now and answers the owner there, not here.",
+        "parameters": {"type": "object", "properties": {"message": {"type": "string", "minLength": 1, "maxLength": 16000}, "files": FILES_PROPERTY},
                        "required": ["message"], "additionalProperties": False},
     },
     "side_chats": {

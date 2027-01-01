@@ -52,7 +52,7 @@ def delivered(conn, ids):
 
 
 def consulted(turn, exchange, member, name, asker, status, at_ms, request, result):
-    state = {"done": "done", "running": "running", "confirm": "waiting"}.get(status, "failed")
+    state = {"done": "done", "queued": "queued", "running": "running", "confirm": "waiting"}.get(status, "failed")
     return {"task_id": None, "source_turn_id": turn, "work_turn_id": exchange, "member_id": member, "member_name": name,
             "from_member_id": asker, "stage_id": "", "mode": "consult", "state": state,
             "reason": "cancelled" if status in ("cancelled", "stopped") else None,

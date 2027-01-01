@@ -655,11 +655,20 @@ def forward(message="Check the source"):
     return chat("", use("ask_main", {"message": message}))
 
 
+def passed(request):
+    words = str([m["content"] for m in request["messages"] if m["role"] == "user"])
+    return words.rfind("Your side chat passed this on") > words.rfind("This is a side question")
+
+
+def said(text):
+    return [chat("", send(text)), chat("")]
+
+
 def apart(client, side, main):
     scripts = {False: list(side), True: list(main)}
 
     async def answer(**request):
-        item = scripts["handed this over" in str(request["messages"])].pop(0)
+        item = scripts[passed(request)].pop(0)
         if isinstance(item, Exception):
             raise item
         return await item(**request) if callable(item) else item
@@ -668,29 +677,40 @@ def apart(client, side, main):
     return scripts
 
 
+def waiting_rows(rig):
+    return rig.conn.execute("SELECT turn_id FROM agent_inbox WHERE json_extract(payload_json,'$.passed_on') AND state!='terminal'").fetchall()
+
+
 async def handed(rig):
-    await until(lambda: not rig.service.side_chats.handed)
+    await until(lambda: not waiting_rows(rig))
+
+
+async def line(rig, key, entry=0):
+    return [(view["request"], view["state"]) for view in (await read(rig, key))[entry]["handoffs"]]
+
+
+def working(release, *then):
+    async def answer(**kwargs):
+        await release.wait()
+        return then[0] if then else chat("", ("local_time", {}))
+    return answer
 
 
 def tool_lines(request):
     return "\n".join(m["content"] for m in request["messages"] if m["role"] == "tool")
 
 
-async def test_a_handed_over_request_starts_in_main_at_once_and_never_holds_the_side_answer(make_rig, client):
+async def test_a_request_passed_to_an_idle_main_conversation_starts_there_and_never_holds_the_side_answer(make_rig, client):
     events = []
     rig = make_rig(notify=lambda *args: events.append(args))
     release = asyncio.Event()
-
-    async def working(**kwargs):
-        await release.wait()
-        return chat("Source verified.")
-
-    apart(client, [chat("", ("find_tools", {"query": "ask_main"})), forward(), chat("Passed on."), chat("Sunny.")], [working])
+    apart(client, [chat("", ("find_tools", {"query": "ask_main"})), forward(), chat("Passed on."), chat("Sunny.")],
+          [working(release, chat("", send("Source verified."))), chat("")])
     key = await ask(rig, "Is the draft reliable?")
     [entry] = await read(rig, key)
     assert entry["state"] == "done" and entry["answer"] == "Passed on."
     assert "ask_main" in tool_lines(client.chat_calls[1])
-    assert [view["state"] for view in entry["handoffs"]] == ["running"]
+    assert await line(rig, key) == [("Check the source", "running")]
     await ask(rig, "And the weather?", chat_id=key)
     assert (await read(rig, key))[-1]["answer"] == "Sunny."
     events.clear()
@@ -698,17 +718,30 @@ async def test_a_handed_over_request_starts_in_main_at_once_and_never_holds_the_
     await handed(rig)
     told = [params for name, params in events if name == "agent.turn"]
     assert any(params.get("chat_id") == key for params in told) and any("chat_id" not in params for params in told)
-    [asked] = [str(call["messages"]) for call in client.chat_calls if "handed this over" in str(call["messages"])]
-    assert "Is the draft reliable?" not in asked and "grants no approval" in asked
-    assert "Do only this" in asked and "never start it again" in asked
-    assert "Source verified." not in "".join(map(tool_lines, client.chat_calls))
+    asked = [call for call in client.chat_calls if passed(call)]
+    assert "Is the draft reliable?" not in str(asked[0]["messages"]) and "grants no approval" in str(asked[0]["messages"])
+    assert all("Source verified." not in tool_lines(call) for call in client.chat_calls if not passed(call))
     [turn] = await rig.turns()
-    assert (turn["source"], turn["scope"], turn["question"]) == ("side", "exchange", "Check the source")
+    assert (turn["source"], turn["scope"], turn["route"], turn["question"]) == ("side", "private", "answer", "Check the source")
     assert turn["text"] == "Source verified." and "Passed on." not in str(turn)
-    entry = (await read(rig, key))[0]
-    [view] = entry["handoffs"]
+    [view] = (await read(rig, key))[0]["handoffs"]
     assert (view["from_member_id"], view["member_id"]) == (SIDE_CHAT, MAIN_CHAT)
     assert (view["request"], view["result"], view["state"]) == ("Check the source", "Source verified.", "done")
+    client.chats = said("As I said, it is verified.")
+    await typed(rig, "What did you find?")
+    assert "Check the source" in str(client.chat_calls[-1]["messages"]) and "Source verified." in str(client.chat_calls[-1]["messages"])
+
+
+async def test_a_side_chat_does_its_own_work_and_passes_on_only_what_the_owner_says_to(make_rig, client):
+    rig = make_rig()
+    client.chats = [chat("", ("find_tools", {"query": "main conversation"})), chat("The answer.")]
+    key = await ask(rig, "Compare the two drafts")
+    request = str(client.chat_calls[0]["messages"][-1])
+    assert "Do what the owner asks here yourself, in this chat." in request
+    assert "Only when they say to hand something over to the main conversation, tell it or keep it there" in request
+    assert "only when the owner says to hand it over, tell it or keep it there" in tool_lines(client.chat_calls[1])
+    assert not await rig.turns()
+    assert not (await read(rig, key))[0].get("handoffs")
 
 
 async def test_main_can_find_list_read_and_ask_its_side_chat_but_cannot_be_called_back(make_rig, client, conn):
@@ -741,40 +774,103 @@ async def test_main_can_find_list_read_and_ask_its_side_chat_but_cannot_be_calle
     assert "Private summary." not in str(tool_events.read(conn, turn["id"]))
 
 
-async def test_the_side_asks_and_is_answered_while_the_main_conversation_works_on_untouched(make_rig, client):
+async def test_a_busy_main_conversation_finishes_its_work_and_then_takes_up_what_was_passed_on(make_rig, client):
     rig = make_rig()
     resume = asyncio.Event()
-
-    async def ongoing(**kwargs):
-        await resume.wait()
-        return chat("", ("local_time", {}))
-
-    client.chats = [chat("", send("Already sent.")), ongoing]
+    client.chats = [chat("", send("Already sent.")), working(resume)]
     task = asyncio.create_task(typed(rig, "First topic"))
     await until(lambda: len(client.chat_calls) >= 2)
-    apart(client, [forward(), chat("Side explanation.")], [chat("New finding.")])
+    client.chats = [forward("Check the source"), chat("Side explanation."), forward("Then the sums"), chat("Also passed.")]
     try:
-        key = await ask(rig, "What about the source?")
-        await handed(rig)
-        [entry] = await read(rig, key)
-        assert entry["answer"] == "Side explanation." and entry["handoffs"][0]["result"] == "New finding."
-        client.chats += [chat("", send("Main result.")), chat("")]
-        assert not task.done()
+        first = await ask(rig, "Pass this on")
+        second = await ask(rig, "And this")
+        assert (await read(rig, first))[0]["answer"] == "Side explanation."
+        assert "after the work it is doing now" in tool_lines(client.chat_calls[3])
+        assert await line(rig, first) == [("Check the source", "queued")] and await line(rig, second) == [("Then the sums", "queued")]
+        joined = await typed(rig, "Mind the tone")
+        assert joined["steered"] and not task.done()
+        client.chats = [*said("Main result."), *said("New finding."), *said("The sums add up.")]
+        calls = len(client.chat_calls)
     finally:
         resume.set()
         result = await task
     assert result["text"] == "Already sent.\n\nMain result."
-    assert all("Check the source" not in str(call["messages"]) for call in client.chat_calls[5:])
-    exchange, main = await rig.turns()
-    assert (exchange["source"], exchange["text"]) == ("side", "New finding.")
-    assert main["question"] == "First topic" and "handoffs" not in main
-    assert not rig.conn.execute("SELECT 1 FROM agent_inbox WHERE turn_id=?", (exchange["id"],)).fetchone()
+    await handed(rig)
+    work = client.chat_calls[calls:]
+    assert ["Check the source" in str(call["messages"]) for call in work[:3]] == [False, False, True]
+    assert "Mind the tone" in str(work[0]["messages"]) and "Then the sums" not in str(work[3]["messages"])
+    assert [(turn["question"], turn["text"], turn["status"]) for turn in await rig.turns() if turn["source"] == "side"] == [
+        ("Then the sums", "The sums add up.", "done"), ("Check the source", "New finding.", "done")]
+    assert await line(rig, first) == [("Check the source", "done")] and await line(rig, second) == [("Then the sums", "done")]
+
+
+async def test_what_was_passed_on_waits_for_a_card_in_main_and_never_answers_it(owner, client, calls):
+    await owner.plugins.connect(note="T2")
+    rig = owner.rig
+    client.chats = [chat("", use("Notes__note", {"text": "Example"})), forward("Check the source"), chat("Passed on.")]
+    await typed(rig, "Save a note")
+    [turn] = await rig.turns()
+    [card] = turn["permissions"]
+    key = await ask(rig, "Pass this on")
+    assert await line(rig, key) == [("Check the source", "queued")]
+    assert (await rig.turns())[-1]["permissions"][0]["state"] == "pending" and calls == []
+    client.chats = [*said("Saved."), *said("Source verified.")]
+    rig.clock.now += 1
+    await rig.confirm(card["id"])
+    await handed(rig)
+    assert calls == ["note"] and await line(rig, key) == [("Check the source", "done")]
+
+
+async def test_what_was_passed_on_survives_a_restart(tmp_path, client):
+    from contextlib import closing
+    from raphael_core.brain.db import connect
+    from .test_service import Rig
+    path = tmp_path / "conversation.sqlite3"
+    client.chats = [working(asyncio.Event()), forward("Check the source"), chat("Passed on.")]
+    with closing(connect(path)) as conn:
+        rig = Rig(conn, client)
+        main = asyncio.create_task(typed(rig, "Main work"))
+        await until(lambda: client.chat_calls)
+        key = await ask(rig, "Pass this on")
+        assert await line(rig, key) == [("Check the source", "queued")]
+        main.cancel()
+        await asyncio.gather(main, return_exceptions=True)
+        await rig.aclose()
+    client.chats = said("Source verified.")
+    with closing(connect(path)) as conn:
+        rig = Rig(conn, client)
+        try:
+            rig.service.start()
+            await handed(rig)
+            assert passed(client.chat_calls[-1]) and await line(rig, key) == [("Check the source", "done")]
+            assert next(turn for turn in await rig.turns() if turn["source"] == "side")["text"] == "Source verified."
+        finally:
+            await rig.aclose()
+
+
+async def test_files_of_the_side_chat_go_along_by_their_index(make_rig, conn, client, tmp_path):
+    store = AttachmentStore(tmp_path, conn)
+    rig = make_rig(attachment_store=store)
+    client.chats = said("Seen.")
+    await rig.call("agent.ask", file_ask("earlier", "Look", [("main.txt", "text/plain", b"Main data")]))
+    asked = len(client.chat_calls)
+    apart(client, [chat("", use("ask_main", {"message": "Keep this list", "files": [3]})),
+                   chat("", use("ask_main", {"message": "Keep this list", "files": [1, 2]})), chat("Passed on.")], said("Noted."))
+    key = await ask(rig, "Hand this file over", attachments=wires(SHEET))
+    await handed(rig)
+    assert "Name the files by their index" in tool_lines(client.chat_calls[asked + 1])
+    turn = (await rig.turns())[0]
+    assert [file["name"] for file in turn["attachments"]] == ["sheet.txt", "main.txt"]
+    assert store.owned_path(turn["attachments"][0]["id"], f"conversation:{turn['conversation_id']}").read_bytes() == SHEET[-1]
+    assert "Part number 42" in str(next(call for call in client.chat_calls if passed(call))["messages"])
+    await side(rig, "delete", chat_id=key)
+    assert store.owned_path(turn["attachments"][0]["id"], f"conversation:{turn['conversation_id']}").read_bytes() == SHEET[-1]
 
 
 async def test_a_waiting_question_in_main_does_not_hold_the_side_answer_back(wired, client):
     rig, background = wired
     client.chats = [chat("", ("ask_owner", {"question": "Which day?", "options": ["Monday", "Tuesday"]}))]
-    apart(client, [forward("Check the address"), chat("Nothing changed there.")], [chat("It is the same address.")])
+    apart(client, [forward("Check the address"), chat("Nothing changed there.")], said("It is the same address."))
     asyncio.create_task(typed(rig, "Arrange a visit"))
     await until(lambda: rig.conn.execute("SELECT 1 FROM owner_questions").fetchone())
     key = await ask(rig, "Is the address right?")
@@ -783,63 +879,70 @@ async def test_a_waiting_question_in_main_does_not_hold_the_side_answer_back(wir
     main = next(turn for turn in await rig.turns() if turn["source"] != "side")
     [question] = main["owner_questions"]
     assert question["state"] == "asked" and background.task(question["task_id"]).state == "waiting"
+    assert await line(rig, key) == [("Check the address", "done")]
 
 
-async def test_stopping_a_side_answer_leaves_what_it_handed_over_and_main_can_stop_that_alone(make_rig, client):
+async def test_stopping_or_deleting_a_side_chat_leaves_what_it_passed_on_and_main_stops_one_work_at_a_time(make_rig, client):
     rig = make_rig()
-    release = asyncio.Event()
-
-    async def working(**kwargs):
-        await release.wait()
-        return chat("", send("Main result."))
-
-    async def answering(**kwargs):
-        await asyncio.Event().wait()
-
-    client.chats = [working]
+    never = asyncio.Event()
+    client.chats = [working(never)]
     main = asyncio.create_task(typed(rig, "Main work"))
     await until(lambda: client.chat_calls)
-    apart(client, [forward(), answering, forward("Then this"), chat("Passed on.")], [answering, answering])
+    client.chats = [forward(), working(never), forward("Then this"), chat("Passed on."), forward("At last"), chat("Passed on.")]
     entry = await side(rig, "ask", question="Follow this up")
-    await until(lambda: len(client.chat_calls) == 4)
+    await until(lambda: len(client.chat_calls) == 3)
 
     async def states():
-        return {turn["question"]: turn["status"] for turn in await rig.turns() if turn["source"] == "side"}
+        return {turn["question"]: turn["status"] for turn in await rig.turns()}
 
-    try:
-        [running] = await read(rig, entry["chat_id"])
-        assert [view["state"] for view in running["handoffs"]] == ["running"]
-        assert (await stop(rig, entry["chat_id"], entry["id"]))["stopped"]
-        await settled(rig, entry["chat_id"])
-        key = await ask(rig, "One more")
-        await until(lambda: len(client.chat_calls) == 7)
-        assert await states() == {"Check the source": "running", "Then this": "running"} and not main.done()
-        first = next(turn for turn in await rig.turns() if turn["question"] == "Check the source")
-        await rig.call("agent.history.stop", {"member_id": 0, "session_id": first["session_id"], "turn_id": first["id"]})
-        await until(lambda: len(rig.service.side_chats.handed) == 1)
-        assert await states() == {"Check the source": "cancelled", "Then this": "running"} and not main.done()
-        await side(rig, "delete", chat_id=key)
-        assert (await states())["Then this"] == "running"
-        with pytest.raises(RpcError):
-            await rig.call("agent.history.stop", {"member_id": 5, "session_id": first["session_id"], "turn_id": first["id"]})
-        await rig.service.side_chats.aclose()
-        assert (await states())["Then this"] == "cancelled" and not main.done()
-        client.chats.append(chat(""))
-    finally:
-        release.set()
-        assert (await main)["text"] == "Main result."
+    async def end(question, **also):
+        turn = next(turn for turn in await rig.turns() if turn["question"] == question)
+        return await rig.call("agent.history.stop", {"member_id": 0, "session_id": turn["session_id"], "turn_id": turn["id"], **also})
+
+    assert await line(rig, entry["chat_id"]) == [("Check the source", "queued")]
+    assert (await stop(rig, entry["chat_id"], entry["id"]))["stopped"]
+    await settled(rig, entry["chat_id"])
+    key = await ask(rig, "One more")
+    await side(rig, "delete", chat_id=key)
+    kept = await ask(rig, "And this")
+    assert await states() == {"Main work": "running", "Check the source": "queued", "Then this": "queued", "At last": "queued"}
+    assert not main.done()
+    client.chats = [working(never), *said("Done as well."), working(never)]
+    assert [item["text"] for item in (await end("Main work"))["returned"]] == ["Main work"]
+    await until(lambda: len(client.chat_calls) == 8)
+    assert passed(client.chat_calls[-1]) and (await states())["Check the source"] == "running"
+    with pytest.raises(RpcError):
+        await end("Check the source", member_id=5)
+    assert "returned" not in await end("Check the source")
+    await until(lambda: len(client.chat_calls) == 11)
+    assert await states() == {"Check the source": "cancelled", "Then this": "done", "At last": "running"}
+    await end("At last")
+    await handed(rig)
+    assert await line(rig, kept) == [("At last", "failed")]
+    await asyncio.gather(main, return_exceptions=True)
 
 
-async def test_the_asked_main_conversation_cannot_reach_the_side_chat_that_asked(make_rig, client):
+async def test_main_can_look_up_the_side_chat_that_passed_something_on(make_rig, client):
     rig = make_rig()
     client.chats = [chat("Previously.")]
     key = await ask(rig, "Private")
-    apart(client, [forward(), chat("Handled.")],
-          [chat("", use("side_chats", {"chat_id": key, "message": "Bounce"})), chat("I handled it.")])
+    apart(client, [forward(), chat("Handled.")], [chat("", use("side_chats", {"chat_id": key})), *said("I handled it.")])
     await ask(rig, "Please check", chat_id=key)
     await handed(rig)
-    assert all("Previously." not in tool_lines(call) for call in client.chat_calls if "handed this over" in str(call["messages"]))
+    assert any("Previously." in tool_lines(call) for call in client.chat_calls if passed(call))
     assert len(await read(rig, key)) == 2 and len(await rig.turns()) == 1
+
+
+async def test_what_was_passed_on_is_not_the_owners_own_message(make_rig, client):
+    rig = make_rig()
+    apart(client, [forward(), chat("Passed on.")], said("Source verified."))
+    await ask(rig, "Pass this on")
+    await handed(rig)
+    [turn] = await rig.turns()
+    with pytest.raises(RpcError):
+        await rig.call("agent.ask", {"session_id": "again", "text": "Other words", "language": "en", "source": "app",
+                                     "replace_turn_id": turn["id"]})
+    assert (await rig.turns())[0]["question"] == "Check the source"
 
 
 async def test_side_and_main_exchange_through_the_same_command_line_tool_server(make_rig, monkeypatch):
@@ -927,14 +1030,13 @@ async def test_a_rejected_api_branch_retries_using_only_the_history_picture(make
     assert "cache_session" not in fresh
 
 
-async def test_a_relayed_action_waits_for_approval_in_the_main_conversation(owner, client, calls):
+async def test_an_action_passed_on_waits_for_approval_in_the_main_conversation(owner, client, calls):
     await owner.plugins.connect(note="T2")
     apart(client, [forward("Save this."), chat("Passed on.")], [chat("", use("Notes__note", {"text": "Example"}))])
     key = await ask(owner.rig, "Can you save it?")
     await handed(owner.rig)
-    assert calls == []
-    exchange = next(turn for turn in await owner.rig.turns() if turn["route"] == "exchange")
-    assert exchange["source"] == "side" and exchange["scope"] == "exchange"
+    [turn] = await owner.rig.turns()
+    assert calls == [] and turn["source"] == "side" and turn["permissions"][0]["state"] == "pending"
     [answer] = await read(owner.rig, key)
     assert answer["state"] == "done" and answer["answer"] == "Passed on."
     assert answer["handoffs"][0]["state"] == "waiting"
@@ -969,7 +1071,8 @@ async def test_a_failure_of_handed_over_work_shows_on_its_line_in_the_side_chat(
 
 
 @pytest.mark.parametrize("brain", CLI_IDS)
-async def test_a_busy_command_line_member_answers_its_side_chat_in_a_separate_run(make_rig, monkeypatch, brain):
+async def test_a_busy_command_line_member_answers_its_side_chat_apart_and_takes_up_what_it_passed_on_in_its_own_session(
+        make_rig, monkeypatch, brain):
     rig = make_rig()
     release, ready = asyncio.Event(), asyncio.Event()
     users, results, resumed = [], [], []
@@ -982,32 +1085,28 @@ async def test_a_busy_command_line_member_answers_its_side_chat_in_a_separate_ru
             return
         users.append(args["user"])
         resumed.append(args.get("session"))
+        yield Event("session", "main-session")
         if len(users) == 1:
-            yield Event("session", "main-session")
             ready.set()
             await release.wait()
-            await loop._tool("say", *send("Main answer."))
-            yield Event("final", "")
-            return
-        yield Event("session", "asked-session")
-        yield Event("final", "Checked.")
+        await loop._tool("say", *send(f"Main answer {len(users)}."))
+        yield Event("final", "")
 
     cli_brain(rig, monkeypatch, brain, run)
     job = asyncio.create_task(typed(rig, "First request."))
     try:
         await until(ready.is_set)
         key = await ask(rig, "Please check")
-        await handed(rig)
-        assert not job.done() and len(users) == 2 and "Side request." in users[-1]
+        assert not job.done() and len(users) == 1
         [result] = results
-        assert result.ok and "started" in result.content and "Checked." not in result.content
-        [entry] = await read(rig, key)
-        assert entry["answer"] == "Side answer." and entry["handoffs"][0]["state"] == "done"
+        assert result.ok and "after the work it is doing now" in result.content
+        assert (await read(rig, key))[0]["answer"] == "Side answer." and await line(rig, key) == [("Side request.", "queued")]
     finally:
         release.set()
-        assert (await job)["text"] == "Main answer."
-    assert resumed[1] == ("main-session" if brain in ("claude", "codex") else None)
-    assert rig.service._cli_sessions.get(0, rig.settings.get("agent_model"), rig.service.conversations.main()) == "main-session"
+        assert (await job)["text"] == "Main answer 1."
+    await handed(rig)
+    assert len(users) == 2 and "Side request." in users[1] and "Your side chat passed this on" in users[1]
+    assert resumed == [None, "main-session"] and await line(rig, key) == [("Side request.", "done")]
 
 
 async def test_a_side_branch_runs_main_tools_and_rejects_unlisted_actions(make_rig, client):
@@ -1072,9 +1171,10 @@ async def test_a_side_file_uses_the_private_conversation_reading_switch_before_t
     assert row["answer"] == phrase(rig.service.language, feature + "_off")
 
 
-@pytest.mark.parametrize("relay", [False, True])
-async def test_side_and_relayed_deletion_wait_for_their_own_press_and_finish_in_place(make_rig, client, conn, tmp_path, relay):
+@pytest.mark.parametrize("passed_on", [False, True])
+async def test_a_deletion_waits_for_its_own_press_where_it_is_done_and_finishes_there(make_rig, client, conn, tmp_path, passed_on):
     from raphael_core.agent.permissions import PermissionCards
+    from raphael_core.agent.typed_permission import check
     team = Team(conn, tmp_path)
     events = []
     rig = make_rig(team=team.members, permissions=PermissionCards(conn), notify=lambda *args: events.append(args))
@@ -1087,53 +1187,50 @@ async def test_side_and_relayed_deletion_wait_for_their_own_press_and_finish_in_
             chat("", *[use("member_delete", {"id": target.id}) for target in targets]),
             chat("", send("I found both assistants.")), chat(""), chat("", send("Both removed.")), chat(""),
         ]
-        if relay:
+        if passed_on:
             apart(client, [forward("Remove both assistants."), chat("Passed on.")], work)
         else:
             client.chats = work
         key = await ask(rig, "Remove the two assistants.")
         await handed(rig)
         [saved] = await read(rig, key)
-        if relay:
-            [turn] = await rig.turns()
-            assert turn["source"] == "side" and saved["state"] == "done"
-            assert saved["handoffs"][0]["state"] == "waiting"
-        else:
-            assert saved["state"] == "waiting"
-            turn = saved["turn"]
-            assert not await rig.turns()
-            assert (await side(rig, "list"))["chats"][0]["waiting"] == "permission"
-        assert turn["status"] == "confirm"
-        [card] = turn["permissions"]
-        assert card["state"] == "pending" and not card["always"]
-        assert card["explain"] == "永久刪除這個角色和它的所有資料：「Assistant A」、「Assistant B」"
-        assert all(target.name in card["summary"] and team.members.member_exists(target.id) for target in targets)
         [notice] = [params for method, params in events if method == "agent.asked"]
-        assert notice["confirm"]["tier"] == "T3" and notice["confirm"]["id"] == card["id"]
-        assert notice["confirm"].get("chat_id") == (None if relay else key)
+        confirm = notice["confirm"]
+        assert confirm["tier"] == "T3" and confirm.get("chat_id") == (None if passed_on else key)
+        assert all(team.members.member_exists(target.id) for target in targets)
         rig.settings.set("raphael_notify", True)
         team.members._notify = lambda method, data: events.append((method, data))
+        if passed_on:
+            [turn] = await rig.turns()
+            assert turn["source"] == "side" and turn["status"] == "confirm"
+            assert saved["state"] == "done" and await line(rig, key) == [("Remove both assistants.", "waiting")]
+        else:
+            turn = saved["turn"]
+            assert saved["state"] == "waiting" and turn["status"] == "confirm" and not await rig.turns()
+            assert (await side(rig, "list"))["chats"][0]["waiting"] == "permission"
+            [card] = turn["permissions"]
+            assert card["id"] == confirm["id"] and card["state"] == "pending" and not card["always"]
+            assert card["explain"] == "永久刪除這個角色和它的所有資料：「Assistant A」、「Assistant B」"
+            assert all(target.name in card["summary"] for target in targets)
+            assert card["after_seq"] == turn["messages"][-1]["seq"]
         team.members.turn_arrived(turn["id"])
         team.members.turn_arrived(turn["id"])
         [waiting] = team.members._waiting_cards()[0]
-        assert waiting["id"] == card["id"] and waiting.get("chat_id") == (None if relay else key)
-        [notice] = [data for method, data in events if method == "member.notice"]
-        assert notice["kind"] == "needs_input" and notice.get("chat_id") == (None if relay else key)
-        if not relay:
-            assert notice["conversation_id"] == turn["conversation_id"]
-            assert card["after_seq"] == turn["messages"][-1]["seq"]
+        assert waiting["id"] == confirm["id"] and waiting.get("chat_id") == (None if passed_on else key)
+        [notice] = [data for method, data in events if method == "member.notice" and data["kind"] == "needs_input"]
+        assert notice.get("chat_id") == (None if passed_on else key)
         rig.clock.now += 1
-        from raphael_core.agent.typed_permission import check
-        assert check(rig.service, dict(id=card["id"], member_id=0, language="en", digest=card["digest"],
-                                       armed=True, **({} if relay else {"chat_id": key})))[1] == "hold"
-        await rig.confirm(card["id"])
+        if not passed_on:
+            assert check(rig.service, dict(id=card["id"], member_id=0, language="en", digest=card["digest"],
+                                           armed=True, chat_id=key))[1] == "hold"
+        await rig.confirm(confirm["id"])
         assert not any(team.members.member_exists(target.id) for target in targets)
         reviewed = (await read(rig, key))[0]
-        result = (await rig.turns())[0] if relay else reviewed["turn"]
-        assert result["status"] == "done" and result["permissions"][0]["state"] == "allowed"
+        result = (await rig.turns())[0] if passed_on else reviewed["turn"]
+        assert result["status"] == "done"
         assert [m["text"] for m in result["messages"] if m["kind"] == "reply"] == ["I found both assistants.", "Both removed."]
         assert reviewed["state"] == "done" and not (await side(rig, "list"))["chats"][0].get("waiting")
-        assert not conn.execute("SELECT 1 FROM agent_inbox WHERE chat_id=''").fetchone()
+        assert all(view["state"] == "done" for view in reviewed["handoffs"])
     finally:
         await team.memory.aclose()
 
@@ -1630,7 +1727,7 @@ async def test_only_words_typed_in_the_side_chat_count_as_the_owners_words_for_m
 
     async def watched(ask):
         result = await execute(ask)
-        if ask.side:
+        if ask.side or ask.passed_on:
             heard.append(judged(ask)[0])
         return result
 

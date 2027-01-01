@@ -27,7 +27,7 @@ def left_unanswered(conn, turn, through):
     return conn.execute(
         "SELECT i.*,t.session_id FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
         f" WHERE t.scope=? AND {where}"
-        " AND ((i.turn_id=? AND i.state IN ('started','terminal') AND ?=0)"
+        " AND ((i.turn_id=? AND i.state IN ('started','terminal') AND ?=0 AND t.source!='side')"
         " OR (i.steered_into=? AND i.outcome='steered' AND t.route='owner_input'"
         " AND COALESCE(json_extract(i.payload_json,'$.read_id'),t.id)>?))"
         " ORDER BY json_extract(i.payload_json,'$.read_id'), i.seq",

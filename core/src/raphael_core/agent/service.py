@@ -40,9 +40,8 @@ from ..memory.conversation import Conversation
 from ..brain.windows import effective_window, known_window, threshold_tokens
 from ..memory.terms import estimate_tokens
 from ..memory.growth import TOOLS as GROWTH_TOOLS
-from ..services.attachment_store import AttachmentStore
 from .attachment_inputs import composer_files, previous_inputs, read_input, text_context
-from ..services.attachment_store import TRANSFER_NOTE, attachment_access, files_to_pass, turn_scope
+from ..services.attachment_store import AttachmentStore, TRANSFER_NOTE, attachment_access, files_to_pass, turn_scope
 from ..worker import loop as worker_loop
 from ..worker.computer_verification import NON_ACTION_RESULTS
 from ..worker.guards import neutralize, wrap_untrusted
@@ -83,7 +82,7 @@ from .side_chat import SideChats
 from .spoken import SpokenWords
 from . import side_exchange
 from .side_answer import SideQuestion
-from .side_place import EXCHANGES, SidePlace, lane, lane_of, lane_sql, sent_here
+from .side_place import EXCHANGES, SidePlace, lane, lane_of, lane_sql, own_words, sent_here
 from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn, silent_sql
 from .receipts import channel_key
 from .conversations import Conversations
@@ -375,10 +374,11 @@ class _Ask:
     silent: bool = False
     seen_urls: SeenUrls | None = None
     side: SidePlace | None = None
+    passed_on: bool = False
 
     @property
     def lane(self):
-        return lane(self.speaker.id, self.conversation_id, self.side.place if self.side else None)
+        return lane(self.speaker.id, self.conversation_id, self.side.chat if self.side else None)
 
     @property
     def resume_turn_id(self):
@@ -719,8 +719,7 @@ class AgentService(TurnViews):
         return normalize_language(self._owner_language() or DEFAULT_LANGUAGE)
 
     def _owner_request(self, ask: "_Ask") -> str:
-        if (not ask.turn_id or ask.nested or ask.page_call or ask.source not in _OWNER_WORDS
-                or ask.side and not ask.side.typed):
+        if not ask.turn_id or ask.nested or ask.page_call or ask.source not in _OWNER_WORDS or not own_words(ask):
             return ""
         said = (ask.draft_text if ask.draft_text is not None else ask.original_text if ask.original_text is not None else ask.text).strip()
         return "" if ask.attachments and said in _LOOK_AT_THIS.values() else said
@@ -1040,7 +1039,7 @@ class AgentService(TurnViews):
     def _owners_message(self, turn):
         if turn.chat_id:
             return self.side_chats.owns(turn)
-        return turn.scope == "private" and turn.source not in ("member", "routine")
+        return turn.scope == "private" and turn.source not in ("member", "routine", "side")
 
     def _unfinished_turn(self, turn_id, member_id, conversation_id, chat=None):
         latest = self._history.latest_request(member_id, conversation_id, chat)
@@ -1120,6 +1119,7 @@ class AgentService(TurnViews):
             place=place,
             replacing_session=replacing_session,
             side=side,
+            passed_on=resumption is not None and side_exchange.passed_on(self._history, self._history.get(resumption.turn_id)),
         )
         if source is not None:
             if not isinstance(source, str) or not _SOURCE.fullmatch(source):
@@ -1322,7 +1322,7 @@ class AgentService(TurnViews):
                         raise invalid_params("the message being edited has changed")
                 payload = dict(session_id=ask.session_id, draft_text=ask.draft_text, text=ask.text, original_text=ask.original_text, language=ask.language,
                                source=ask.source, quote=ask.quote, memory_untrusted=ask.memory_untrusted,
-                               skill_notices=ask.skill_notices,
+                               skill_notices=ask.skill_notices, passed_on=ask.passed_on,
                                **({"resume_turn_id": ask.resume_turn_id} if ask.resume_turn_id else {}),
                                **({"edit_origin": ask.edit_origin} if ask.edit_origin else {}),
                                attachments=[a.metadata() for a in ask.attachments])
@@ -1351,7 +1351,7 @@ class AgentService(TurnViews):
             active = None
         self._release_steering(scope)
         older = self._next_words(scope, before=row['seq'])
-        may_steer = (not (ask.resume_turn_id or ask.edit_origin) and not older and not ask.attachments and not self._compacts(ask)
+        may_steer = (not (ask.resume_turn_id or ask.edit_origin or ask.passed_on) and not older and not ask.attachments and not self._compacts(ask)
                      and not self._answers_main(scope))
         if active and may_steer and not active.owner_input.closed and await self._hand_words(ask, active):
             self._replace_cards(active)
@@ -1371,7 +1371,7 @@ class AgentService(TurnViews):
                     self._turn_changed(ask.turn_id, ask.speaker.id)
                     return self._steering_receipt(ask)
         first = self._start_drain(scope)
-        if first is not None and first[0] == ask.turn_id and not ask.side:
+        if first is not None and first[0] == ask.turn_id and not (ask.side or ask.passed_on):
             ask.direct_reply = True
             return await asyncio.shield(first[1])
         return {"status": "queued", "turn_id": ask.turn_id}
@@ -1420,13 +1420,13 @@ class AgentService(TurnViews):
         ).fetchall()
 
     def _next_words(self, scope, *, before=None):
-        return next((row for row in self._queued(scope) if (before is None or row['seq'] < before) and not self._queued_compact(row)), None)
+        return next((row for row in self._queued(scope) if (before is None or row['seq'] < before) and not self._turn_of_its_own(row)), None)
 
-    def _queued_compact(self, row):
+    def _turn_of_its_own(self, row):
         if row['chat_id']:
             return False
         payload = json.loads(row['payload_json'])
-        return self._says_compact(payload.get('original_text') or payload['text'], payload.get('attachments'))
+        return payload.get('passed_on', False) or self._says_compact(payload.get('original_text') or payload['text'], payload.get('attachments'))
 
     async def _take_queued(self, scope, loop):
         while not loop.owner_input.closed:
@@ -1576,7 +1576,7 @@ class AgentService(TurnViews):
                     language=payload['language'], source=payload['source'], speaker=speaker,
                     conversation_id=row['conversation_id'], original_text=payload.get('original_text'),
                     memory_untrusted=payload.get('memory_untrusted', False), skill_notices=payload.get('skill_notices', []),
-                    quote=payload.get('quote'), attachments=files, side=side)
+                    quote=payload.get('quote'), attachments=files, side=side, passed_on=payload.get('passed_on', False))
 
     async def _drain(self, scope, row, waiter):
         first = row is not None
@@ -1638,7 +1638,7 @@ class AgentService(TurnViews):
         if scope in self._taking_back or self._background_busy(scope):
             return None
         queued = self._queued(scope)
-        if queued and self._queued_compact(queued[0]) and self._card_waits(scope):
+        if queued and self._turn_of_its_own(queued[0]) and self._card_waits(scope):
             words = self._next_words(scope)
             if words is None:
                 return None
@@ -2158,6 +2158,7 @@ class AgentService(TurnViews):
                 user += interruption.EDIT_NOTE
             if self.proactive is not None and ask.scope == "private" and not ask.nested and ask.exchange_speakers is None:
                 user += self.proactive.task_note(ask.conversation_id)
+            user += side_exchange.PASSED_ON if ask.passed_on else ""
             if ask.resumption is not None:
                 user += ask.resumption.note()
                 if self._carries_setup(ask):
@@ -2396,7 +2397,8 @@ class AgentService(TurnViews):
                     ask.side.acted = True
                 if name in EXCHANGES and name in snapshot.work:
                     ask.memory_untrusted = True
-                    return await side_exchange.consult(self.side_chats, ask, args)
+                    with attachment_access(turn_scope(ask), ask.turn_id, ask.attachment_indexes, store=self._attachment_store):
+                        return await side_exchange.consult(self.side_chats, ask, args)
                 ref = snapshot.ref(name)
                 key = ref.key if ref is not None else name
                 writes = ref is not None and (not self._gate.reads_only(ref.server, ref.name, args) if ref.kind == MCP
@@ -2618,7 +2620,7 @@ class AgentService(TurnViews):
                                                   for row in rows if row["kind"] == "reply")
                 loop.delivery.waiting = lambda: bool(ask.card_shown or ask.owner_question or ask.admin_pending or ask.management_pending or ask.waiting_apps or ask.waiting_secrets)
         if isinstance(loop, CliLoop):
-            loop.prompt_suggestions = bool((not ask.side or ask.side.typed) and ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
+            loop.prompt_suggestions = bool(own_words(ask) and ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
                                            and (turn := self.turn(ask.turn_id)) and self._prediction_current(turn))
         try:
             return await self._run_narrated(ask, settings, ledger, loop)
@@ -3601,7 +3603,7 @@ class AgentService(TurnViews):
         else:
             page_id = args.get("page_id")
             page = self.pages.store.get(page_id) if isinstance(page_id, str) else None
-            chat = ask.side.chat if ask.side and not ask.side.relay else None
+            chat = ask.side.chat if ask.side else None
             if (page is None or page["member_id"] != ask.speaker.id or page["conversation_id"] != ask.conversation_id
                     or self.turn(page["turn_id"]).chat_id != chat):
                 here = [item for item in self.pages.store.listed(ask.speaker.id, ask.conversation_id, chat=chat) if item["source"] == "html"]
@@ -4183,7 +4185,7 @@ class AgentService(TurnViews):
                                 failure=failure, composio_key_saved=composio is not None,
                                 composio_app=composio.server_id.partition(":")[2] if composio else "")
         language = (apps or keys)[0].language if apps or keys else proposed[0]["language"]
-        if origin.chat_id or origin.source == "side":
+        if origin.chat_id:
             result = await self.side_chats.resume(origin, resumption)
         else:
             session = (f"failure-{turn_id}" if failure else f"connect-{turn_id}") + (f"-{attempt}" if attempt > 1 else "")
@@ -4957,7 +4959,7 @@ class AgentService(TurnViews):
     def _confirmation(self, ask, turn_id, confirm, facts):
         if facts and not ask.nested and ask.source in _AT_THIS_COMPUTER:
             confirm["facts"] = facts
-        if ask.side and not ask.side.relay:
+        if ask.side:
             confirm["chat_id"] = ask.side.chat
             self.side_chats.changed(turn_id)
         result = {"status": "confirm", "turn_id": turn_id, "confirm": confirm}
@@ -5211,15 +5213,13 @@ class AgentService(TurnViews):
             "SELECT t.id,t.member_id,t.scope,t.conversation_id,i.state,i.payload_json,"
             " EXISTS(SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id AND w.state IN ('queued','running','waiting')) AS working"
             " FROM agent_turns t LEFT JOIN agent_inbox i ON i.turn_id=t.id"
-            " WHERE t.session_id=? AND (t.scope!='exchange' OR t.source IN ('panel','side')) AND (? IS NULL OR t.id=?)"
+            " WHERE t.session_id=? AND (t.scope!='exchange' OR t.source='panel') AND (? IS NULL OR t.id=?)"
             " ORDER BY coalesce(i.state='started',0) DESC, working DESC, (t.status IN ('running','confirm')) DESC,"
             " (i.state!='terminal') DESC,t.id DESC LIMIT 1", (session, target, target),
         ).fetchone()
         if target is not None and row is None:
             return {"stopped": True}
         found = self._history.get(row["id"]) if row is not None else None
-        if found is not None and found.member_id == member and found.source == "side":
-            return await self.side_chats.stop_handed(session)
         if found is not None and (found.member_id != member or not found.in_chat) or any(ask.speaker.id != member for ask in pending):
             raise invalid_params("stop must identify this private conversation")
         scope = None
@@ -5229,7 +5229,7 @@ class AgentService(TurnViews):
             scope = pending[0].lane
         preparing = []
         for ask in self._admitting:
-            if not ask.admission_stopped and ask.lane == scope:
+            if not ask.admission_stopped and not ask.passed_on and ask.lane == scope:
                 ask.admission_stopped = True
                 self._stop_loading(ask)
                 preparing.append(ask)
@@ -5245,7 +5245,7 @@ class AgentService(TurnViews):
                 self._inbox.refused_steer(ticket)
             if turn and (row["state"] == "started" or row["working"] or turn.status in ("running", "confirm")):
                 unanswered = left_unanswered(self._conn, turn, self._answered_through(turn, row["payload_json"]))
-            for queued in self._inbox.cancel_scope(scope):
+            for queued in self._inbox.cancel_scope(scope, passed_on=False):
                 returned.append(self._returned(queued))
                 self._withdraw_admission(queued["turn_id"], scope)
                 if self._restore_previous(queued["turn_id"]):
@@ -5277,6 +5277,8 @@ class AgentService(TurnViews):
                 self._forget_removed_turns(member, removed, stopped_turn=turn.id)
         except Exception as error:
             logger.warning("Stop could not finish every step: %s", type(error).__name__)
+        if scope:
+            self._start_drain(scope)
         returned = [item for item in (*taken, *returned) if item]
         for ask in preparing:
             if self._attachment_store and any(not file.stored_id for file in ask.attachments):
@@ -6108,15 +6110,13 @@ class AgentService(TurnViews):
             said = '\n\n'.join(saved or ask.replies)
             if said and said != text:
                 text = '\n\n'.join(filter(None, (said, text)))
-        if ask.side and ask.side.relay:
-            route = "exchange"
         if ask.exchange_speakers is not None:
             text = "\n\n".join(ask.replies) if ask.replies and status != 'cancelled' else text
             ask.exchange_answer = relayed_answer(ask.exchange_speakers[1], text, ask.exchange_owner_sources)
         try:
             cost = max(ledger.total - ask.cost_base, 0.0)
             if ask.turn_id and self._history.get(ask.turn_id) is None:
-                if ask.side or ask.source in _NO_OWNER_WORDS:
+                if ask.side or ask.passed_on or ask.source in _NO_OWNER_WORDS:
                     return 0
                 ask.turn_id = 0
                 ask.recorded_steps = 0
@@ -6142,10 +6142,10 @@ class AgentService(TurnViews):
                         session_id=ask.session_id, question=question,
                         route="exchange" if ask.nested else route, prefix=prefix, text=text,
                         detail=detail, status=status, cost_usd=cost,
-                        source=ask.side.source if ask.side else ask.source, model=ledger.model, steps=ask.steps,
+                        source="panel" if ask.side else ask.source, model=ledger.model, steps=ask.steps,
                         attachments=[a.metadata() for a in ask.attachments],
                         quote=ask.quote,
-                        member_id=member_id, peer_id=member_id if ask.side and ask.side.relay else ask.peer,
+                        member_id=member_id, peer_id=ask.peer,
                         conversation_id=ask.conversation_id,
                         source_turn_id=ask.source_turn_id,
                         scope="exchange" if ask.side else ask.scope, room_id=ask.room_id, thread_id=ask.thread_id, failure=failure,
@@ -6201,7 +6201,7 @@ class AgentService(TurnViews):
         return turn_id
 
     def _action_changed(self, ask: _Ask) -> None:
-        if ask.side and not ask.side.relay:
+        if ask.side:
             return self.side_chats.changed(ask.turn_id)
         if self._notify and ask.turn_id:
             self._notify("agent.turn", {"turn_id": ask.turn_id, "member_id": ask.speaker.id, "activity_only": True})

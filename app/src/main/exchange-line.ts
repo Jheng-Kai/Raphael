@@ -1,4 +1,4 @@
-import { exchangeTurn, sourceOf } from "./conversation";
+import { exchangeTurn, passedOnTurn, sourceOf } from "./conversation";
 import { COUNT, eventPeopleHTML } from "./event-line";
 import { peerCountLink } from "./handoff-line";
 import { t } from "./i18n";
@@ -18,9 +18,10 @@ export function exchangeView(turn: AgentTurn): HandoffView {
   const replies = (turn.messages ?? []).filter((message) => message.kind === "reply" && message.text.trim()).map((message) => message.text.trim());
   const answer = replies.length ? replies.join("\n\n") : turn.text.trim();
   const waiting = turn.status === "confirm" || waitsAtCard(turn);
-  const running = !waiting && (turn.status === "running" || turn.status === "queued" || isLive(turn.task));
+  const queued = turn.status === "queued";
+  const running = !waiting && (queued || turn.status === "running" || isLive(turn.task));
   const inform_only = turn.route === "note" || turn.route === "note_read";
-  const state = inform_only ? "done" : waiting ? "waiting" : running ? "running" : answer ? "done" : "failed";
+  const state = inform_only ? "done" : waiting ? "waiting" : queued ? "queued" : running ? "running" : answer ? "done" : "failed";
   const [from, to] = partiesOf(turn);
   const last = turn.messages?.length ? turn.messages[turn.messages.length - 1]!.at_ms : turn.created_at_ms;
   return {
@@ -32,7 +33,7 @@ export function exchangeView(turn: AgentTurn): HandoffView {
 }
 
 export const exchangesOf = (turns: readonly AgentTurn[]): HandoffView[] =>
-  turns.flatMap(turn => [...(turn.handoffs ?? []), ...(exchangeTurn(turn) ? [exchangeView(turn)] : [])]);
+  turns.flatMap(turn => [...(turn.handoffs ?? []), ...(exchangeTurn(turn) || passedOnTurn(turn) ? [exchangeView(turn)] : [])]);
 
 export function receivedLineHTML(turn: AgentTurn, look: TurnLook): string {
   const views = [...(look.exchangeTogether ?? []), turn].map(exchangeView), view = views[views.length - 1]!, peer = view.from_member_id;

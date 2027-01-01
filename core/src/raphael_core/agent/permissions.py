@@ -10,6 +10,7 @@ from ..ui_languages import fixed_language
 from ..ui_words import with_ui_words
 from .persona import parenthesized, phrase
 from .plugins import PREVIEW_CHARS, preview
+from .side_place import own_words
 
 if TYPE_CHECKING:
     from .plugins import PluginTool
@@ -318,7 +319,7 @@ AT_THIS_COMPUTER = ("voice", "overlay", "app")
 
 def asked_here(ask) -> bool:
     return (ask.source in AT_THIS_COMPUTER and not ask.nested and ask.scope == "private" and not ask.background_owner
-            and not ask.page_call and (ask.side is None or ask.side.typed))
+            and not ask.page_call and own_words(ask))
 
 
 class PermissionCards:

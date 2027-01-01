@@ -9,32 +9,27 @@ class SidePlace:
     conversation_id: int
     chat: str
     row: int = 0
-    relay: bool = False
     from_main: bool = False
     edited: bool = False
 
     @property
     def typed(self):
-        return not (self.relay or self.from_main)
-
-    @property
-    def place(self):
-        return f"relay:{self.row}" if self.relay else self.chat
-
-    @property
-    def source(self):
-        return "side" if self.relay else "panel"
+        return not self.from_main
 
     @property
     def scope(self):
-        return f"conversation:{self.conversation_id}" if self.relay else f"side:{self.chat}"
+        return f"side:{self.chat}"
 
     def session(self):
-        return session(self.chat, self.row, relay=self.relay)
+        return session(self.chat, self.row)
 
 
-def session(chat, row, *, relay=False):
-    return f"{'side' if relay else 'panel'}:{chat}:{row}:{uuid.uuid4().hex}"
+def own_words(ask):
+    return not ask.passed_on and (ask.side is None or ask.side.typed)
+
+
+def session(chat, row):
+    return f"panel:{chat}:{row}:{uuid.uuid4().hex}"
 
 
 def panel_id(session_id):

@@ -515,8 +515,8 @@ class AttachmentStore:
     def resolve(self, item):
         return self._resolve(self.path(item.get("stored_id")), item)
 
-    def resolve_owned(self, item, scope=None, *, turn_id=None):
-        return self._resolve(self.owned_path(item.get("stored_id"), scope, turn_id=turn_id), item)
+    def resolve_owned(self, item, scope=None, *, turn_id=None, owner_approved=False):
+        return self._resolve(self.owned_path(item.get("stored_id"), scope, turn_id=turn_id, owner_approved=owner_approved), item)
 
     def _resolve(self, path, item):
         try:

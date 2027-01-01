@@ -48,7 +48,7 @@ class AgentInbox:
             turn_id = self.history.add(
                 session_id=ask.session_id, question=question,
                 route="answer", prefix="", text="", status="queued", scope="exchange" if ask.side else "private",
-                source=ask.side.source if ask.side else CONTINUATION if ask.resume_turn_id else ask.source,
+                source="panel" if ask.side else CONTINUATION if ask.resume_turn_id else "side" if ask.passed_on else ask.source,
                 source_turn_id=ask.source_turn_id,
                 member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 attachments=[a.metadata() for a in ask.attachments], quote=ask.quote,
@@ -217,8 +217,9 @@ class AgentInbox:
         rows = self.conn.execute("SELECT DISTINCT member_id,conversation_id,chat_id FROM agent_inbox WHERE state='queued'")
         return [lane(*row) for row in rows]
 
-    def cancel_scope(self, scope):
+    def cancel_scope(self, scope, *, passed_on=True):
         where, args = lane_sql(scope)
+        where += "" if passed_on else " AND NOT COALESCE(json_extract(payload_json,'$.passed_on'),0)"
         rows = self.conn.execute(
             f"SELECT * FROM agent_inbox WHERE {where} AND state IN ('queued','steering') ORDER BY seq", args,
         ).fetchall()

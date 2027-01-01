@@ -782,7 +782,12 @@ test("a side chat and its main conversation open what they said to each other on
   expect(lines).toEqual(["2 messages with Main conversation", "2 messages with Main conversation"]);
   expect(document.querySelectorAll(".side-chat .owner-message")).toHaveLength(1);
 
-  await arrive(turn(39, 3, { question: "Check the source.", source: "side", scope: "exchange", route: "exchange", text: "The published record." }));
+  await arrive(turn(39, 3, { question: "Check the source.", source: "side", status: "queued", text: "" }));
+  expect($('.tn[data-id="39"] .exchange-event').textContent).toContain("1 message with Side chat");
+  expect($('.tn[data-id="39"] .queued-actions')).toBeNull();
+  await arrive(turn(39, 3, { question: "Check the source.", source: "side", text: "The published record." }));
+  await vi.waitFor(() => expect($('.tn[data-id="39"] .ans')?.textContent).toContain("The published record."));
+  expect($('.tn[data-id="39"] [data-act="edit"]')).toBeNull();
   expect($('.tn[data-id="39"] .owner-message')).toBeNull();
   expect($('.tn[data-id="39"] .exchange-event').textContent).toBe("2 messages with Side chat");
   $('.tn[data-id="39"] [data-act="peer-chat"]').click(); await flush();

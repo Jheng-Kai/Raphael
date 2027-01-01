@@ -90,7 +90,7 @@ const bareExchange = (turn: AgentTurn): boolean => exchangeTurn(turn) && turn.st
   !turn.permissions?.length && !turn.connectors?.length && !turn.secrets?.length && !turn.computers?.length;
 
 export const exchangeTurn = (turn: AgentTurn): boolean =>
-  turn.scope === "exchange" || turn.route === "exchange" || ["member", "side", "main"].includes(sourceOf(turn));
+  turn.scope === "exchange" || turn.route === "exchange" || sourceOf(turn) === "member" || sourceOf(turn) === "main";
 
 export function startedTurns(turns: readonly AgentTurn[]): readonly AgentTurn[] {
   let first: AgentTurn | undefined;
@@ -102,7 +102,9 @@ export function startedTurns(turns: readonly AgentTurn[]): readonly AgentTurn[] 
   return first ? turns.map(turn => turn === first ? { ...turn, status: "running", read_id: Number.MAX_SAFE_INTEGER } : turn) : turns;
 }
 
-export const delegatedTurn = (turn: AgentTurn): boolean =>
+export const passedOnTurn = (turn: AgentTurn): boolean => sourceOf(turn) === "side" && !exchangeTurn(turn);
+
+export const delegatedTurn = (turn: AgentTurn): boolean => passedOnTurn(turn) ||
   (turn.route === "worker" || turn.route === "delegate") && turn.peer_id != null && turn.peer_id !== turn.member_id;
 
 export const ownerTurn = (turn: AgentTurn): boolean =>

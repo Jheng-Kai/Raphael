@@ -477,7 +477,7 @@ class MembersService:
         try:
             self._finish_run(turn_id)
             turn = self._history.get(turn_id)
-            if turn is not None and (turn.chat_id or turn.source == "side"):
+            if turn is not None and turn.chat_id:
                 if notice:
                     self._deliver_turn(turn)
                 return
@@ -533,8 +533,6 @@ class MembersService:
                 return
             kind = "needs_input"
             target = dict(chat_id=turn.chat_id, conversation_id=turn.conversation_id)
-        elif turn.source == "side" and kind != "needs_input":
-            return
         key = (turn.id, turn.created_at_ms, pending["id"] if target else kind)
         if kind is None or turn.id is None or key in self._delivered:
             return
