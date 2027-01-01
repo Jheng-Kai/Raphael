@@ -14,7 +14,7 @@ from raphael_core.protocol import RpcError
 from raphael_core.remote import Remote
 from .test_drafts import desk, plugins, sent
 from .test_local_commands import local_hub
-from .test_narration import chat, typed
+from .test_narration import chat, typed, use
 from .test_service import make_rig, until
 
 
@@ -226,3 +226,48 @@ async def test_phone_turn_shares_the_window_facts_then_keeps_only_the_outcome(ma
     closed, = await history()
     assert closed == dict(id=pending["id"], source="ask", state="denied", facts=pending["facts"], after_seq=pending["after_seq"])
     assert not host.execute.await_count
+
+
+@pytest.mark.parametrize("name, arguments, area", [
+    ("connection_tools", {"id": "notes", "tools": ["write_page"], "enabled": True}, "connections"),
+    ("connection_enable", {"id": "notes", "enabled": True}, "connections"),
+    ("member_command_save", {"member_id": 0, "name": "timetable", "template": "Check the departures. {input}"}, None),
+])
+async def test_an_approval_asked_in_the_window_waits_in_its_phone_conversation(
+        make_rig, client, conn, tmp_path, name, arguments, area):
+    from members.test_answering import Team, member
+    from raphael_core.management import publish
+
+    changed = []
+    team = Team(conn, tmp_path)
+    rig = make_rig(team=team.members, permissions=PermissionCards(conn),
+                   notify=lambda method, params: changed.append(params) if method == "agent.turn" else None)
+    team.members.register(rig.rpc)
+    rig.settings.set("action_mode", "ask")
+    reader = member(team, name="Reader")
+    client.chats = [chat("One moment.", use(*publish(name, arguments))), chat("Done.")]
+    remote = Remote(SimpleNamespace(agent=rig.service, _conn=conn, register=lambda *args: None, call=rig.call,
+                                    background=SimpleNamespace(_paused={})))
+    conversation = rig.service.conversations.main(reader.id)
+
+    async def latest():
+        result = await remote.call({"method": "agent.history.list", "peer": "one", "params": {
+            "member_id": reader.id, "conversation_id": conversation}})
+        return result["turns"][0]
+
+    try:
+        reply = await typed(rig, "Turn it on", member_id=reader.id)
+        assert changed[-1]["turn_id"] == reply["turn_id"]
+        confirm, turn = reply["confirm"], await latest()
+        if area:
+            assert turn["cards"] == [{"title_key": "cards.waiting", "params": {}, "open_computer": True,
+                                      "kind": "permission", "state": "pending", "area": area}]
+            assert "permissions" not in turn and "phone" not in confirm
+        else:
+            assert turn["permissions"] == [dict(confirm["phone"], facts=confirm["facts"])]
+            assert "cards" not in turn
+        await rig.call("agent.confirm", dict(id=confirm["id"], approved=False))
+        settled = await latest()
+        assert not any(card["state"] == "pending" for card in settled.get("cards", []) + settled.get("permissions", []))
+    finally:
+        await team.memory.aclose()

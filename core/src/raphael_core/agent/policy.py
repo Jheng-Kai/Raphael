@@ -212,6 +212,9 @@ class Confirmations:
         if pending and self._clock() - pending.created_at < pending.wait_s:
             return pending
 
+    def open_now(self) -> list[Pending]:
+        return [pending for identifier in self._pending if (pending := self.pending(identifier))]
+
     def resolve(self, confirm_id: object, approved: bool, digest: str | None = None) -> Resolution:
         self.sweep()
         if not isinstance(confirm_id, str):

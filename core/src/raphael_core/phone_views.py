@@ -203,6 +203,11 @@ def waiting_permissions(app):
             paused = background._paused[item["task_id"]]
             if card := phone_questions.background_card(item, paused, background._gate):
                 result.setdefault(paused.pending.turn_id, {})[item["id"]] = card
+    for pending in app.agent._confirmations.open_now():
+        card = app.agent._confirmation_cards.get(pending.id)
+        if card and card.context_only and card.state == "pending":
+            view = phone_questions.permission_view(card.view(), pending)
+            result.setdefault(card.turn_id, {})[card.id] = closed_permission(card.view()) if view.get("open_computer") else view
     return result
 
 
@@ -270,7 +275,7 @@ def closed_permission(card):
     return view
 
 
-def exchange_view(turn):
+def exchange_view(turn, live):
     view = phone_lines.receipt(turn)
     if not view.get("exchange"):
         return view
@@ -287,6 +292,7 @@ def exchange_view(turn):
         if item.get("state") == "pending" and item.get("id") != review or (
                 item.get("state") in ("allowed", "always", "denied", "expired") and item.get("after_seq") is not None):
             cards.append(closed_permission(item))
+    cards.extend(card for card in live.values() if card.get("open_computer"))
     if not held:
         cards.extend({**desktop("mail.title"), "kind": row["kind"]} for row in turn.get("drafts", ())
                      if row.get("mode") == "card" and row.get("kind") in ("email", "slack"))
@@ -298,8 +304,9 @@ def exchange_view(turn):
 
 
 def turn_view(turn, gate=None, pending=lambda _: None, waiting=None):
+    live = (waiting or {}).get(turn["id"], {})
     if turn.get("scope") == "exchange":
-        return exchange_view(turn)
+        return exchange_view(turn, live)
     result = pick(turn, "id member_id session_id conversation_id created_at_ms question status source "
                         "route quote peer_id steering queue_seq read_id version versions unfinished_cause")
     result.update(phone_lines.line_views(turn))
@@ -322,7 +329,6 @@ def turn_view(turn, gate=None, pending=lambda _: None, waiting=None):
         result["task"] = pick(task, "id state progress progress_at_ms member_id member_name")
         if task.get("state") in TASK_ENDS:
             result["task"].update(title(TASK_ENDS[task["state"]]))
-    live = (waiting or {}).get(turn["id"], {})
     held = turn.get("scope") != "room" and phone_lines.cards_held(turn)
     if phone_lines.waiting_at_card(turn) and turn.get("status") == "running":
         result["waiting_at_card"] = True
@@ -353,8 +359,11 @@ def turn_view(turn, gate=None, pending=lambda _: None, waiting=None):
             else:
                 destination = deferred if held and field == "drafts" else result
                 destination.setdefault(field, []).append(view)
-    if live:
-        result.setdefault("permissions", []).extend(live.values())
+    for card in live.values():
+        if card.get("open_computer"):
+            cards.append((card, False))
+        else:
+            result.setdefault("permissions", []).append(card)
     visible = [card for card, delayed in cards if not held or not delayed]
     if visible:
         result["cards"] = visible

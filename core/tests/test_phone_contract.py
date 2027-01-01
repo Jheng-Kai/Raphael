@@ -1400,6 +1400,10 @@ def test_exchange_cards_keep_only_public_headings_and_states():
     waiting = turn_view(dict(row, permissions=[dict(permission, state="pending", digest=private)]))
     assert private not in json.dumps(waiting)
     assert waiting["cards"][-1]["state"] == "pending"
+    stand_in = waiting["cards"][-1]
+    decision = dict(id=private, state="pending")
+    asked = turn_view(dict(row, permissions=[]), waiting={row["id"]: {"closed": stand_in, "open": decision}})
+    assert asked["cards"][-1] == stand_in and private not in json.dumps(asked)
 
 
 def test_an_unavailable_decision_cannot_copy_an_unknown_area_or_command():
