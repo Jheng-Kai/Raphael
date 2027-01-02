@@ -148,6 +148,24 @@ test("an answer too large for the snapshot is not kept, and only the newest read
   expect(Object.keys(localStorage).filter(key => key.includes(".conversations.list "))).toHaveLength(snapshot.SNAPSHOT_KEEP);
 });
 
+test("the kept copies leave room for typed words: the newest pages that fit together stay, and the small lists with them", async () => {
+  const store = quotaStorage(2_621_440);
+  vi.stubGlobal("localStorage", store);
+  try {
+    await newWindow();
+    const page = (id: number): object => ({ limit: 50, member_id: id });
+    snapshot.remember("rooms.list", {}, { rooms: [{ id: 3 }] });
+    for (const id of [1, 2, 3, 4]) snapshot.remember("agent.history.list", page(id), { turns: [{ id, text: "x".repeat(700_000) }] });
+    expect([1, 2, 3, 4].filter(id => snapshot.recall("agent.history.list", page(id)))).toEqual([3, 4]);
+    expect(snapshot.recall("rooms.list", {})).toEqual({ rooms: [{ id: 3 }] });
+    const { readDraftWords, writeDraftWords } = await import("./composer-drafts");
+    writeDraftWords("member:1:1", { text: "y".repeat(600_000) });
+    expect(readDraftWords("member:1:1")?.text).toHaveLength(600_000);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("after an update the next window still draws what the last version kept, before the core answers", async () => {
   await api.membersList("en");
   await api.agentHistoryList({ limit: 50, member_id: 1 });

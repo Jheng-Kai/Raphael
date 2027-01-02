@@ -11,6 +11,7 @@ export const removedDraft = (key: string): boolean => removed.has(draftOwner(key
 const OWNER = "raphael.owner-profile";
 export const SNAPSHOT_LIMIT = 800_000;
 export const SNAPSHOT_KEEP = 24;
+export const SNAPSHOT_TOTAL = 2_000_000;
 const READS = new Set(["members.list", "rooms.list", "conversations.list", "agent.history.list"]);
 const PAGED = ["after_id", "before_id", "around_id", "turn_ids"];
 
@@ -176,14 +177,18 @@ export function remember(method: string, params: object, answer: unknown): void 
   if (text !== undefined && text.length > SNAPSHOT_LIMIT && method === "agent.history.list") {
     try { text = newestTurnsThatFit(answer); } catch { text = undefined; }
   }
-  const index = readIndex(store).filter(other => other !== key);
+  let index = readIndex(store).filter(other => other !== key);
   if (text === undefined || text.length > SNAPSHOT_LIMIT) {
     store.removeItem(key);
     put(store, INDEX, JSON.stringify(index));
     return;
   }
-  index.unshift(key);
-  for (const old of index.splice(SNAPSHOT_KEEP)) store.removeItem(old);
+  let room = SNAPSHOT_TOTAL - text.length;
+  index = [key, ...index.filter((other, place) => {
+    const size = store.getItem(other)?.length ?? 0, stays = place + 1 < SNAPSHOT_KEEP && size <= room;
+    if (stays) room -= size; else store.removeItem(other);
+    return stays;
+  })];
   while (!put(store, key, text)) {
     const old = index.length > 1 ? index.pop() : undefined;
     if (old === undefined) { index.shift(); break; }

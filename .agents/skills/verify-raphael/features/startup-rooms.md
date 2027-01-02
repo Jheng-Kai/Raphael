@@ -55,7 +55,8 @@ answers the roster, the rooms, a member's conversations and a conversation's new
 page from `startup-snapshot.ts` (local storage under `SNAPSHOT_FORMAT`, not the app's
 version, so the first window after an update draws the last view too; the first window of this
 format moves what an older app kept under its version, in that app's order, freeing each old entry
-before writing its new one; no pictures, 24 newest, 800,000 characters each, a larger newest page
+before writing its new one; no pictures, 24 newest, 800,000 characters each and 2,000,000 together,
+so typed words and settings always find room; a larger newest page
 keeping its newest turns that fit and marked `trimmed`, so the page still reads earlier turns from
 the core) until the first
 answer of any core call or a CoreReady; the core
