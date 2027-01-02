@@ -12,7 +12,7 @@ import { handoffGroupHTML } from "./handoff-line";
 import { reactionRowHTML, withReactions } from "./message-metadata";
 import { showsMailCard, mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
 import { pageCardsHTML } from "./page-card";
-import { showsOwnerQuestion, waitsForYes, ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions, standsLast } from "./permission-card";
+import { showsOwnerQuestion, waitsForYes, ownerQuestionsHTML, permissionCardsHTML, settledByMessage, answeredCards, settledQuestions, withCards, standsLast } from "./permission-card";
 import { chatCardsHTML } from "./chat-cards";
 import { feedCardsHTML, type ProposalOf, type TaskStateOf } from "./proactive-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
@@ -932,7 +932,7 @@ function turnReplies(turn: AgentTurn) {
   return { ordered, replies, said, lastReply };
 }
 
-function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart, mentions: readonly MentionTarget[] = [], held = false, memberName?: string): string {
+function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, cardsHTML: (turn: AgentTurn) => string, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart, mentions: readonly MentionTarget[] = [], held = false, memberName?: string): string {
   const { ordered, replies, said, lastReply } = turnReplies(turn);
   const until = part?.until, ends = until === undefined;
   const work = ends ? workSectionHTML(turn, state, query, waitingForOwner) : "";
@@ -941,7 +941,7 @@ function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, 
     const arrival = turnLineArrival(turn, line);
     return (part?.from === undefined || arrival >= part.from) && (until === undefined || arrival < until);
   };
-  const asked = settledQuestions(turn, inStretch, replies.filter(reply => inStretch(reply) && said.get(reply.seq)), memberName);
+  const asked = settledQuestions(turn, inStretch, replies.filter(reply => inStretch(reply) && said.get(reply.seq)), memberName, cardsHTML);
   const inline = publicEventsHTML(turn, "inline");
   const files: SentMedia[] = [];
   const filesHere = (): string => sentMediaHTML(files.splice(0));
@@ -1078,14 +1078,17 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const held = !state.cardsShown.has(asRun);
   const carded: AgentTurn = held ? { ...turn, connectors: turn.connectors?.filter(card => !card.suggested), connection_proposals: [], pairings: [], templates: [], drafts: [], pages: [] } : turn;
   const name = turnDoer(turn) ? look.memberName?.(turnDoer(turn)) : raphaelName();
-  const connections = (cancel = false) => connectorCardsHTML(carded) + mcpProposalsHTML(carded) +
-    secretCardsHTML(turn, cancel) + chatCardsHTML(carded) + computerCardsHTML(turn);
-  const actions = () => permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) +
+  const waited = answeredCards(turn);
+  const later = waited.size ? withCards(carded, card => !waited.has(card)) : carded;
+  const services = (from: AgentTurn, cancel = false) => connectorCardsHTML(from) + mcpProposalsHTML(from) + secretCardsHTML(from, cancel);
+  const inPlace = (from: AgentTurn) => services(from) + mailCardsHTML(from, look);
+  const connections = (from: AgentTurn, cancel = false) => services(from, cancel) + chatCardsHTML(from) + computerCardsHTML(from);
+  const actions = (from: AgentTurn) => permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(from, look) + pageCardsHTML(from) +
     (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalOf, look.cardTurn)) + ownerQuestionsHTML(turn, false, look.cardsStand);
   const question = turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "";
   if (handed) {
-    const cards = ownerQuestionsHTML(turn, true, look.cardsStand) + connections() +
-      settledQuestions(turn, () => false, [], name)(Infinity) + actions() + question;
+    const cards = ownerQuestionsHTML(turn, true, look.cardsStand) + connections(carded) +
+      settledQuestions(turn, () => false, [], name)(Infinity) + actions(carded) + question;
     return `<li class="tn" data-id="${id}" data-status="${esc(turn.status)}"${live ? ' data-live="true"' : ""}>` + receivedLineHTML(turn, look) +
       (cards ? `<div class="ra"><div class="ra-body">${cards}</div></div>` : "") + `</li>`;
   }
@@ -1125,18 +1128,18 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   if (part?.owner === "question") return head ? line(" is-owner-only", head) : "";
   const stepLine = turn.task_step && part?.from === undefined ? routineLineHTML(turn, undefined, look) : "";
   if (!ends) {
-    const stretch = hasMsgs ? turnMessagesHTML(turn, state, query, regenerate, "", waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, false, name) : "";
+    const stretch = hasMsgs || waited.size ? turnMessagesHTML(turn, state, query, regenerate, inPlace, "", waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, false, name) : "";
     if (!stretch && !head) return "";
     return line(stretch ? "" : " is-owner-only", head + (stretch ? `<div class="ra"><div class="ra-body">${stepLine}${stretch}</div></div>` : ""));
   }
   const answered = turn.route === "owner_input" || turn.status === "queued" ? null : [
-    stepLine + (hasMsgs || turn.permissions?.some(card => card.after_seq !== undefined)
-      ? turnMessagesHTML(turn, state, query, regenerate, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, held, name)
+    stepLine + (hasMsgs || waited.size || turn.permissions?.some(card => card.after_seq !== undefined)
+      ? turnMessagesHTML(turn, state, query, regenerate, inPlace, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, held, name)
       : ownerQuestionsHTML(turn, true, look.cardsStand) + textAnswer + workSectionHTML(turn, state, query, waitingForOwner)) +
     (turn.id === look.nextStepTurnId && turn.status === "done" ? nextStepHTML(turn) : "") +
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
-    connections(secretCancel),
-    actions() + unfinished + question +
+    connections(later, secretCancel),
+    actions(later) + unfinished + question +
     (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words", turn.task_step?.member_id) : "") + (look.readOnlyTail ?? ""),
   ] as const;
   const silent = !answered || !answered.join("");

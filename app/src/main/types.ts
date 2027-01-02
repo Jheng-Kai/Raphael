@@ -353,7 +353,7 @@ export interface ProactiveOverview {
 export interface OwnerQuestion {
   after_turn_id?: number;
   after_message_seq?: number;
-  id: string; task_id: number; turn_id: number; member_id: number; kind: string; card_id: string;
+  id: string; task_id: number; turn_id: number; member_id: number; kind: string; card_id: string; card_ids?: string[];
   question: string; options: string[]; free_text: boolean; state: "asked" | "answered" | "cancelled";
   subtitle?: string; descriptions?: string[]; multiple?: boolean; skip?: boolean;
   result: { state: string; answer?: string | string[]; skipped?: boolean; by?: string; by_member?: number; said?: string } | null;

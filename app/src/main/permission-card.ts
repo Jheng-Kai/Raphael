@@ -78,15 +78,34 @@ export function permissionCardsHTML(turn: AgentTurn, answerable: (id: string) =>
     permissionCardHTML(card, answerable(card.id), memberName)).join("") + reportPermissions(turn, memberName);
 }
 
-export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuestion) => boolean, replies: readonly { seq: number; at_ms: number }[], memberName?: string): (beforeSeq: number) => string {
+const WAITED_CARDS = ["secrets", "connectors", "drafts", "connection_proposals"] as const;
+
+const ownCard = (question: OwnerQuestion): boolean => question.kind === "ask_owner" || question.kind === "show_page";
+
+const cardIds = (question: OwnerQuestion): readonly string[] => question.card_ids ?? [question.card_id];
+
+export const answeredCards = (turn: AgentTurn): Set<string> => new Set((turn.owner_questions ?? [])
+  .filter(question => question.state !== "asked" && !ownCard(question)).flatMap(cardIds).filter(id => drawsCard(turn, id)));
+
+export function withCards(turn: AgentTurn, keep: (id: string) => boolean): AgentTurn {
+  const kept = { ...turn };
+  for (const kind of WAITED_CARDS) if (turn[kind]) Object.assign(kept, { [kind]: turn[kind].filter(card => keep(card.id)) });
+  return kept;
+}
+
+export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuestion) => boolean, replies: readonly { seq: number; at_ms: number }[], memberName?: string,
+  cardsHTML: (turn: AgentTurn) => string = () => ""): (beforeSeq: number) => string {
   const quiet = stoppedTurn(turn);
   const resolved = (turn.permissions ?? []).filter(card => card.after_seq !== undefined && !waitsForYes(card) && card.state !== "cancelled");
   const pending = turnQuestionOrder((turn.owner_questions ?? [])
-    .filter(question => within(question) && question.state !== "asked" && (question.kind === "ask_owner" || question.kind === "show_page")), replies);
+    .filter(question => within(question) && question.state !== "asked" && (ownCard(question) || cardIds(question).some(id => drawsCard(turn, id)))), replies);
   return beforeSeq => {
     const due: string[] = [];
     while (resolved.length && resolved[0]!.after_seq! < beforeSeq) due.push(permissionCardHTML(resolved.shift()!, false, memberName));
-    while (pending.length && pending[0]!.before <= beforeSeq) due.push(ownerQuestionHTML(pending.shift()!.question, quiet));
+    while (pending.length && pending[0]!.before <= beforeSeq) {
+      const { question } = pending.shift()!;
+      due.push(ownCard(question) ? ownerQuestionHTML(question, quiet) : cardsHTML(withCards(turn, id => cardIds(question).includes(id))));
+    }
     return due.join("");
   };
 }
@@ -148,13 +167,13 @@ const drawsCard = (turn: AgentTurn, id: string): boolean =>
   [...turn.secrets ?? [], ...turn.connectors ?? [], ...turn.drafts ?? [], ...turn.connection_proposals ?? []].some(card => card.id === id);
 
 export const showsOwnerQuestion = (turn: AgentTurn, question: OwnerQuestion): boolean =>
-  question.kind === "ask_owner" || question.kind === "show_page" ? !settledByMessage(question)
+  ownCard(question) ? !settledByMessage(question)
     : question.state === "asked" && !drawsCard(turn, question.card_id);
 
 export const standsLast = (question: OwnerQuestion): boolean => question.state === "asked" && question.kind === "ask_owner";
 
 export const ownerQuestionsHTML = (turn: AgentTurn, settled?: boolean, apart = false): string => (turn.owner_questions ?? [])
   .filter(question => !(apart && standsLast(question)) && (settled === undefined || (question.state !== "asked") === settled) && showsOwnerQuestion(turn, question)).map(question =>
-  question.kind === "ask_owner" || question.kind === "show_page" ? ownerQuestionHTML(question, stoppedTurn(turn)) :
+  ownCard(question) ? ownerQuestionHTML(question, stoppedTurn(turn)) :
     `<div class="cc-actions" data-owner-question="${esc(question.id)}">` +
       btn(esc(t("common.cancel")), "sm", ' data-owner-answer="cancel"') + `<div role="alert" hidden></div></div>`).join("");
