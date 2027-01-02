@@ -64,7 +64,7 @@ import { createProactive } from "../proactive";
 import { livePlan, outHTML, planHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
-import { TYPED, VOICE, exchangeTurn, newestMatch, oldestId, sourceOf, startedTurns, threadItems, threadOrder, visibleTurn, waitingTurn } from "../conversation";
+import { TYPED, VOICE, exchangeTurn, newestMatch, oldestId, sourceOf, startedTurns, threadItems, threadOrder, visibleTurn } from "../conversation";
 import { carryCardInputs, mountConversationCardActions } from "../conversation-card-actions";
 import { carryMoved } from "../typed-carry";
 import { mountPages } from "../page-card";
