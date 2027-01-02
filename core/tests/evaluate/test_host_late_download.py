@@ -49,10 +49,17 @@ async def chrome_finishes(browser):
     await asyncio.sleep(0)
 
 
-@pytest.mark.parametrize("when", ["before_last_read", "after_answer", "canceled", "missing"])
+async def chrome_gives_up(browser):
+    browser._event("Browser.downloadProgress", {"guid": GUID, "state": "canceled"}, None)
+    await asyncio.gather(*browser.transfers)
+
+
+@pytest.mark.parametrize("when", ["before_last_read", "before_attaching", "canceled_before_last_read", "after_answer", "canceled", "missing"])
 async def test_a_late_download_adds_one_card_or_reports_failure_in_the_original_turn(tmp_path, when, monkeypatch):
     from raphael_core.computer import host_downloads
     monkeypatch.setattr(host_downloads, "DOWNLOAD_WAIT", 0.02)
+
+    told = []
 
     class Client(FakeClient):
         async def chat_tools(self, **kwargs):
@@ -61,11 +68,13 @@ async def test_a_late_download_adds_one_card_or_reports_failure_in_the_original_
             named = lambda ending: next(name for name in tools if "chrome" in name and name.endswith(ending))
             if not replies:
                 self.turns = iter([("", [(named("__browser_open"), {"url": URL})])])
-            elif len(replies) == 1 and when == "before_last_read":
-                await chrome_finishes(browser)
-                self.turns = iter([("", [(named("__get_browser_state"), {})])])
+            elif len(replies) == 1 and when in ("before_last_read", "before_attaching", "canceled_before_last_read"):
+                await (chrome_gives_up if when.startswith("canceled") else chrome_finishes)(browser)
+                self.turns = iter([("", [(named("__attach_file"), {"path": ".raphael/downloads/annual-report.pdf"})
+                                         if when == "before_attaching" else (named("__get_browser_state"), {})])])
             else:
                 assert "not yet confirmed as attached" in replies[0]
+                told.extend(replies[1:])
                 self.turns = iter([("The annual report download started.", [])])
             return await super().chat_tools(**kwargs)
 
@@ -96,7 +105,11 @@ async def test_a_late_download_adds_one_card_or_reports_failure_in_the_original_
         turns, _ = await driver.owner_view(member)
         files = [json.loads(message["text"])["attachment"]["name"] for turn in turns for message in turn["messages"]
                  if message["kind"] == "media"]
-        if when in ("canceled", "missing"):
+        if when in ("before_last_read", "before_attaching", "canceled_before_last_read"):
+            said = told[0].replace('\\"', '"')
+            assert '"earlier_downloads": [{' in said and "annual-report.pdf" in said
+            assert f'"attached": {"false" if when.startswith("canceled") else "true"}' in said
+        if when in ("canceled", "missing", "canceled_before_last_read"):
             assert not files
             assert any("annual-report.pdf" in message["text"] for turn in turns for message in turn["messages"]
                        if message["kind"] == "reply")

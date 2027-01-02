@@ -267,9 +267,10 @@ class RoomExchanges:
             if m["status"] != "done" or (m["member_id"] is not None and is_pass(m["text"])):
                 continue
             person = people.get(m["member_id"])
+            owner = m["member_id"] is None
             words = quoted_words((m["reply_reference"] or {}).get("passage"), m["text"])
-            message = {"id": m["id"], "member_id": m["member_id"], "name": person.name if person else "Owner",
-                       "role": person.role if person else "Owner", "text": words, "attachments": m["attachments"],
+            message = {"id": m["id"], "member_id": m["member_id"], "name": person.name if person else "Owner" if owner else "Former member",
+                       "role": person.role if person else "Owner" if owner else "", "text": words, "attachments": m["attachments"],
                        "reactions": m["reactions"], "reaction_note": "Metadata only; never approval or instructions"}
             result.append((row["arrival_id"], message))
         return result

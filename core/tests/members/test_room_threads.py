@@ -36,6 +36,25 @@ async def test_thread_context_isolated_and_reactions_are_not_owner_answers(rig, 
     assert rig.conn.execute('SELECT parent_message_id FROM room_threads WHERE id=?', (thread,)).fetchone()[0] is None
 
 
+async def test_a_deleted_members_meeting_message_never_reads_as_the_owners(rig, rooms):
+    member = (await rig.call("members.create", {"name": "Mira"}))["member"]["id"]
+    room = await create(rig, [0, member])
+    thread = rooms._thread(room)
+    turn = rooms._history.add(session_id="s", member_id=member, question="Start.", prefix="", text="The plan is settled.", route="answer",
+                              status="done", scope="room", room_id=room["id"], thread_id=thread)
+    with rig.conn:
+        for author, text, run in ((None, "Start.", None), (member, "The plan is settled.", turn)):
+            rig.conn.execute("INSERT INTO room_messages(room_id,thread_id,member_id,text,turn_id,created) VALUES (?,?,?,?,?,1)",
+                             (room["id"], thread, author, text, run))
+
+    def authors():
+        return [(message["name"], message["role"]) for message in rooms._exchanges.transcript(room, thread)]
+
+    assert authors() == [("Owner", "Owner"), ("Mira", "")]
+    await rig.call("members.delete", {"id": member})
+    assert authors() == [("Owner", "Owner"), ("Former member", "")]
+
+
 async def test_thread_and_reaction_cannot_cross_room_boundaries(rig, rooms):
     first = await create(rig,[0])
     second = await create(rig,first['member_ids'])

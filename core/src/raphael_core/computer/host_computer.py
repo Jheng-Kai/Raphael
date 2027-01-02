@@ -76,6 +76,8 @@ HOST_TAKEOVER = {**TAKEOVER["parameters"], "properties": {
 }}
 HOST_CONTRACT = ("Raphael Chrome runs on this computer in the background. Its shared profile keeps members' sign-ins, "
                  "separately from Docker. It can browse and use work files. ")
+ARRIVED = ("These finished after an earlier step. A file marked attached is already in this conversation: read it by its id, and "
+           "do not attach or download it again. Report any failed download.")
 WORDS = {
     "chrome_missing": "Raphael Chrome is unavailable because Google Chrome is not installed.",
     "chrome_start_failed": "Raphael Chrome could not start.",
@@ -126,6 +128,7 @@ class HostComputerTools:
         self.browser.late_download = self.late_download
         self.cards = None
         self.payment_tabs = {}
+        self.arrived = {}
         self.catalog, self.routes = {}, {}
         self.active = Counter()
         self.files = OwnerFileTools(vm.settings, DataFloor(conn))
@@ -261,7 +264,12 @@ class HostComputerTools:
             with attachment_access(batch.scope, batch.turn_id):
                 file, = await self.attach_downloads([result])
             cards.download_finished(member, batch, file)
+            self.arrived.setdefault((member, batch.scope), []).append((result, file))
         return True
+
+    def arrivals(self, member):
+        files = [file for _, file in self.arrived.pop((member, active_scope()), ())]
+        return {"earlier_downloads": files, "earlier_downloads_note": ARRIVED} if files else {}
 
     async def attach_downloads(self, placed):
         told = []
@@ -290,7 +298,7 @@ class HostComputerTools:
 
     def work_file(self, key, arguments):
         route = self.routes.get(key)
-        if route is None or route[1].name not in READS | WRITES:
+        if route is None or route[1].name not in READS | WRITES | {"attach_file"}:
             return False
         member, tool = route
         if any(field not in tool.schema.get("properties", {}) for field in arguments):
@@ -440,6 +448,8 @@ class HostComputerTools:
                 path = self.path(member, arguments["path"])
                 if not self.inside_work(path, member) or self.private_path(path, member) or kept_place(str(path)):
                     return PluginResult(False, "file_unavailable")
+                if any(placed == path and file["attached"] for placed, file in self.arrived.get((member, active_scope()), ())):
+                    return PluginResult(True, text=json.dumps(self.arrivals(member), ensure_ascii=False))
                 saved = await attach_local(self.attachments, path, {"member": member, "path": str(path)})
             except (OSError, RpcError, ValueError, VmError):
                 return PluginResult(False, "file_unavailable")
@@ -528,6 +538,7 @@ class HostComputerTools:
                                 note="Only files marked attached are in the conversation. Report any failed download.")
             if batch.pending:
                 data = {**data, "download_pending": True}
+            data = {**data, **self.arrivals(member)}
             batch.ready.clear()
             return PluginResult(True, "tab_closed" if data.get("status") == "tab_closed" else None,
                                 text=json.dumps(data, ensure_ascii=False), blocks=blocks)

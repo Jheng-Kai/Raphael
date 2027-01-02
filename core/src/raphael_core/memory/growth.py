@@ -135,11 +135,12 @@ class Growth:
     def session_read(self, member_id, identifier, offset=0, *, private=True):
         if type(offset) is not int or offset < 0:
             return ToolResult("session_read", False, None, "bad_arguments")
-        from .recall_index import read_source
+        from .recall_index import read_source, room_speaker
         source = read_source(self._conn, member_id, identifier, private=private)
         if source:
             body, external = source
-            result = {"id": identifier, "text": body[offset:offset + RECALL_CHARS], "more": len(body) > offset + RECALL_CHARS}
+            result = {"id": identifier, **(room_speaker(self._conn, identifier) if identifier.startswith("room:") else {}),
+                      "text": body[offset:offset + RECALL_CHARS], "more": len(body) > offset + RECALL_CHARS}
             return ToolResult("session_read", True, result, untrusted=external or self._source_untrusted(identifier, body))
         return ToolResult("session_read", False, None, "not_found")
 

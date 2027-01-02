@@ -27,6 +27,30 @@ MOVES: dict[str, tuple[str, ...]] = {
     "expired": (),
 }
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+PURPOSE_CHARS = 120
+
+
+def refusal(*, key=None, purpose=None, site=None) -> str:
+    from ..computer.logins import origin
+    from ..computer.vault_entries import KEY_REFUSED, KEY_REFUSED_PREFIXES, key_name_ok, no_secret_name
+    if site is not None:
+        try:
+            origin(site)
+        except ValueError:
+            return "Give the full address of the site's sign-in page, beginning with https://, and call request_secret again."
+    if key is None:
+        return ""
+    if no_secret_name(key):
+        return (f"{key} names a value that is no secret, such as a user name, an e-mail or a site: ask the owner for it in "
+                "this conversation, then pass it to the program yourself. "
+                "request_secret is for secret values only: a password, a token or an API key.")
+    if not key_name_ok(key):
+        return (f"{key[:64]} cannot name a saved key. A name holds only letters, digits and underscores, at most 64, and begins with no digit. "
+                f"These are reserved: {', '.join(sorted(KEY_REFUSED))}, and every name that begins with {', '.join(KEY_REFUSED_PREFIXES)}. "
+                "Choose another name and call request_secret again.")
+    if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > PURPOSE_CHARS or _CONTROL.search(purpose):
+        return f"Say in purpose what the key is for, in one line of at most {PURPOSE_CHARS} characters, and call request_secret again."
+    return ""
 _COLUMNS = ("id, turn_id, member_id, conversation_id, server_id, kind, secret, name, language, state, error,"
             " attempts, done, created_at_ms, expires_at_ms, resumed_at_ms")
 
@@ -239,13 +263,10 @@ class SecretCards:
             server_id=reference, kind="login", secret="login", name=site, language=language, done=done)]
 
     def show_key(self, *, turn_id, member_id, conversation_id, name, purpose, language, replace=False, done=()):
-        from ..computer.vault_entries import key_name_ok
         if self.logins is None or not hasattr(self.logins, "put_key"):
             raise LookupError("key")
-        if not key_name_ok(name):
-            raise ValueError("bad key name")
-        if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 120 or _CONTROL.search(purpose):
-            raise ValueError("bad key purpose")
+        if reason := refusal(key=name, purpose=purpose):
+            raise ValueError(reason)
         if not replace and self.logins.has_key(name):
             return None
         return self.store.open(turn_id=turn_id, member_id=member_id, conversation_id=conversation_id, server_id=name, kind="key",

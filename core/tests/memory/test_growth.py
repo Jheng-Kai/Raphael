@@ -139,6 +139,28 @@ async def test_room_search_and_read_recheck_membership(growing, conn):
     assert not events
 
 
+@pytest.mark.parametrize("author,name", [(None, "Owner"), (0, "Raphael"), (2, "Mira"), (9, "Former member")])
+async def test_a_meeting_message_found_later_names_who_wrote_it(growing, conn, author, name):
+    memory, _ = growing
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO members(id,name,position,created_at_ms) VALUES (2,'Mira',1,1)")
+        room = conn.execute("INSERT INTO rooms(name,created) VALUES ('Review',0)").lastrowid
+        conn.execute("INSERT INTO room_members(room_id,member_id) VALUES (?,2)", (room,))
+        identifier = conn.execute("INSERT INTO room_messages(room_id,member_id,text,created) VALUES (?,?,'The amber plan is settled.',0)",
+                                  (room, author)).lastrowid
+    [hit] = memory.session_search(2, "amber").data["hits"]
+    assert hit["id"] == f"room:{identifier}" and hit["from"] == name
+    assert memory.session_read(2, hit["id"]).data["from"] == name
+
+
+@pytest.mark.parametrize("source,asker", [("app", "Owner"), ("alarm", "Assistant"), ("routine", "Routine"), ("side", "Side chat")])
+async def test_a_past_turn_names_who_asked_for_it(growing, history, source, asker):
+    memory, _ = growing
+    turn = history.add(session_id="s", member_id=2, question="Check the amber gate", prefix="", text="Open.", route="answer", status="done",
+                       source=source)
+    assert memory.session_read(2, f"turn:{turn}").data["text"].startswith(f"{asker}: Check the amber gate\nAssistant: Open.")
+
+
 async def test_room_index_tracks_message_moves_edits_and_deletion(growing, conn):
     memory, _ = growing
     with conn:

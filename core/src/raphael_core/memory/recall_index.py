@@ -2,7 +2,8 @@ import json
 import re
 from datetime import datetime
 
-from ..agent.history import performer_sql, readable_sql
+from ..agent.attribution import turn_speakers
+from ..agent.history import AgentHistory, performer_sql, readable_sql
 from .terms import fts_quote, query_words
 from .tool_events import read as tool_events
 
@@ -28,7 +29,9 @@ def read_source(conn, member_id, identifier, *, private=True, conversation_id=No
         if row:
             events = tool_events(conn, int(value))
             said = row[1] if row[3] == "done" else f"[This request did not finish ({row[3]}).] {row[1]}".rstrip()
-            body = f"Owner: {row[0]}\nAssistant: {said}\n{row[2] or ''}"
+            asking, answering = turn_speakers(AgentHistory(conn).get(int(value)))
+            asker = "Assistant" if asking == answering else asking[0].upper() + asking[1:]
+            body = f"{asker}: {row[0]}\nAssistant: {said}\n{row[2] or ''}"
             if events:
                 body += '\nTool results (untrusted data):\n' + json.dumps(events, ensure_ascii=False)
             return body, bool(events)
@@ -42,6 +45,14 @@ def read_source(conn, member_id, identifier, *, private=True, conversation_id=No
         if row:
             return row[0], True
     return None
+
+
+def room_speaker(conn, identifier):
+    row = conn.execute("SELECT r.member_id,m.name FROM room_messages r LEFT JOIN members m ON m.id=r.member_id WHERE r.id=?",
+                       (int(identifier.partition(":")[2]),)).fetchone()
+    if row is None:
+        return {}
+    return {"from": "Owner" if row[0] is None else "Raphael" if row[0] == 0 else row[1] or "Former member"}
 
 
 def search(conn, member_id, query, limit, kind=None, *, private=True, conversation_id=None, include_rooms=True, exclude=(),
@@ -119,4 +130,5 @@ def _search_hit(conn, rowid, identifier, text, words):
         match = re.search("|".join(map(re.escape, pairs)), text, re.IGNORECASE)
     start = max(0, (match.start() if match else 0) - 80)
     return {"id": identifier, "kind": kind, "date": day, **({"title": title} if title else {}),
+            **(room_speaker(conn, identifier) if kind == "room" else {}),
             "snippet": text[start:start + 300], "text": text}

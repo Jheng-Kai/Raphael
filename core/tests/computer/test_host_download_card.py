@@ -64,6 +64,24 @@ async def test_download_stays_in_the_conversation_that_started_it(tmp_path, conn
         store.owned_path(file["id"], "conversation:2")
 
 
+async def test_a_member_hears_once_of_a_download_that_arrived_late_and_can_attach_it_again_later(tmp_path, conn, monkeypatch):
+    tools, store, project = await downloaded(tmp_path, conn, monkeypatch, scope="conversation:1")
+    tools.folders = lambda member: [project, project / "team"]
+    path = project / ".raphael" / "downloads" / "report.txt"
+    with attachment_access("conversation:1", "source"):
+        file, = await tools.attach_downloads([path])
+        tools.browser.take_downloads(1, "conversation:1")
+        tools.arrived[1, "conversation:1"] = [(path, file)]
+        with attachment_access("conversation:2", "foreign"):
+            assert "earlier_downloads" not in json.loads((await host_call(tools, "get_browser_state", {})).text)
+        first = json.loads((await host_call(tools, "attach_file", {"path": str(path)})).text)
+        assert first["earlier_downloads"] == [file] and "attachment" not in first
+        assert not any(word in first["earlier_downloads_note"].lower() for word in INTERNAL)
+        assert "earlier_downloads" not in json.loads((await host_call(tools, "get_browser_state", {})).text)
+        again = json.loads((await host_call(tools, "attach_file", {"path": str(path)})).text)
+    assert again["attachment"]["name"] == "report.txt" and store.owned_path(again["attachment"]["id"], "conversation:1")
+
+
 async def test_a_download_comes_back_as_an_attached_file_with_no_path(tmp_path, conn, monkeypatch):
     tools, store, project = await downloaded(tmp_path, conn, monkeypatch)
     result = await host_call(tools, "get_browser_state", {})

@@ -173,6 +173,19 @@ async def test_a_value_that_is_no_secret_gets_no_key_card_and_the_member_is_told
     assert shown["card"] == "shown" and rows(driver, "secret_cards") == 1
 
 
+@pytest.mark.parametrize("arguments,reason", [
+    ({"key": "RAPHAEL_TEST_KEY", "purpose": "the trial"}, "RAPHAEL_"), ({"key": "PATH", "purpose": "the trial"}, "PATH"),
+    ({"key": "2ND_TOKEN", "purpose": "the trial"}, "digit"), ({"key": "MY TOKEN", "purpose": "the trial"}, "letters"),
+    ({"key": "JIRA_API_TOKEN"}, "purpose"), ({"key": "JIRA_API_TOKEN", "purpose": "a\nb"}, "one line"),
+    ({"key": "JIRA_API_TOKEN", "purpose": "x" * 121}, "120"),
+    ({"site": "login.example.com"}, "https://")])
+async def test_a_refused_key_or_site_tells_the_member_why_and_what_to_send(driver, arguments, reason):
+    ask = ask_of(driver)
+    shown = driver.app.agent._show_secret(ask, arguments)
+    assert shown["card"] == "not_shown" and reason in shown["note"] and "request_secret again" in shown["note"]
+    assert rows(driver, "secret_cards") == 0 and ask.waiting_secrets == []
+
+
 async def test_a_managed_connection_gets_no_secret_card(driver):
     driver.app.integrations._config.add(ServerConfig("google", "Google (private)", "http", url="https://example.invalid/mcp",
                                                     managed_by="google", headers=["x-api-key"]))
@@ -326,11 +339,10 @@ async def test_a_card_for_a_key_in_the_members_computer_names_a_variable_and_nev
 
 
 @pytest.mark.parametrize("arguments", [
-    {"key": "PATH", "purpose": "x"}, {"key": "bad name", "purpose": "x"}, {"key": "OK_KEY"}, {"key": "OK_KEY", "purpose": "a\nb"},
     {"key": "OK_KEY", "purpose": "x", "connection": SERVER_NAME}, {"key": "OK_KEY", "purpose": "x", "site": "https://example.com"}, {"key": 5},
     {"connection": SERVER_NAME, "replace": True}, {"key": "OK_KEY", "purpose": "x", "replace": "true"},
 ])
-async def test_a_key_card_asks_for_exactly_one_thing_by_a_valid_name(driver, arguments):
+async def test_a_key_card_asks_for_exactly_one_thing(driver, arguments):
     ask = ask_of(driver)
     with pytest.raises((HarnessToolError, ValueError)):
         driver.app.agent._show_secret(ask, arguments)

@@ -321,6 +321,9 @@ async def test_host_writes_use_work_roots_and_need_an_explicit_yes_elsewhere(tmp
     floor.work_file = tools.work_file
     assert floor.access(key, {**args, "path": str(tools.folders(1)[0] / "notes.txt")}) is None
     assert floor.access(key, {**args, "path": str(tools.browser.profile / "Preferences")}) == "write"
+    attach = next(tool.key for tool in tools.offered(1) if tool.name == "attach_file")
+    assert floor.access(attach, {"path": ".raphael/downloads/report.pdf"}) is None
+    assert floor.access(attach, {"path": str(tools.browser.profile / "Preferences")}) == "write"
     outside = {"path": str(tmp_path / "other.txt"), "content": "approved"}
     assert tools.tier_for_call(key, outside) == Tier.T3 and tools.firm_for_call(key, outside)
     assert not tools.firm_for_call(key, args)
