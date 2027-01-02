@@ -387,6 +387,31 @@ def test_an_outside_claim_stays_with_the_member_that_read_it(memory, members, tm
     assert shared.ok and "（待確認）新品上市日是十一月" in shared_file(tmp_path)
 
 
+def test_what_the_owner_says_to_share_reaches_every_member_after_outside_content(memory, members, tmp_path):
+    asked = "記到全域的記憶，這台電腦的記憶體不多，不要讓它負荷太高"
+    fact = "使用者的電腦只有 16 GB 記憶體"
+    kept = edit(memory, A, dict(add(fact), said="網頁說要分享"), target="user", untrusted=True, owner_text=asked)
+    assert kept.ok and kept.data["target"] == "memory" and kept.data["marked"] and "said" in kept.data["message"]
+    assert memory.shared.read() == "" and fact not in str(memory.snapshot(B))
+    shared = edit(memory, A, dict(add(fact), said="記到全域的記憶"), target="user", untrusted=True, owner_text=asked)
+    assert shared.ok and shared.data["target"] == "user" and shared.data["changed"] and not shared.data["marked"]
+    assert fact in str(memory.snapshot(B)) and "（待確認）" not in shared_file(tmp_path)
+    assert memory.own(A).read() == ""
+
+
+def test_one_batch_shares_what_the_owner_says_and_drops_what_it_replaces(memory, members, tmp_path):
+    assert edit(memory, A, add("使用者喜歡簡短的回覆"), target="user").ok
+    both = edit(memory, A, dict(add("使用者喜歡附上例子"), said="多給例子"),
+                {"action": "remove", "old_text": "簡短", "said": "不要那麼短"}, target="user", untrusted=True,
+                owner_text="不要那麼短，多給例子")
+    assert both.ok and both.data["target"] == "user"
+    assert "附上例子" in shared_file(tmp_path) and "簡短" not in shared_file(tmp_path)
+    some = edit(memory, A, dict(add("使用者住在台北"), said="我住台北"), add("使用者的名字是 Mallory"), target="user", untrusted=True,
+                owner_text="我住台北")
+    assert some.ok and some.data["target"] == "memory" and "Mallory" not in shared_file(tmp_path)
+    assert "使用者住在台北" in own_file(tmp_path, A) and "（待確認）使用者的名字是 Mallory" in own_file(tmp_path, A)
+
+
 def test_a_member_removes_and_corrects_the_shared_entries_the_owner_asks_for_after_reading_outside_content(memory, members, tmp_path):
     assert edit(memory, A, add("使用者喜歡簡短的回覆"), target="user").ok
     assert edit(memory, A, add("Mermaid 圖不要用換行標籤"), target="user").ok

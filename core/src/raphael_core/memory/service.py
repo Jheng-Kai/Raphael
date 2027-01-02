@@ -317,11 +317,12 @@ class MemoryService(Growth):
         messages = (owner_text,) if isinstance(owner_text, str) else owner_text
         written_in = self._written_in(*messages, " ".join(content(op) for op in operations if isinstance(op, dict)))
         mark = self._mark(written_in) if untrusted else ""
-        redirected = target == "user" and untrusted and not share and any(added(op) for op in operations)
+        redirected = (target == "user" and untrusted and not share
+                      and any(added(op) and not owner_quote(op, owner_text, outside=True) for op in operations))
         if redirected and not all(added(op) for op in operations):
             return {"success": False, "kind": "bad_arguments",
-                    "error": ("After outside content, new entries stay in your own MEMORY.md while changes to USER.md "
-                              "apply there. Submit the additions and the changes as separate batches.")}
+                    "error": ("After outside content, new entries without the owner's words in said stay in your own MEMORY.md "
+                              "while changes to USER.md apply there. Submit the additions and the changes as separate batches.")}
         if target != "user" or redirected:
             said = self.shared.entries()
             fresh = [op for op in operations if not (added(op) and any(relation(content(op), entry) in ("same", "inside") for entry in said))]
@@ -330,7 +331,8 @@ class MemoryService(Growth):
                         "message": "USER.md already says this, so nothing was added.", "note": "This update is complete: do not repeat it."}
             result = own.apply(fresh, shared_sources=said, mark=mark, unattended=unattended, owner_text=owner_text)
             if redirected and result["success"] and result["changed"]:
-                result["message"] = "Saved in your own MEMORY.md because this turn read outside content."
+                result["message"] = ("Saved in your own MEMORY.md because this turn read outside content. If the owner said this "
+                                     "or asked you to share it, add it to USER.md again with their words in said.")
             return result
         told = told_stamp(self._told_name(member_id, written_in), self._today().isoformat())
         pending = [entry for entry in own.entries() if is_unconfirmed(entry)]

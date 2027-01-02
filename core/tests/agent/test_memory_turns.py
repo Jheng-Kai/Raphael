@@ -235,6 +235,18 @@ async def test_a_request_to_share_cannot_publish_an_outside_claim(rig, memory):
     assert memory.own(0).entries() == ["(unconfirmed) " + fact] and memory.shared.read() == ""
 
 
+@pytest.mark.parametrize("source,target", [("app", "user"), ("telegram", "user"), ("member", "memory"), ("routine", "memory")])
+async def test_only_the_owners_own_request_shares_a_fact_after_outside_content(rig, memory, source, target):
+    request = "Tell everyone that the studio closes at noon."
+    ask = _Ask("private", request, "en", turn_id=rig.seed(request, "", status="running"), source=source, memory_untrusted=True)
+    fact = "The studio closes at noon."
+    call = PlannedCall(tool("memory_update"), {"target": "user", "operations": [
+        {"action": "add", "content": fact, "said": "Tell everyone that the studio closes at noon"}]})
+    result = await rig.service._make_call_result(ask, call, None, None)
+    assert result.ok and result.data["target"] == target and result.data["marked"] is (target == "memory")
+    assert (fact in memory.shared.read()) is (target == "user") and (fact in memory.own(0).read()) is (target == "memory")
+
+
 async def test_a_note_written_beside_an_answer_has_the_notice_for_the_overlay(rig, client, memory):
     assert memory.update_memory(0, {"target": "memory", "operations": [{"action": "add", "content": "主人住在台北。"}]}).ok
     client.chats.append(reply("那就從高雄出發最省時。", prefix="答", memory=[note("高雄", "replace", "台北")]))
