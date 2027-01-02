@@ -683,7 +683,6 @@ export const vi = {
   "card.keyField": "Dán khóa",
   "card.keySave": "Lưu an toàn",
   "card.keySaved": "Đã lưu an toàn",
-  "card.keyResuming": "Đã lưu · đang tiếp tục công việc…",
   "card.keyResumed": "Đã lưu · công việc đã tiếp tục",
   "card.keyNotResumed": "Đã lưu khóa; công việc chưa tiếp tục",
   "card.keyInvalid": "Khóa không được để trống hoặc xuống dòng",

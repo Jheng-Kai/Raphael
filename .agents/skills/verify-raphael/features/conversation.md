@@ -1790,8 +1790,8 @@ The brain calls `request_secret` with the connection (its id or name from the ro
 the secret's name; it never names a place in the vault. The turn shows the connection's card below its reply with the connection's own mark, the secret's name, a masked field and `card.keySave` ("Save securely"). The key goes from the field
 to `integrations.card_save`, straight into that slot of the vault (an Authorization header given as a bare token is
 kept as a bearer); the field keeps the key until it is saved (an eye shows it, and a failed save leaves it to fix), and the key is in no row, notification, reply, exception,
-history, room, file or log. The model learns the card state alone. Saved and resumed are two states: the card
-reads `card.keyResumed` ("Saved · the task continued"); when the resume failed, including for a messaging key, it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
+history, room, file or log. The model learns the card state alone. A stored key's card says `cards.done` at once, also
+while its task is still running, and reads `card.keyResumed` ("Saved · the task continued"); when the resume failed, including for a messaging key, it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
 (`integrations.card_resume`), which carries the task on without asking for the key again and without repeating what
 the failed attempt did. A replayed save does not touch the vault and resumes nothing; Stop, expiry (24 hours) and a
 cancelled card never resume; a resume cut off by a restart is saved with `interrupted`.

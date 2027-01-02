@@ -683,7 +683,6 @@ export const fr = {
   "card.keyField": "Collez la clé",
   "card.keySave": "Enregistrer en sécurité",
   "card.keySaved": "Enregistré en sécurité",
-  "card.keyResuming": "Enregistré · reprise de la tâche…",
   "card.keyResumed": "Enregistré · tâche poursuivie",
   "card.keyNotResumed": "Clé enregistrée ; tâche non poursuivie",
   "card.keyInvalid": "Une clé ne peut pas être vide ni contenir de saut de ligne",

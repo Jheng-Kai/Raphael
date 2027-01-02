@@ -683,7 +683,6 @@ export const ptBR = {
   "card.keyField": "Cole a chave",
   "card.keySave": "Salvar com segurança",
   "card.keySaved": "Salvo com segurança",
-  "card.keyResuming": "Salvo · continuando a tarefa…",
   "card.keyResumed": "Salvo · a tarefa continuou",
   "card.keyNotResumed": "A chave foi salva; a tarefa não continuou",
   "card.keyInvalid": "Uma chave não pode ficar vazia nem ter quebra de linha",

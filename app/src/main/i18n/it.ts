@@ -683,7 +683,6 @@ export const it = {
   "card.keyField": "Incolla la chiave",
   "card.keySave": "Salva in sicurezza",
   "card.keySaved": "Salvato in sicurezza",
-  "card.keyResuming": "Salvato · ripresa dell’attività…",
   "card.keyResumed": "Salvato · attività ripresa",
   "card.keyNotResumed": "Chiave salvata; attività non ripresa",
   "card.keyInvalid": "Una chiave non può essere vuota né contenere un a capo",

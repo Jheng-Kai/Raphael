@@ -683,7 +683,6 @@ export const th = {
   "card.keyField": "วางคีย์",
   "card.keySave": "บันทึกอย่างปลอดภัย",
   "card.keySaved": "บันทึกอย่างปลอดภัยแล้ว",
-  "card.keyResuming": "บันทึกแล้ว · กำลังทำงานต่อ…",
   "card.keyResumed": "บันทึกแล้ว · งานดำเนินต่อแล้ว",
   "card.keyNotResumed": "บันทึกคีย์แล้ว งานไม่ได้ดำเนินต่อ",
   "card.keyInvalid": "คีย์ต้องไม่ว่างและต้องไม่มีการขึ้นบรรทัดใหม่",

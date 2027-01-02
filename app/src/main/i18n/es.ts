@@ -683,7 +683,6 @@ export const es = {
   "card.keyField": "Pega la clave",
   "card.keySave": "Guardar de forma segura",
   "card.keySaved": "Guardado de forma segura",
-  "card.keyResuming": "Guardado · continuando la tarea…",
   "card.keyResumed": "Guardado · la tarea continuó",
   "card.keyNotResumed": "La clave se guardó; la tarea no continuó",
   "card.keyInvalid": "Una clave no puede estar vacía ni tener saltos de línea",

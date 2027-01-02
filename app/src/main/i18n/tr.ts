@@ -683,7 +683,6 @@ export const tr = {
   "card.keyField": "Anahtarı yapıştırın",
   "card.keySave": "Güvenle kaydet",
   "card.keySaved": "Güvenle kaydedildi",
-  "card.keyResuming": "Kaydedildi · göreve devam ediliyor…",
   "card.keyResumed": "Kaydedildi · göreve devam edildi",
   "card.keyNotResumed": "Anahtar kaydedildi; göreve devam edilmedi",
   "card.keyInvalid": "Anahtar boş olamaz ve satır sonu içeremez",

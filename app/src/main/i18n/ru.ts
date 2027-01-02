@@ -683,7 +683,6 @@ export const ru = {
   "card.keyField": "Вставьте ключ",
   "card.keySave": "Безопасно сохранить",
   "card.keySaved": "Безопасно сохранено",
-  "card.keyResuming": "Сохранено · задача продолжается…",
   "card.keyResumed": "Сохранено · задача продолжена",
   "card.keyNotResumed": "Ключ сохранён; задача не продолжена",
   "card.keyInvalid": "Ключ не может быть пустым или содержать перенос строки",

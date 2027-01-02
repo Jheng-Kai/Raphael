@@ -683,7 +683,6 @@ export const ko = {
   "card.keyField": "키 붙여넣기",
   "card.keySave": "안전하게 저장",
   "card.keySaved": "안전하게 저장됨",
-  "card.keyResuming": "저장됨 · 작업 계속 중…",
   "card.keyResumed": "저장됨 · 작업을 계속했습니다",
   "card.keyNotResumed": "키를 저장했지만 작업을 계속하지 않았습니다",
   "card.keyInvalid": "키는 비워 둘 수 없고 줄바꿈도 넣을 수 없습니다",

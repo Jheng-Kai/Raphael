@@ -524,7 +524,7 @@ export const en = {
   "card.keyRejected": "That key was not accepted. Enter it again",
   "card.error": "Could not connect", "card.busy": "Another sign-in is under way", "card.resumed": "Connected {p0}",
   "card.keyField": "Paste the key", "card.keySave": "Save securely", "card.keySaved": "Saved securely",
-  "card.keyResuming": "Saved · continuing the task…", "card.keyResumed": "Saved · the task continued",
+  "card.keyResumed": "Saved · the task continued",
   "card.keyNotResumed": "The key is saved; the task did not continue", "card.keyInvalid": "A key can't be empty or have a line break",
   "card.keyVault": "It could not be saved; try again", "card.keyGone": "That connection is gone; nothing was saved",
   "card.stopped": "Stopped; the task did not continue", "card.keyResumedLine": "Saved the key for {p0}",

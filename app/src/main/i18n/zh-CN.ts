@@ -683,7 +683,6 @@ export const zhCN = {
   "card.keyField": "粘贴密钥",
   "card.keySave": "安全保存",
   "card.keySaved": "已安全保存",
-  "card.keyResuming": "已保存 · 继续这项工作…",
   "card.keyResumed": "已保存 · 工作已继续",
   "card.keyNotResumed": "密钥已保存，这项工作没有继续",
   "card.keyInvalid": "密钥不能为空，也不能换行",

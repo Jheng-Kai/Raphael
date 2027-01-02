@@ -111,7 +111,6 @@ describe("a secret card", () => {
 
   test("says that the key is saved apart from whether the task went on", () => {
     expect(visible(secretCardHTML(card({ state: "saved" })))).toContain("已安全儲存");
-    expect(visible(secretCardHTML(card({ state: "resuming" })))).toContain("已儲存 · 繼續這項工作…");
     expect(visible(secretCardHTML(card({ state: "resumed", resumed: true })))).toContain("已儲存 · 工作已繼續");
     const notResumed = secretCardHTML(card({ state: "saved", error: "resume_failed" }));
     expect(visible(notResumed)).toContain(t("card.keyNotResumed"));
@@ -122,6 +121,16 @@ describe("a secret card", () => {
     const skipped = secretCardHTML(card({ state: "cancelled", error: "skipped" }));
     expect(visible(skipped)).toBe("Notion 未回答");
     expect(skipped).not.toContain("<input");
+  });
+
+  test("a stored key is done while its task is still running", () => {
+    for (const extra of [{ key: true, purpose: "Run the nightly report" }, { login: true }, { platform: "telegram" as const }, {}]) {
+      const shown = secretCardHTML(card({ ...extra, state: "resuming" }));
+      document.body.innerHTML = shown;
+      expect(document.querySelector(".card-status.is-done")?.textContent).toBe(t("cards.done"));
+      expect(document.querySelector(".card-status.is-waiting, [data-card-close], input")).toBeNull();
+      expect(shown.replace('"resuming"', '"resumed"')).toBe(secretCardHTML(card({ ...extra, state: "resumed" })));
+    }
   });
 
   test("speaks only the window's language", () => {

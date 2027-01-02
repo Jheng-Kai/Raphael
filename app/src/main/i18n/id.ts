@@ -683,7 +683,6 @@ export const id = {
   "card.keyField": "Tempel kunci",
   "card.keySave": "Simpan dengan aman",
   "card.keySaved": "Disimpan dengan aman",
-  "card.keyResuming": "Disimpan · melanjutkan tugas…",
   "card.keyResumed": "Disimpan · tugas dilanjutkan",
   "card.keyNotResumed": "Kunci disimpan; tugas tidak dilanjutkan",
   "card.keyInvalid": "Kunci tidak boleh kosong atau berisi baris baru",

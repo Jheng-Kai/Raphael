@@ -683,7 +683,6 @@ export const de = {
   "card.keyField": "Schlüssel einfügen",
   "card.keySave": "Sicher speichern",
   "card.keySaved": "Sicher gespeichert",
-  "card.keyResuming": "Gespeichert · Aufgabe wird fortgesetzt…",
   "card.keyResumed": "Gespeichert · Aufgabe fortgesetzt",
   "card.keyNotResumed": "Schlüssel gespeichert; Aufgabe nicht fortgesetzt",
   "card.keyInvalid": "Ein Schlüssel darf nicht leer sein und keinen Zeilenumbruch enthalten",

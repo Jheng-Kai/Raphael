@@ -37,7 +37,7 @@ export function secretStateText(card: SecretCard): string {
     case "pending": return card.login ? t("card.loginHint") : card.secret;
     case "failed": return plain(FAILURES[card.error ?? ""] ?? "card.keyVault");
     case "saved": return plain(card.error ? "card.keyNotResumed" : "card.keySaved");
-    case "resuming": return plain("card.keyResuming");
+    case "resuming":
     case "resumed": return plain("card.keyResumed");
     case "expired": return plain("card.expired");
     case "cancelled": return t("ownerQuestion.left");
@@ -65,7 +65,6 @@ function secretStatus(card: SecretCard, failed: boolean) {
   if (card.state === "expired" && !card.error) return { status: "ready", statusText: t("cards.expired") } as const;
   if (failed) return { status: "failed", statusText: t("cards.failed") } as const;
   if (secretNeedsInput(card)) return { status: "waiting", statusText: cardPromptText("key") } as const;
-  if (card.state === "resuming") return { status: "waiting", statusText: t("cards.needsYou") } as const;
   return { status: "done", statusText: t("cards.done") } as const;
 }
 
