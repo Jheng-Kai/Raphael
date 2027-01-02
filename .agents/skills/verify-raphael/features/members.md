@@ -825,8 +825,8 @@ entries; past three failures in a turn the model is told to stop and answer. `ol
 one entry; `replace` changes that span and keeps the rest. Two members writing at once lose nothing.
 
 A model chooses the file from what the owner means. In a turn that read outside content, and most turns do because
-recalled conversations that used a tool count, a new entry reaches USER.md only with the owner's own words in `said`
-(R-MEM-12). Without them it stays marked in the member's own file and the answer tells the model how to share it. Check
+recalled conversations that used a tool count, a new entry reaches USER.md only when `said` quotes a message of the turn
+(R-MEM-12). Without the quote it stays marked in the member's own file and the answer tells the model how to share it. Check
 it after a web read: say "write this to the shared memory"; the fact stands in `shared/USER.md`, unmarked. A room's turn
 writes there whatever it is about. Every entry that reaches USER.md through a member ends with which member it was told
 to and when.

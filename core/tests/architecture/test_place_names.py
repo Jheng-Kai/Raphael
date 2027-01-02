@@ -29,7 +29,7 @@ def test_no_prompt_names_a_private_chat_and_each_says_where_the_owner_talks():
     prompts = {path.name: path.read_text(encoding="utf-8") for path in SNAPSHOTS.iterdir()}
     assert prompts and not [name for name, text in prompts.items() if NO_SUCH_PLACE.search(text)]
     place = SHARED_CAPABILITIES.splitlines()[1]
-    assert all(words in place for words in ("one conversation with each speaker", "side chats (/btw)", "group rooms", "and no other"))
+    assert all(words in place for words in ("only one conversation per speaker", "side chats (/btw)", "group rooms"))
     assert all(place in text for name, text in prompts.items() if name.startswith("owner-turn-"))
 
 
