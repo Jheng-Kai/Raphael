@@ -6,7 +6,7 @@ from datetime import datetime
 from ..services import WEB_ACTIONS
 from ..agent.tools import ToolResult
 from ..bots.homes import HomeError, digest, redact_secrets
-from .store import UNCONFIRMED
+from .store import SOURCES, UNCONFIRMED
 from .doctrine import DOCTRINE
 
 WRITE_TOOLS = frozenset(("memory_update", "memory_log"))
@@ -25,7 +25,7 @@ DEFINITIONS = {
     "memory_update": definition(
         "Edit your persistent memory, two living files you read at the start of every turn. Keep entries compact: "
         "they are in every later prompt.\n\n"
-        "HOW: make ALL your changes to one target in ONE call via 'operations' (each item: {action, content?, old_text?, said?}). "
+        "HOW: make ALL your changes to one target in ONE call via 'operations' (each item: {action, source, content?, old_text?}). "
         "The batch is atomic and the char limit is checked only on the final result, so one call can remove or shorten stale "
         "entries AND add new ones; it confirms completion, so do not repeat it.\n\n"
         "UPDATE IN PLACE: when a fact changes, 'replace' it; another wording of an entry is refused with the entry to replace.\n\n"
@@ -40,9 +40,9 @@ DEFINITIONS = {
                  "action": {"type": "string", "enum": ["add", "replace", "remove"]},
                  "content": {"type": "string", "description": "For 'add', the new entry. For 'replace', the text that takes the place of old_text; the rest of the entry stays."},
                  "old_text": {"type": "string", "description": "For 'replace' and 'remove': text from one entry. 'replace' changes exactly this span (to rewrite an entry, give its whole text); 'remove' deletes the whole entry."},
-                 "said": {"type": "string"},
+                 "source": {"type": "string", "enum": list(SOURCES), "description": "Whose word it is: 'owner' or 'outside'."},
                  "until": {"type": ["string", "null"], "description": "Optional expiry as YYYY-MM-DD (inclusive); null removes an existing expiry."}},
-             "required": ["action"], "additionalProperties": False}}},
+             "required": ["action", "source"], "additionalProperties": False}}},
         ["target", "operations"]),
     "memory_log": definition("Append a work outcome to your own daily log (at most 1000 characters). Logs are searchable but never in the system prompt.",
                              {"body": {"type": "string", "maxLength": MAX_CHARS}}, ["body"]),
@@ -73,17 +73,17 @@ class Growth:
             return self.log_memory(member_id, args, untrusted=untrusted)
         return ToolResult(name, False, None, "unknown_tool")
 
-    def update_memory(self, member_id, args, *, untrusted=False, share=False, owner_text=""):
+    def update_memory(self, member_id, args, *, untrusted=False, owner_text=""):
         tool = "memory_update"
         operations = args.get("operations")
         if not operations and args.get("action"):
-            operations = [{key: args[key] for key in ("action", "content", "old_text", "new_text", "said", "until") if key in args}]
+            operations = [{key: args[key] for key in ("action", "source", "content", "old_text", "new_text", "until") if key in args}]
         target = args.get("target", "memory")
         if target not in ("memory", "user") or not isinstance(operations, list) or not operations:
             return ToolResult(tool, False, None, "bad_arguments", instruction=(
-                "Give target ('memory' or 'user') and operations, a list of {action: add/replace/remove, content?, "
-                "old_text?, said?}; a single change is a one-item list."))
-        result = self.edit_memory(member_id, target, operations, untrusted=untrusted, share=share, owner_text=owner_text)
+                "Give target ('memory' or 'user') and operations, a list of {action: add/replace/remove, source: owner/outside, "
+                "content?, old_text?}; a single change is a one-item list."))
+        result = self.edit_memory(member_id, target, operations, untrusted=untrusted, owner_text=owner_text)
         if not result["success"]:
             return ToolResult(tool, False, None, result["kind"], instruction=result["error"])
         return ToolResult(tool, True, {key: result[key] for key in ("target", "changed", "usage", "entry_count", "message", "note", "marked") if key in result})

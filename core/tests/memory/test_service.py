@@ -15,7 +15,7 @@ from raphael_core.router import Router
 from .conftest import FakeModel, add_turn
 
 SECRET_WORDS = "主人喜歡烏龍茶"
-PLAN = {"actions": [{"target": "memory", "action": "add", "content": SECRET_WORDS, "old_text": "", "confidence": 1.0}]}
+PLAN = {"actions": [{"target": "memory", "action": "add", "source": "owner", "content": SECRET_WORDS, "old_text": "", "confidence": 1.0}]}
 
 
 @pytest.fixture

@@ -824,30 +824,29 @@ replace. A batch is atomic and its limit is checked on its result; a refusal say
 entries; past three failures in a turn the model is told to stop and answer. `old_text` is a short unique part of
 one entry; `replace` changes that span and keeps the rest. Two members writing at once lose nothing.
 
-A model chooses the file from what the owner means. In a turn that read outside content, and most turns do because
-recalled conversations that used a tool count, a new entry reaches USER.md only when `said` quotes a message of the turn
-(R-MEM-12). Without the quote it stays marked in the member's own file and the answer tells the model how to share it. Check
-it after a web read: say "write this to the shared memory"; the fact stands in `shared/USER.md`, unmarked. A room's turn
-writes there whatever it is about. Every entry that reaches USER.md through a member ends with which member it was told
-to and when.
+A model chooses the file from what the owner means, and each operation names whose word it rests on in `source`: `owner` or
+`outside` (R-MEM-12). The code reads the field and compares no words. Check it after a web read, and most turns count as
+one because recalled conversations that used a tool do: say "write this to the shared memory" in any words; the fact stands
+in `shared/USER.md`, unmarked. Ask to share what a page says: it stands there with its mark. Every entry that reaches
+USER.md through a member ends with which member it was told to and when.
 
 There is no review queue, so the owner does not approve rows one by one. Instructions and secrets
 are refused at every write, and a line that reaches the file by hand is blocked from the prompt and stays for the
 owner to remove. Each outside claim (a web page, a file, a connected service, a colleague) goes in with
 「（待確認）」 at its start and changes only other marked entries; the model reads it as a claim. In the same
-atomic batch, an operation whose `said` holds a passage of the owner's current private request stays trusted
-(`store.owner_quote`); without it the mark stays. Exchanges, rooms
-and routines do not supply owner evidence. Clean own-history search is not external ingestion; a recalled web
-claim or marked log still is. Only that evidence, the same claim typed again in private, or removing the mark through the existing document
-editor confirms a claim; model rewrites, remove/add batches and moves between files retain its mark.
-A refused change of the reflection pass keeps the facts beside it, and is asked for once more (R-MEM-19). The reflection pass reads only what the owner typed in a turn that read outside content, so
-what it writes needs no mark.
+atomic batch, an operation whose `source` is the owner stays trusted (`store.confirms`); without the field the mark stays.
+It counts only in a run the owner took part in: exchanges, rooms and routines hold no word of theirs. Clean own-history
+search is not external ingestion; a recalled web claim or marked log still is. Only such an edit, or removing the mark
+through the existing document editor, confirms a claim; writing it again, model rewrites, remove/add batches and moves
+between files retain its mark.
+A refused change of the reflection pass keeps the facts beside it, and is asked for once more (R-MEM-19). The reflection pass reads only what the owner typed in a turn that read outside content and names the
+source of each edit itself; the note of a woken run stands there under the member's name.
 
 The owner's own correction is the exception to "outside claims never change confirmed entries" (R-MEM-12; an address typo had
 stayed in memory after five refused corrections): in a private turn that read outside
-content, a `replace` or a `remove` whose `said` is found in a message typed in that turn changes the confirmed entry and
-leaves it theirs; a passage nobody typed there, a room, a colleague's work and a routine are refused as `unconfirmed_only`. Check it in a private turn after a web read: say the street was wrong and
-the right one; the entry changes and carries no 「（待確認）」. When they correct a fact that a member's own
+content, a `replace` or a `remove` with that `source` also changes an entry without a mark and leaves it theirs. An outside one,
+a room, a colleague's work and a routine are refused as `unconfirmed_only`. Check it in a private turn after a web read: say
+the street was wrong and the right one, in your own words; the entry changes and carries no 「（待確認）」. When they correct a fact that a member's own
 instructions state, the doctrine has the member propose `member_update` on its own id (R-MEM-13); memory never edits
 the instructions, and the owner's card decides.
 

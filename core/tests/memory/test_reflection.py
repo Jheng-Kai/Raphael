@@ -14,7 +14,7 @@ from .conftest import FakeModel, add_turn
 
 
 def item(action="add", content="主人住在台北市。", old_text="", target="memory", confidence=1.0):
-    return {"target": target, "action": action, "content": content, "old_text": old_text, "confidence": confidence}
+    return {"target": target, "action": action, "source": "owner", "content": content, "old_text": old_text, "confidence": confidence}
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def test_malformed_edits_are_dropped_and_at_most_eight_are_taken():
     edits = parse_edits(data)
     assert len(edits) == MAX_ACTIONS and all(edit.action == "add" for edit in edits)
     assert parse_edits({"actions": [item(target="weird")]})[0].target == "memory"
-    assert parse_edits({"actions": [item(action="Replace", old_text="台北")]})[0] == Edit("memory", "replace", "主人住在台北市。", "台北")
+    assert parse_edits({"actions": [item(action="Replace", old_text="台北")]})[0] == Edit("memory", "replace", "主人住在台北市。", "台北", "owner")
 
 
 def test_an_edit_below_the_confidence_or_without_one_is_not_taken():
@@ -205,15 +205,16 @@ async def test_a_file_with_room_is_not_tidied(memory, clock):
     assert memory._base_client.calls == []
 
 
-async def test_a_consolidation_of_the_shared_file_keeps_who_was_told(memory, clock):
+@pytest.mark.parametrize("source", ["owner", "outside"])
+async def test_a_consolidation_of_the_shared_file_keeps_who_was_told(memory, clock, source):
     memory.shared.limit = 1375
     assert memory.update_memory(7, {"target": "user", "operations": [
-        {"action": "add", "content": "主人的名字是 Sam"}, {"action": "add", "content": "主人住在台北"}]}, share=True).ok
+        {"action": "add", "content": "主人的名字是 Sam"}, {"action": "add", "content": "主人住在台北"}]}).ok
     before = memory.shared.read()
     told = before.splitlines()[0].rsplit(" — ", 1)[1]
     filler = before + "\n\n" + "\n\n".join(f"Fact number {n} about the owner and their long running projects" for n in range(20))
     assert memory.shared.edit_document(filler, None)["success"]
-    memory._base_client = FakeModel({"actions": [item("replace", "主人住在台北市", "主人住在台北", target="user")]})
+    memory._base_client = FakeModel({"actions": [{**item("replace", "主人住在台北市", "主人住在台北", target="user"), "source": source}]})
     memory._settings.set("agent_model", "m")
     await memory.consolidate()
-    assert f"主人住在台北市 — {told}" in memory.shared.read()
+    assert f"主人住在台北市 — {told}" in memory.shared.read() and "待確認" not in memory.shared.read()

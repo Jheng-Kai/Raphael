@@ -26,7 +26,7 @@ from ..worker.makeup import text_parts
 from . import legacy
 from .conversation import SUMMARY_PURPOSE, Conversation
 from .reflection import FULL_FROM, MAX_TURNS, REFLECT_TIMEOUT_S, TARGETS, Applied, Edit, Reflector
-from .store import ENTRY_DELIMITER, UNCONFIRMED, MemoryFile, MemorySnapshot, is_unconfirmed, owner_quote, relation, told_stamp
+from .store import ENTRY_DELIMITER, UNCONFIRMED, MemoryFile, MemorySnapshot, confirms, is_unconfirmed, relation, told_stamp
 from .growth import Growth
 
 logger = logging.getLogger(__name__)
@@ -309,48 +309,38 @@ class MemoryService(Growth):
     def shared_reader(self) -> "SharedMemory":
         return SharedMemory(self)
 
-    def edit_memory(self, member_id: int, target: str, operations: Sequence, *, untrusted: bool = False, share: bool = False,
+    def edit_memory(self, member_id: int, target: str, operations: Sequence, *, untrusted: bool = False,
                     unattended: bool = False, owner_text: str | Sequence[str] = "") -> dict:
         own = self.own(member_id)
         added = lambda op: isinstance(op, dict) and op.get("action") == "add"  # noqa: E731
         content = lambda op: str(op.get("content") or "")  # noqa: E731
         messages = (owner_text,) if isinstance(owner_text, str) else owner_text
         written_in = self._written_in(*messages, " ".join(content(op) for op in operations if isinstance(op, dict)))
-        mark = self._mark(written_in) if untrusted else ""
-        redirected = (target == "user" and untrusted and not share
-                      and any(added(op) and not owner_quote(op, owner_text, outside=True) for op in operations))
-        if redirected and not all(added(op) for op in operations):
-            return {"success": False, "kind": "bad_arguments",
-                    "error": ("After outside content, new entries without the owner's words in said stay in your own MEMORY.md "
-                              "while changes to USER.md apply there. Submit the additions and the changes as separate batches.")}
-        if target != "user" or redirected:
-            said = self.shared.entries()
-            fresh = [op for op in operations if not (added(op) and any(relation(content(op), entry) in ("same", "inside") for entry in said))]
+        mark, owner = self._mark(written_in), any(message.strip() for message in messages)
+        if target != "user":
+            shared = self.shared.entries()
+            fresh = [op for op in operations if not (added(op) and any(relation(content(op), entry) in ("same", "inside") for entry in shared))]
             if operations and not fresh:
-                return {"success": True, "done": True, "target": "user", "changed": False, "usage": self.shared.usage(), "entry_count": len(said),
+                return {"success": True, "done": True, "target": "user", "changed": False, "usage": self.shared.usage(), "entry_count": len(shared),
                         "message": "USER.md already says this, so nothing was added.", "note": "This update is complete: do not repeat it."}
-            result = own.apply(fresh, shared_sources=said, mark=mark, unattended=unattended, owner_text=owner_text)
-            if redirected and result["success"] and result["changed"]:
-                result["message"] = ("Saved in your own MEMORY.md because this turn read outside content. If the owner said this "
-                                     "or asked you to share it, add it to USER.md again with their words in said.")
-            return result
+            return own.apply(fresh, shared_sources=shared, mark=mark, untrusted=untrusted, owner=owner, unattended=unattended)
         told = told_stamp(self._told_name(member_id, written_in), self._today().isoformat())
         pending = [entry for entry in own.entries() if is_unconfirmed(entry)]
-        operations = [{**op, "content": self._mark(written_in) + content(op)} if added(op) and not owner_quote(op, owner_text, outside=untrusted)
+        operations = [{**op, "content": mark + content(op)} if added(op) and not confirms(op, owner)
                       and any(relation(content(op), entry) in ("same", "inside", "wider", "near") for entry in pending) else op for op in operations]
-        result = self.shared.apply(operations, mark=mark, told=told, unattended=unattended, owner_text=owner_text)
+        result = self.shared.apply(operations, mark=mark, untrusted=untrusted, owner=owner, told=told, unattended=unattended)
         if result["success"]:
             own.drop_said([content(op) for op in operations if added(op)])
         return result
 
-    def apply_edits(self, edits: Sequence[Edit], member_id: int = 0, *, untrusted: bool = False, share: bool = False,
+    def apply_edits(self, edits: Sequence[Edit], member_id: int = 0, *, untrusted: bool = False,
                     unattended: bool = False, owner_text: str | Sequence[str] = "") -> Applied:
         applied = Applied()
         for target in TARGETS:
             batch = [edit for edit in edits if edit.target == target]
             if not batch:
                 continue
-            result = self.edit_memory(member_id, target, [asdict(edit) for edit in batch], untrusted=untrusted, share=share,
+            result = self.edit_memory(member_id, target, [asdict(edit) for edit in batch], untrusted=untrusted,
                                       unattended=unattended, owner_text=owner_text)
             applied.record(result, batch, result.get("target", target))
         return applied

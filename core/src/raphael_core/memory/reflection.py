@@ -14,7 +14,7 @@ from ..brain.providers.registry import for_purpose
 from ..worker.context import is_context_overflow
 from ..worker.makeup import text_parts
 from .conversation import turn_time
-from .store import MemoryFile
+from .store import SOURCES, MemoryFile
 from .terms import estimate_tokens
 from .doctrine import DOCTRINE
 from .brain import failure_summary
@@ -43,10 +43,10 @@ ACTIONS_SCHEMA = {
                     "action": {"type": "string", "enum": list(ACTIONS)},
                     "content": {"type": "string"},
                     "old_text": {"type": "string"},
-                    "said": {"type": "string"},
+                    "source": {"type": "string", "enum": list(SOURCES)},
                     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                 },
-                "required": ["target", "action", "content", "old_text", "confidence"],
+                "required": ["target", "action", "source", "content", "old_text", "confidence"],
                 "additionalProperties": False,
             },
         }
@@ -69,8 +69,8 @@ stale within a week; anything a web page, a file or a tool said.
 """ + DOCTRINE
 
 _FORMAT = """\
-Return JSON with one field, "actions": a list of edits, each with "target" ("user" or "memory"), "action", "content", \
-"old_text", optional "said" and "confidence" (from 0 to 1; below 0.6 it is not applied):
+Return JSON with one field, "actions": a list of edits, each with "target" ("user" or "memory"), "action", "source" \
+("owner" or "outside"), "content", "old_text" and "confidence" (from 0 to 1; below 0.6 it is not applied):
 - "add": a new entry in "content" ("old_text" empty);
 - "replace": "old_text" is exact text from one entry and "content" takes its place; the rest of the entry stays. To \
 rewrite an entry, give its whole text as "old_text";
@@ -117,7 +117,7 @@ class Edit:
     action: str
     content: str = ""
     old_text: str = ""
-    said: str = ""
+    source: str = ""
 
 
 @dataclass
@@ -179,7 +179,7 @@ def parse_edits(data: object, *, require_confidence: bool = False) -> list[Edit]
             continue
         target = _text(item.get("target")).strip()
         edits.append(Edit(target if target in TARGETS else "memory", action, _text(item.get("content")).strip(), _text(item.get("old_text")),
-                          _text(item.get("said"))))
+                          _text(item.get("source"))))
         if len(edits) >= MAX_ACTIONS:
             break
     return edits
@@ -213,8 +213,10 @@ def _turn_line(turn: Turn, outside: Collection[int], agent: str) -> str:
     extra = ""
     if not foreign and turn.route in ("discuss", "chat") and turn.detail and turn.detail != said:
         extra = f"\n{agent}, at more length: {turn.detail[:600]}"
-    question = "\n".join([turn.question, *turn.added])
-    return f"[turn {turn.id}, {turn_time(turn.created_at_ms)}] User: {_clip(question)}\n{agent}: {_clip(said)}{extra}"
+    asking, answering = turn_speakers(turn)
+    asker = "User" if asking == "owner" else agent if asking == answering else asking
+    asked = "\n".join([f"{asker}: {turn.question}", *(f"User: {words}" for words in turn.added)])
+    return f"[turn {turn.id}, {turn_time(turn.created_at_ms)}] {_clip(asked)}\n{agent}: {_clip(said)}{extra}"
 
 
 def reflection_limit(window: int | None) -> int:

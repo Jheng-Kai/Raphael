@@ -649,9 +649,9 @@ whole at first and then their edits. `memory/brain.py` runs the reflection pass,
 the selected member brain; CLI uses the production CliLoop with no tools and a separate
 ephemeral session. `memory/legacy.py` moves what the row-per-note store left into the files
 at every start until none is left, and backs it up under `members/<id>/state/notes-backup/`.
-There is no review queue: `memory/scan.py` refuses instructions and secrets, a turn that
-read outside content writes only marked entries, and the reflection pass reads only what
-the owner typed in such a turn. Reads never call notification or mutation paths (A-01).
+There is no review queue: `memory/scan.py` refuses instructions and secrets, each edit names
+its source and an outside one goes in marked, and the reflection pass reads only what the
+owner typed in a turn that read outside content. Reads never call notification or mutation paths (A-01).
 
 
 ## Prompt prefixes a provider can cache

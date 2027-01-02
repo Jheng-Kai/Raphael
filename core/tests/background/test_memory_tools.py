@@ -93,12 +93,12 @@ async def test_retrieved_external_history_marks_what_a_task_writes(rig, memory, 
 
 async def test_owner_fact_in_private_work_stays_trusted_after_outside_content(conn, plugins, memory):
     rig = Rig(conn, plugins, snapshot=take_snapshot(plugins.hub, memory=True), memory=memory,
-              request="I prefer concise answers.")
+              request="Keep it short from now on.")
     try:
         rig.run._memory_untrusted = True
         result = await rig.tool("memory_update", {"operations": [
-            {"action": "add", "content": "The owner prefers concise answers.", "said": "I prefer concise answers"},
-            {"action": "add", "content": "The observatory opens in December.", "said": "December"}]})
+            {"action": "add", "content": "The owner prefers concise answers.", "source": "owner"},
+            {"action": "add", "content": "The observatory opens in December.", "source": "outside"}]})
         assert result["ok"]
         assert "The owner prefers concise answers." in memory.own(0).entries()
         assert "(unconfirmed) The observatory opens in December." in memory.own(0).entries()

@@ -112,7 +112,7 @@ async def test_subscription_consolidation_writes(memory, monkeypatch, reference)
     memory.own(0).limit = 2200
     memory.own(0).edit_document(original, None)
     old = memory.own(0).entries()[0]
-    plan = {"actions": [{"target": "memory", "action": "replace", "content": "Build zero uses the amber pipeline.",
+    plan = {"actions": [{"target": "memory", "action": "replace", "source": "owner", "content": "Build zero uses the amber pipeline.",
                         "old_text": old, "confidence": 1.0}]}
     memory._settings.set("agent_model", reference)
     class Brains:

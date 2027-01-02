@@ -52,8 +52,8 @@ def context(call):
     return "\n".join(str(m.get("content") or "") for m in call["messages"][1:])
 
 
-def note(content="主人住在台北市。", action="add", old_text="", target="memory"):
-    return {"target": target, "action": action, "content": content, "old_text": old_text}
+def note(content="主人住在台北市。", action="add", old_text="", target="memory", **fields):
+    return {"target": target, "action": action, "content": content, "old_text": old_text, **fields}
 
 
 async def steps_of(rig):
@@ -201,10 +201,10 @@ async def test_room_memory_calls_respect_both_targets(rig, memory, outside):
 
 
 @pytest.mark.parametrize("source", ["member", "routine", "reaction"])
-async def test_other_sources_cannot_supply_a_quote(rig, memory, source):
+async def test_a_run_without_the_owner_cannot_speak_for_them(rig, memory, source):
     ask = _Ask("outside", "The gate opens at noon.", "en", source=source, memory_untrusted=True)
     call = PlannedCall(tool("memory_update"), {"target": "memory", "operations": [
-        {"action": "add", "content": "Gate hours.", "said": ask.text}]})
+        {"action": "add", "content": "Gate hours.", "source": "owner"}]})
     result = await rig.service._make_call_result(ask, call, None, None)
     assert result.ok and result.data["marked"] and memory.own(0).entries() == ["(unconfirmed) Gate hours."]
 
@@ -225,26 +225,19 @@ async def test_an_exchange_never_publishes_a_memory_and_a_nested_request_writes_
     assert memory.own(0).entries() == ([fact] if peer is None else [])
 
 
-async def test_a_request_to_share_cannot_publish_an_outside_claim(rig, memory):
-    ask = _Ask("private", "Share this with everyone.", "en", memory_untrusted=True)
-    fact = "The observatory opens in December."
-    call = PlannedCall(tool("memory_update"), {"target": "user", "operations": [{"action": "add", "content": fact}]})
-    result = await rig.service._make_call_result(ask, call, None, None)
-    assert result.ok and result.data["target"] == "memory" and result.data["marked"]
-    assert "MEMORY.md" in result.data["message"] and "outside content" in result.data["message"]
-    assert memory.own(0).entries() == ["(unconfirmed) " + fact] and memory.shared.read() == ""
-
-
-@pytest.mark.parametrize("source,target", [("app", "user"), ("telegram", "user"), ("member", "memory"), ("routine", "memory")])
-async def test_only_the_owners_own_request_shares_a_fact_after_outside_content(rig, memory, source, target):
-    request = "Tell everyone that the studio closes at noon."
+@pytest.mark.parametrize("source,claimed,marked", [
+    ("app", "owner", False), ("telegram", "owner", False), ("app", "outside", True), ("app", None, True),
+    ("member", "owner", True), ("routine", "owner", True)])
+async def test_a_shared_fact_carries_a_mark_unless_it_is_the_owners_word(rig, memory, source, claimed, marked):
+    request = "Write that down for all of them."
     ask = _Ask("private", request, "en", turn_id=rig.seed(request, "", status="running"), source=source, memory_untrusted=True)
     fact = "The studio closes at noon."
-    call = PlannedCall(tool("memory_update"), {"target": "user", "operations": [
-        {"action": "add", "content": fact, "said": "Tell everyone that the studio closes at noon"}]})
+    call = PlannedCall(tool("memory_update"), {"target": "user", "operations": [{"action": "add", "content": fact, "source": claimed}]})
     result = await rig.service._make_call_result(ask, call, None, None)
-    assert result.ok and result.data["target"] == target and result.data["marked"] is (target == "memory")
-    assert (fact in memory.shared.read()) is (target == "user") and (fact in memory.own(0).read()) is (target == "memory")
+    assert result.ok and result.data["target"] == "user" and result.data["marked"] is marked
+    assert memory.shared.read().startswith(("(unconfirmed) " if marked else "") + fact) and memory.own(0).read() == ""
+    [line] = [message["text"] for message in (await rig.turns())[0]["messages"] if message["kind"] == "event"]
+    assert line == (PHRASES["en"].remembered_unconfirmed if marked else PHRASES["en"].remembered)
 
 
 async def test_a_note_written_beside_an_answer_has_the_notice_for_the_overlay(rig, client, memory):
@@ -272,47 +265,27 @@ async def test_a_secret_is_never_written_and_raphael_says_why(rig, client, memor
     assert await steps_of(rig) == [("memory_update", "blocked")]
 
 
-FACTS = [
-    ("zh-TW", "\u8a18\u4f4f\u6211\u7684\u751f\u65e5\u5728\u4e94\u6708", "\u6539\u6210\u516d\u6708", "\u9019\u7b46\u53ef\u4ee5\u5fd8\u4e86", "\u8a18\u4f4f\u6211\u7684\u751f\u65e5\u5728\u516b\u6708"),
-    ("en", "Remember my birthday is in May", "It is June instead", "Forget that date", "Remember my birthday is in August"),
-    ("ja", "\u8a95\u751f\u65e5\u306f\u4e94\u6708\u3060\u3068\u899a\u3048\u3066", "\u516d\u6708\u306b\u76f4\u3057\u3066", "\u305d\u306e\u65e5\u4ed8\u3092\u5fd8\u308c\u3066", "\u8a95\u751f\u65e5\u306f\u516b\u6708\u3060\u3068\u899a\u3048\u3066"),
-    ("es", "Recuerda que cumplo a\xf1os en mayo", "C\xe1mbialo a junio", "Olvida esa fecha", "Recuerda que cumplo a\xf1os en agosto"),
-    ("ko", "\ub0b4 \uc0dd\uc77c\uc740 5\uc6d4\uc774\ub77c\uace0 \uae30\uc5b5\ud574 \uc918", "6\uc6d4\ub85c \uace0\uccd0 \uc918", "\uadf8 \ub0a0\uc9dc\ub97c \uc78a\uc5b4 \uc918", "\ub0b4 \uc0dd\uc77c\uc740 8\uc6d4\uc774\ub77c\uace0 \uae30\uc5b5\ud574 \uc918"),
-]
-
-
-@pytest.mark.parametrize("language,fact,correction,removal,page", FACTS)
-@pytest.mark.parametrize("evidence", ["owner", "missing", "blank", "invented", "page"])
-async def test_only_current_owner_words_confirm_each_web_edit(rig, client, memory, language, fact, correction, removal, page, evidence):
+@pytest.mark.parametrize("language,asked", [("zh-TW", "幫我記一下"), ("en", "Keep that in mind"), ("ja", "覚えておいて")])
+@pytest.mark.parametrize("source", ["owner", "outside", None])
+async def test_a_memory_edit_after_a_web_search_follows_the_source_the_member_names(rig, client, memory, language, asked, source):
     from raphael_core.memory.store import is_unconfirmed, without_mark
 
-    async def save(question, edit):
-        quote = {"owner": question, "blank": " \t ", "invented": "Invented.", "page": page}.get(evidence)
-        if quote is not None:
-            edit["said"] = quote
+    async def save(edit):
         client.chats.append(chat("", ("web_search", {"query": "weather"})))
-        client.texts.append(found(page))
-        client.chats.append(reply("Checked.", memory=[edit]))
-        await rig.ask(question + "?", language=language)
+        client.texts.append(found("Sunny."))
+        client.chats.append(reply("Checked.", memory=[{**edit, "source": source}]))
+        await rig.ask(asked, language=language)
         assert ("web_search", "ok") in await steps_of(rig)
 
-    trusted = evidence == "owner"
-    await save(fact, note("Birthday in May."))
+    trusted = source == "owner"
+    await save(note("Birthday in May."))
     [entry] = memory.own(0).entries()
-    assert is_unconfirmed(entry) is not trusted
-    assert without_mark(entry) == "Birthday in May."
-    if evidence == "page":
-        await save(fact, note(page))
-        assert len(memory.own(0).entries()) == 2
-        claim = memory.own(0).entries()[1]
-        assert is_unconfirmed(claim) and without_mark(claim) == page
-    initial = memory.own(0).entries()
+    assert is_unconfirmed(entry) is not trusted and without_mark(entry) == "Birthday in May."
     assert memory.update_memory(0, {"operations": [note("Delivery in May.")]}).ok
-    await save(correction, note("Delivery in June", "replace", "Delivery in May"))
-    assert memory.own(0).entries() == initial + ["Delivery in June." if trusted else "Delivery in May."]
-    await save(removal, note("", "remove", "Delivery in"))
-    assert memory.own(0).entries() == (initial if trusted else initial + ["Delivery in May."])
-    assert len(client.chat_calls) // 2 == len(client.text_calls) == (4 if evidence == "page" else 3)
+    await save(note("Delivery in June", "replace", "Delivery in May"))
+    assert memory.own(0).entries() == [entry, "Delivery in June." if trusted else "Delivery in May."]
+    await save(note("", "remove", "Delivery in"))
+    assert memory.own(0).entries() == ([entry] if trusted else [entry, "Delivery in May."])
 
 
 async def test_what_a_turn_writes_after_a_web_search_goes_in_marked(rig, client, memory):
@@ -329,8 +302,8 @@ async def test_web_search_does_not_mark_the_owners_current_preference(rig, clien
     client.chats.append(chat("", ("web_search", {"query": "weather"})))
     client.texts.append(found("The observatory opens in December."))
     client.chats.append(reply("Checked.", prefix="Answer", memory=[
-        dict(note("The owner prefers concise answers."), said="I prefer concise answers"), note("The observatory opens in December.")]))
-    await rig.ask("I prefer concise answers. Please check the observatory website.", language="en")
+        note("The owner prefers concise answers.", source="owner"), note("The observatory opens in December.", source="outside")]))
+    await rig.ask("Keep it short from now on. Please check the observatory website.", language="en")
     assert memory.own(0).entries() == ["The owner prefers concise answers.", "(unconfirmed) The observatory opens in December."]
 
 
@@ -438,21 +411,18 @@ async def test_clearing_the_conversation_clears_the_summary_and_the_reflection_s
     assert memory.conversation.summary().text == "" and memory.reflected_through() == 0
 
 
-async def test_only_messages_read_in_this_turn_can_supply_a_quote(rig, memory):
-    rig.seed("Earlier question", "Earlier answer")
-    turn = rig.seed("Read the page", "Other answer", status="running")
-    ask = _Ask("active", "Read the page", "en", turn_id=turn, memory_untrusted=True)
+async def test_a_message_that_joins_woken_work_lets_it_speak_for_the_owner(rig, memory):
+    turn = rig.seed("Check the gate", "", status="running")
+    ask = _Ask("active", "Check the gate", "en", turn_id=turn, source="alarm", memory_untrusted=True)
+
+    async def save(content):
+        call = PlannedCall(tool("memory_update"), {"target": "memory", "operations": [{"action": "add", "content": content, "source": "owner"}]})
+        assert (await rig.service._make_call_result(ask, call, None, None)).ok
+
+    await save("Gate hours.")
     inbox = rig.service._inbox
-    extra = _Ask("added", "The deadline is Friday.", "en", conversation_id=rig.service.conversations.main(0))
+    extra = _Ask("added", "It has to be ready on Friday.", "en", conversation_id=rig.service.conversations.main(0))
     row, added = inbox.admit(extra, {})
     assert added and inbox.transfer(row["turn_id"]) and inbox.settle_steer(row["turn_id"], turn)
-    call = PlannedCall(tool("memory_update"), {"target": "memory", "operations": [
-        {"action": "add", "content": "Due Friday.", "said": "deadline is Friday"},
-        {"action": "add", "content": "Meeting place.", "said": "Earlier question"},
-        {"action": "add", "content": "Review status.", "said": "Other answer"},
-        {"action": "add", "content": "Budget limit.", "said": "page The deadline"},
-    ]})
-    result = await rig.service._make_call_result(ask, call, None, None)
-    assert result.ok
-    assert memory.own(0).entries() == ["Due Friday.", "(unconfirmed) Meeting place.",
-                                      "(unconfirmed) Review status.", "(unconfirmed) Budget limit."]
+    await save("Due Friday.")
+    assert memory.own(0).entries() == ["(unconfirmed) Gate hours.", "Due Friday."]

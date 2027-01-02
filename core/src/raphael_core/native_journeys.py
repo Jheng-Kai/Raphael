@@ -581,7 +581,7 @@ def native_memory(messages, offered, seen):
             if "memory_update" not in offered:
                 raise ValueError("Native memory tool is absent")
             return "memory_update", {"target": "memory", "operations": [
-                {"action": "add", "content": "The project colour is heliotrope."}]}
+                {"action": "add", "source": "owner", "content": "The project colour is heliotrope."}]}
         return "reply", "The member saved the project colour."
     if "[native-memory:recall]" in question:
         recall = re.findall(r'<tool_result [^>]*tool="auto_recall"[^>]*>(.*?)</tool_result>', latest, re.S)

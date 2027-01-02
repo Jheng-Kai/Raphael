@@ -152,7 +152,7 @@ def _memory_items(value: Any) -> list[MemoryEdit]:
             continue
         items.append(MemoryEdit(target if target in MEMORY_TARGETS else "memory", action,
                                 _one_line_text(item.get("content")).strip(), _one_line_text(item.get("old_text")),
-                                _one_line_text(item.get("said"))))
+                                _one_line_text(item.get("source"))))
         if len(items) >= MAX_MEMORY_ITEMS:
             break
     return items

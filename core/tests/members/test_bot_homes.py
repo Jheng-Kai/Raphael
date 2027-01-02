@@ -191,7 +191,7 @@ async def test_raphael_has_the_same_skill_store_and_home(rig):
 
 
 async def test_owner_can_explicitly_share_a_team_decision(rig):
-    assert rig.memory.apply_edits([Edit("user", "add", "We decided the team reviews this plan on Friday.")], 0, share=True).written
+    assert rig.memory.apply_edits([Edit("user", "add", "We decided the team reviews this plan on Friday.")], 0).written
     assert "Friday" in (rig.local / "shared/USER.md").read_text(encoding="utf-8")
 
 
@@ -342,7 +342,7 @@ def test_old_revisions_leave_the_journal_but_each_skills_newest_and_every_recent
 async def test_private_batch_corrects_a_shared_fact_only_in_the_members_memory(rig):
     member = (await rig.call("members.create", {"name": "Reviewer"}))["member"]["id"]
     memory = rig.memory
-    memory.apply_edits([Edit("user", "add", "The owner has an office in London.")], member, share=True)
+    memory.apply_edits([Edit("user", "add", "The owner has an office in London.")], member)
     memory.apply_edits([Edit("memory", "add", "Private meeting tomorrow.")], member)
     shared = memory.shared.read()
     result = memory.apply_edits([Edit("memory", "replace", "Paris", "London"),
