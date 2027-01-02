@@ -1683,7 +1683,7 @@ test("a live screen is measured when it connects, comes back into view or the wi
   window.dispatchEvent(new Event("resize"));
   expect(measured()).toBe(2);
   resized.get(frame())!();
-  expect(measured()).toBe(3);
+  await vi.waitFor(() => expect(measured()).toBe(3));
   Object.defineProperty(frame(), "clientWidth", { value: 400, configurable: true });
   vi.stubGlobal("devicePixelRatio", 1.3);
   try {

@@ -180,6 +180,11 @@ answer `{type:'raphael-desktop-size', pixels}`, also when their own size changes
 the frame's width and resizes the frame only where the zoom did not reach the viewer. Check the right and bottom edges
 of the picture at 70 %, 100 % and 130 %, in the panel, the larger view and a takeover card.
 
+Pull the panel's edge fast, out and back, at 130 %: no dark strip shows right of the live picture or under it, the
+picture never jumps to another scale, and it is as sharp as before once the edge rests (R-COMP-FRAME-04). Until the
+size has rested for 300 ms the window asks the viewer for pictures (`raphael-desktop-frames`), keeps the newest under
+the live frame (`.desktop-last`) and judges no measured width.
+
 Fold the larger view with two quick clicks on its fold button and with Escape, in full screen, maximized and as a
 plain window: only the view folds, and the window keeps its size (R-COMP-OWNER-INPUT-02). A screen that takes no input
 tells the window of Escape with `{type:'raphael-desktop-escape'}`.

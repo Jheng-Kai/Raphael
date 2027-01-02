@@ -123,7 +123,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     const screen = frameTemplate.cloneNode() as HTMLIFrameElement;
     screen.dataset.desktopStream = "";
     bindNavFrame(screen, panel);
-    new ResizeObserver(() => { if (screen === frame) measureFrame(); }).observe(screen);
+    new ResizeObserver(() => { if (screen === frame) (painted ? sizing : measureFrame)(); }).observe(screen);
     return screen;
   }
   let frame = newFrame();
@@ -217,6 +217,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       .then(() => { wallpaperKnown = true; draw(); });
   };
   const LINGER_MS = 120_000;
+  const RESIZE_REST_MS = 300;
   const lastFrames = new Map<number, string>();
   let lingering: ReturnType<typeof setTimeout> | undefined, streamMember: number | undefined, streamConversation: number | undefined;
   const last = panel.querySelector<HTMLImageElement>('.desktop-last')!;
@@ -251,6 +252,13 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     if (session && connected) frame.contentWindow?.postMessage({ type: "raphael-desktop-measure" }, new URL(session.url).origin);
   };
   window.addEventListener("resize", measureFrame);
+  let resizing = false, rest: ReturnType<typeof setTimeout> | undefined;
+  function sizing(): void {
+    clearTimeout(rest);
+    rest = setTimeout(() => { resizing = false; measureFrame(); draw(); }, RESIZE_REST_MS);
+    if (!resizing) { resizing = true; draw(); }
+  }
+  host.addEventListener("pointerdown", event => { if ((event.target as Element).closest(".det-edge")) sizing(); });
   let framesOn = false;
   const askFrames = (on: boolean): void => {
     if (on === framesOn || !session) return;
@@ -276,7 +284,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   function draw(): void {
     const inline = inlineScreen();
     const fallback = defaultWallpaper(Date.now());
-    const signature = JSON.stringify([visible, options.panelVisible(), member(), state, placing, location.alias(), location.ready(), connected, painted, interactive, changing, watching, opening, stalled, suspended, demonstration, skillName, teachingBusy, drafting, !!skillEditor, review.hidden, panel.hasAttribute('data-expanded'), options.name(), getLocale(), location.ready(), location.alias(), session, lastFrames.get(member()), fallback, wallpaperKnown, !!ownWallpaper]);
+    const signature = JSON.stringify([visible, options.panelVisible(), member(), state, placing, location.alias(), location.ready(), connected, painted, interactive, changing, watching, opening, stalled, suspended, demonstration, skillName, teachingBusy, drafting, !!skillEditor, review.hidden, panel.hasAttribute('data-expanded'), options.name(), getLocale(), location.ready(), location.alias(), session, resizing, lastFrames.get(member()), fallback, wallpaperKnown, !!ownWallpaper]);
     if (signature === drawn && inline === drawnInline) return;
     drawn = signature; drawnInline = inline ?? null;
     paint(panel, "hidden", !visible || !state);
@@ -376,9 +384,9 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     paintWallpaper(wallpaper);
     const hostView = state?.transport === "host";
     browserToolbar.draw(hostView && running ? browserModel : undefined, owner);
-    askFrames(!!running && connected && !!inline && !expanded && !owner && (hostView || !pending()));
+    askFrames(!!running && connected && !owner && (hostView || !pending()) && (resizing || !!inline && !expanded));
     const preview = lastFrames.get(member());
-    const picture = running && !stalled && (!connected || !hostView && inline && !expanded) ? preview : undefined;
+    const picture = running && !stalled && (!connected || resizing || !hostView && inline && !expanded) ? preview : undefined;
     paint(last, "hidden", !picture);
     if (picture && last.src !== picture) paint(last, "src", picture);
     paint(placeholder, "hidden", (!!running && connected) || (!!picture && !stalled));
@@ -579,7 +587,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     if (event.data?.type === 'raphael-desktop-paste-request') { void answerPaste(event.data.id); return; }
     if (event.data?.type === 'raphael-desktop-copied') { void bringCopy(); return; }
     if (event.data?.type === 'raphael-desktop-escape') { if (escapes()) collapse(); return; }
-    if (event.data?.type === 'raphael-desktop-size') { screenMeasured(frame, event.data.pixels); return; }
+    if (event.data?.type === 'raphael-desktop-size') { if (!resizing) screenMeasured(frame, event.data.pixels); return; }
     if (event.data?.type === 'raphael-desktop-files') {
       const files = Array.isArray(event.data.files) ? event.data.files.filter((file: unknown): file is File => file instanceof File) : [];
       void sendFiles(files);
