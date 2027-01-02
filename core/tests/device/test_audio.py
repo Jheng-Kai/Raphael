@@ -259,10 +259,11 @@ class FakeSd:
         self.default = SimpleNamespace(hostapi=0)
         self.rates_at_16k = {1: False, 2: False}
         self.streams: list[FakeStream] = []
-        self.checked: list[tuple] = []
+        self.asked: list[dict] = []
         self.start_error = None
         self.before_start = None
         self.open_error = None
+        self.rate_error = sounddevice.PortAudioError("Invalid sample rate")
         self.refreshes = 0
         self.after_refresh = None
         self._initialized = 1
@@ -292,14 +293,12 @@ class FakeSd:
         assert isinstance(device, int)
         return self.devices[device]
 
-    def check_input_settings(self, device=None, channels=None, dtype=None, samplerate=None, **kw):
-        self.checked.append((device, channels, dtype, samplerate))
-        if samplerate == SAMPLE_RATE and not self.rates_at_16k.get(device, False):
-            raise sounddevice.PortAudioError("Invalid sample rate")
-
     def InputStream(self, **kwargs):  # noqa: N802
+        self.asked.append(kwargs)
         if self.open_error is not None:
             raise self.open_error
+        if kwargs["samplerate"] == SAMPLE_RATE and not self.rates_at_16k.get(kwargs["device"], False):
+            raise self.rate_error
         stream = FakeStream(self, **kwargs)
         self.streams.append(stream)
         return stream
@@ -349,13 +348,13 @@ def test_list_input_devices_when_audio_is_unavailable(fake_sd):
     assert list_input_devices() == []
 
 
-def test_mic_recorder_opens_at_16k_when_the_device_takes_it(fake_sd):
+def test_mic_recorder_opens_the_device_once_and_at_16k_when_it_takes_that(fake_sd):
     fake_sd.rates_at_16k[1] = True
     got = []
     rec = MicRecorder(got.append)
     rec.start()
     (stream,) = fake_sd.streams
-    assert fake_sd.checked[0] == (1, 1, "float32", 16000)
+    assert len(fake_sd.asked) == 1
     assert stream.kwargs["samplerate"] == 16000
     assert stream.kwargs["channels"] == 1
     assert stream.kwargs["dtype"] == "float32"
@@ -414,11 +413,8 @@ def test_mic_recorder_falls_back_to_the_default_rate_and_resamples(fake_sd):
     assert abs(total - 16000) <= 32
 
 
-def test_mic_recorder_falls_back_when_the_rate_check_gives_another_error(fake_sd):
-    def odd(*args, **kwargs):
-        raise ValueError("odd")
-
-    fake_sd.check_input_settings = odd
+def test_mic_recorder_falls_back_when_16k_gives_another_error(fake_sd):
+    fake_sd.rate_error = ValueError("odd")
     rec = MicRecorder(lambda frames: None)
     rec.start()
     assert fake_sd.streams[0].kwargs["samplerate"] == 44100

@@ -246,51 +246,48 @@ class MicRecorder:
 
     def _open_stream(self) -> _Capture:
         global _active, _automatic_device
-        stream = None
+        info, chosen = _pick_device(self._device)
         try:
-            info, chosen = _pick_device(self._device)
-            index = info["index"]
-            rate = SAMPLE_RATE
+            capture = self._stream_at(info, SAMPLE_RATE)
+        except Exception:
             try:
-                sd.check_input_settings(
-                    device=index, channels=1, dtype="float32", samplerate=SAMPLE_RATE
-                )
-            except (sd.PortAudioError, ValueError):
-                rate = int(info["default_samplerate"])
-            resampler = (
-                None
-                if rate == SAMPLE_RATE
-                else soxr.ResampleStream(rate, SAMPLE_RATE, 1, dtype="float32")
-            )
-            capture = _Capture(resampler, info, rate, automatic=self._device is None)
-            stream = sd.InputStream(
-                samplerate=rate,
-                channels=1,
-                dtype="float32",
-                device=index,
-                blocksize=rate // 50,
-                latency="low",
-                callback=lambda indata, frames, time_info, status: self._deliver(
-                    capture, indata, status
-                ),
-                finished_callback=lambda: self._finished(capture),
-            )
-            capture.stream = stream
-            stream.start()
-        except NoMicrophoneError:
-            raise
-        except Exception as exc:
-            if stream is not None:
-                try:
-                    stream.close()
-                except Exception:
-                    logger.warning("The microphone stream did not close cleanly", exc_info=True)
-            raise NoMicrophoneError(f"The microphone could not be opened: {exc}") from exc
+                capture = self._stream_at(info, int(info["default_samplerate"]))
+            except Exception as exc:
+                raise NoMicrophoneError(f"The microphone could not be opened: {exc}") from exc
         with _active_lock:
             _active += 1
         logger.info("Microphone: %s (%s)", info["name"], "chosen" if chosen else "automatic")
         if self._device is None:
             _automatic_device = info["name"]
+        return capture
+
+    def _stream_at(self, info: dict, rate: int) -> _Capture:
+        resampler = (
+            None
+            if rate == SAMPLE_RATE
+            else soxr.ResampleStream(rate, SAMPLE_RATE, 1, dtype="float32")
+        )
+        capture = _Capture(resampler, info, rate, automatic=self._device is None)
+        capture.stream = stream = sd.InputStream(
+            samplerate=rate,
+            channels=1,
+            dtype="float32",
+            device=info["index"],
+            blocksize=rate // 50,
+            latency="low",
+            callback=lambda indata, frames, time_info, status: self._deliver(
+                capture, indata, status
+            ),
+            finished_callback=lambda: self._finished(capture),
+        )
+        try:
+            stream.start()
+        except Exception:
+            try:
+                stream.close()
+            except Exception:
+                logger.warning("The microphone stream did not close cleanly", exc_info=True)
+            raise
         return capture
 
     def _deliver(self, capture: _Capture, indata: np.ndarray, status) -> None:

@@ -10,11 +10,13 @@ from raphael_core.device.vad import Segmenter
 from raphael_core.paths import models_dir
 
 WINDOW = 512
+WINDOW_S = WINDOW / 16000
 
 
 class FakeDetector:
     instances: list["FakeDetector"] = []
     plan: dict[int, list[list[float]]] = {}
+    starts: dict[int, int] = {}
     flush_plan: list[list[float]] = []
     speaking: set[int] = set()
 
@@ -30,7 +32,8 @@ class FakeDetector:
     def accept_waveform(self, samples):
         self.windows.append(np.array(samples, dtype=np.float32))
         for segment in self.plan.get(len(self.windows), []):
-            self.queue.append(SimpleNamespace(samples=list(segment), start=0))
+            start = self.starts.get(len(self.windows), 0)
+            self.queue.append(SimpleNamespace(samples=list(segment), start=start))
 
     def flush(self):
         self.flushed = True
@@ -58,6 +61,7 @@ class FakeDetector:
 def fake_detector(monkeypatch):
     FakeDetector.instances = []
     FakeDetector.plan = {}
+    FakeDetector.starts = {}
     FakeDetector.flush_plan = []
     FakeDetector.speaking = set()
     monkeypatch.setattr(sherpa_onnx, "VoiceActivityDetector", FakeDetector)
@@ -201,6 +205,59 @@ def test_the_limit_is_the_one_given(fake_detector, model_file):
     assert all(p.size <= 3 * 16000 for p in parts)
 
 
+def sound(windows):
+    return np.linspace(-1, 1, windows * WINDOW, dtype=np.float32)
+
+
+def found(detector, audio, *spans, before=0):
+    detector.speaking = {before + at for first, last in spans for at in range(first + 9, last + 1)}
+    detector.starts = {before + last + 5: first * WINDOW for first, last in spans}
+    detector.plan = {
+        before + last + 5: [audio[first * WINDOW : last * WINDOW]] for first, last in spans
+    }
+
+
+def test_a_piece_begins_with_the_second_before_its_speech_was_found(fake_detector, model_file):
+    audio = sound(80)
+    found(fake_detector, audio, (50, 70))
+    seg = Segmenter(model_file)
+    (part,) = seg.accept(audio)
+    assert np.array_equal(part, audio[50 * WINDOW - 16000 : 70 * WINDOW])
+    assert seg.speech_seconds == pytest.approx(20 * WINDOW_S)
+
+
+def test_a_word_right_after_the_press_is_kept_from_the_first_sound_on(fake_detector, model_file):
+    audio = sound(40)
+    found(fake_detector, audio, (12, 30))
+    (part,) = Segmenter(model_file).accept(audio)
+    assert np.array_equal(part, audio[: 30 * WINDOW])
+
+
+def test_a_piece_never_repeats_the_end_of_the_one_before(fake_detector, model_file):
+    audio = sound(80)
+    found(fake_detector, audio, (10, 30), (40, 60))
+    parts = Segmenter(model_file).accept(audio)
+    assert len(parts) == 2
+    assert np.array_equal(np.concatenate(parts), audio[: 60 * WINDOW])
+
+
+def test_a_new_recording_begins_without_the_sound_of_the_last_one(fake_detector, model_file):
+    seg = Segmenter(model_file)
+    seg.accept(np.ones(40 * WINDOW, np.float32))
+    seg.flush()
+    audio = sound(40)
+    found(fake_detector, audio, (12, 30), before=40)
+    (part,) = seg.accept(audio)
+    assert np.array_equal(part, audio[: 30 * WINDOW])
+
+
+def test_the_sound_before_a_piece_stays_inside_the_limit(fake_detector, model_file):
+    audio = sound(80)
+    found(fake_detector, audio, (40, 70))
+    (part,) = Segmenter(model_file, max_segment_s=1.0).accept(audio)
+    assert np.array_equal(part, audio[70 * WINDOW - 16000 : 70 * WINDOW])
+
+
 def test_speech_seconds_adds_up_the_segments_found(fake_detector, model_file):
     fake_detector.plan = {1: [[0.1] * 16000], 2: [[0.1] * 8000]}
     fake_detector.flush_plan = [[0.1] * 4000]
@@ -254,9 +311,6 @@ def test_speech_seconds_counts_a_split_segment_once(fake_detector, model_file):
     seg = Segmenter(model_file)
     seg.accept(np.zeros(WINDOW, np.float32))
     assert seg.speech_seconds == pytest.approx(30.0)
-
-
-WINDOW_S = WINDOW / 16000
 
 
 def test_silence_is_counted_from_the_start_until_speech_is_heard(fake_detector, model_file):

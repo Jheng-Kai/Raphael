@@ -283,24 +283,11 @@ class DictationService:
         return {}
 
     async def _set_up(self, session: _Session) -> None:
-        session.hints = await self._hints()
-        self._check_not_cancelled(session)
-        segmenter = await asyncio.to_thread(self._segmenter_factory)
-        session.segmenter = segmenter
-        await self._wait_for_retired(segmenter)
-        self._check_not_cancelled(session)
-        recorder = self._recorder_factory(lambda frames: self._on_frames(session, frames))
-        session.recorder = recorder
-        opening = asyncio.ensure_future(asyncio.to_thread(recorder.start))
-        try:
-            await asyncio.shield(opening)
-        except self._no_microphone as exc:
-            raise RpcError(NO_MICROPHONE, str(exc) or "There is no microphone") from exc
-        except asyncio.CancelledError:
-            opening.add_done_callback(lambda done: self._close_late(recorder, done))
-            raise
-        session.recorder_open = True
-        session.started_at = session.last_frame_at = self._clock()
+        for outcome in await asyncio.gather(
+            self._open(session), self._prepare(session), return_exceptions=True
+        ):
+            if outcome is not None:
+                raise outcome
         self._check_not_cancelled(session)
         session.listener = threading.Thread(
             target=self._run,
@@ -318,6 +305,27 @@ class DictationService:
         session.transcriber.start()
         session.watch = asyncio.create_task(self._watchdog(session))
         session.state = "recording"
+
+    async def _open(self, session: _Session) -> None:
+        recorder = self._recorder_factory(lambda frames: self._on_frames(session, frames))
+        session.recorder = recorder
+        opening = asyncio.ensure_future(asyncio.to_thread(recorder.start))
+        try:
+            await asyncio.shield(opening)
+        except self._no_microphone as exc:
+            raise RpcError(NO_MICROPHONE, str(exc) or "There is no microphone") from exc
+        except asyncio.CancelledError:
+            opening.add_done_callback(lambda done: self._close_late(recorder, done))
+            raise
+        session.recorder_open = True
+        session.started_at = session.last_frame_at = self._clock()
+
+    async def _prepare(self, session: _Session) -> None:
+        session.hints = await self._hints()
+        self._check_not_cancelled(session)
+        session.segmenter = await asyncio.to_thread(self._segmenter_factory)
+        await self._wait_for_retired(session.segmenter)
+        self._check_not_cancelled(session)
 
     def _close_late(self, recorder: Recorder, opening: asyncio.Future[None]) -> None:
         if opening.cancelled() or opening.exception() is not None:

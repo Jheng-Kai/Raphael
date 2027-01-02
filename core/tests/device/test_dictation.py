@@ -258,6 +258,7 @@ class Rig:
         self.engine = FakeEngine()
         self.recorders_made = 0
         self.segmenter_gate: threading.Event | None = None
+        self.segmenter_error: Exception | None = None
         self.segmenter_entered = threading.Event()
         self.segmenter_thread: int | None = None
         self.provider_gate: threading.Event | None = None
@@ -285,6 +286,8 @@ class Rig:
         self.segmenter_entered.set()
         if self.segmenter_gate is not None:
             self.segmenter_gate.wait(10)
+        if self.segmenter_error is not None:
+            raise self.segmenter_error
         return self.segmenter
 
     def _provide_engine(self):
@@ -814,6 +817,36 @@ async def test_no_microphone_leaves_service_idle(rig, router):
     assert e.value.code == NO_MICROPHONE and not rig.service.active
     rig.recorder.fail_on_start = False
     assert await start(router, "s2") == {}
+
+
+async def test_what_is_said_while_the_detector_still_loads_is_heard(rig, router):
+    rig.segmenter_gate = threading.Event()
+    rig.recorder.chunks = [chunk(1.0)]
+    starting = asyncio.create_task(start(router))
+    await rig.recorder.fed(1)
+    assert not starting.done()
+    rig.segmenter_gate.set()
+    assert await starting == {}
+    assert (await stop(router))["text"] == "text0"
+
+
+async def test_a_detector_that_cannot_load_leaves_no_microphone_open(rig, router):
+    rig.segmenter_error = FileNotFoundError("no model")
+    with pytest.raises(RpcError):
+        await start(router)
+    assert rig.recorder.stop_count == 1 and not rig.recorder.running
+    assert not rig.service.active
+
+
+async def test_a_start_cancelled_while_the_detector_loads_closes_the_microphone(rig, router):
+    rig.segmenter_gate = threading.Event()
+    starting = asyncio.create_task(start(router))
+    await wait_until(lambda: rig.recorder.running and rig.segmenter_entered.is_set())
+    starting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await starting
+    await wait_until(lambda: not rig.recorder.running)
+    assert not rig.service.active and not our_threads()
 
 
 async def test_microphone_lost_mid_recording_keeps_captured_speech(rig, router):
@@ -1354,7 +1387,7 @@ async def test_cancel_while_start_is_building_the_segmenter(rig, router):
     with pytest.raises(RpcError) as e:
         await starting
     assert e.value.code == NOT_FOUND
-    assert rig.recorder.start_count == 0
+    assert rig.recorder.stop_count >= 1 and not rig.recorder.running
     assert not rig.service.active
 
 

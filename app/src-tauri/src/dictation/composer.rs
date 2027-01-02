@@ -146,6 +146,36 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         target.visible && self.front.as_ref().is_none_or(|front| front())
     }
 
+    pub(super) fn hears(&self, session: &str, kind: Kind) {
+        let _transition = lock(&self.transitions);
+        if !self.is_current(session) {
+            return;
+        }
+        let (recording, desktop) = {
+            let state = lock(&self.state);
+            (state.phase == Phase::Recording, state.composer.is_none())
+        };
+        match kind {
+            Kind::Agent if !desktop => {
+                self.sync_composer(None);
+            }
+            Kind::Agent => {
+                lock(&self.state).on_overlay = true;
+                if recording {
+                    self.overlay
+                        .greet(notices::GREETING.text(&self.language.get()));
+                } else {
+                    self.overlay.show(Mode::Thinking);
+                }
+            }
+            Kind::Dictation if recording => self.overlay.show(Mode::Listening),
+            Kind::Dictation => self.overlay.show(Mode::Thinking),
+        }
+        if recording {
+            self.tell(DictationPhase::Listening, kind == Kind::Agent);
+        }
+    }
+
     pub(super) fn sync_composer(&self, requested: Option<bool>) -> bool {
         let mut state = lock(&self.state);
         let Some(target) = state.composer.as_mut() else {

@@ -27,7 +27,7 @@ async def test_a_new_session_waits_for_a_cancelled_one_only_while_it_uses_the_sh
     await router.call("dictation.cancel", {"session_id": "s1"})
     restarting = asyncio.create_task(start(router, "s2"))
     await asyncio.sleep(0.1)
-    assert not restarting.done()
+    assert not restarting.done() and rig.recorder.running
     go_on.set()
     assert await restarting == {}
     await rig.recorder.fed(1)

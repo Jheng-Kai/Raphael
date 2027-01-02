@@ -798,20 +798,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 Kind::Agent => hook.stop_watching(),
             }
         }
-        let desktop = lock(&self.state).composer.is_none();
-        match kind {
-            Kind::Agent if desktop => {
-                lock(&self.state).on_overlay = true;
-                self.overlay
-                    .greet(notices::GREETING.text(&self.language.get()));
-            }
-            Kind::Agent => {
-                self.sync_composer(None);
-            }
-            Kind::Dictation => self.overlay.show(Mode::Listening),
-        }
-        self.tell(DictationPhase::Listening, kind == Kind::Agent);
-
         let ui_language = self.language.get();
         let this = self.clone();
         Some(tokio::spawn(async move {
@@ -831,6 +817,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             };
             let reply = this.core.call("dictation.start", params).await;
             let Err(err) = reply else {
+                this.hears(&id, kind);
                 answered.send_replace(Started::Yes);
                 return;
             };
@@ -2447,6 +2434,7 @@ mod app {
 mod tests {
     mod asked;
     mod delivery;
+    mod first_words;
     mod microphone;
     mod voice_draft;
 
@@ -3655,7 +3643,7 @@ mod tests {
             FakePaster::pasting("notepad.exe"),
         );
         run(&c, HotkeyEvent::DictationDown, 0).await;
-        assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["hide"]);
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
     }
@@ -3680,11 +3668,7 @@ mod tests {
             );
             c.language().set(language);
             run(&c, HotkeyEvent::DictationDown, 0).await;
-            assert_eq!(
-                c.overlay().events(),
-                vec!["show:listening".to_owned(), notice(expected)],
-                "{language}"
-            );
+            assert_eq!(c.overlay().events(), vec![notice(expected)], "{language}");
         }
     }
 
@@ -3753,10 +3737,7 @@ mod tests {
             FakePaster::pasting("notepad.exe"),
         );
         run(&c, HotkeyEvent::DictationDown, 0).await;
-        assert_eq!(
-            c.overlay().events(),
-            vec!["show:listening".to_owned(), notice(NOT_READY.zh)]
-        );
+        assert_eq!(c.overlay().events(), vec![notice(NOT_READY.zh)]);
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
     }
@@ -3811,17 +3792,14 @@ mod tests {
             FakePaster::pasting("notepad.exe"),
         );
         run(&c, HotkeyEvent::DictationDown, 0).await;
-        assert_eq!(
-            c.overlay().events(),
-            vec!["show:listening".to_owned(), notice(CORE_DOWN.zh)]
-        );
+        assert_eq!(c.overlay().events(), vec![notice(CORE_DOWN.zh)]);
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
 
         run(&c, HotkeyEvent::DictationUp, 300).await;
         run(&c, HotkeyEvent::DictationDown, 5000).await;
         let events = c.overlay().events();
-        assert_eq!(&events[2..], ["show:listening", "hide"]);
+        assert_eq!(&events[1..], ["hide"]);
         c.on_core_down();
         run(&c, HotkeyEvent::DictationUp, 5300).await;
         run(&c, HotkeyEvent::DictationDown, 9000).await;
@@ -3904,7 +3882,7 @@ mod tests {
         run(&c, HotkeyEvent::DictationDown, 0).await;
         assert_eq!(c.core().count("dictation.cancel"), 1);
         assert_eq!(c.core().call_params("dictation.cancel"), json!({}));
-        assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["hide"]);
         assert_eq!(c.phase(), Phase::Idle);
     }
 
@@ -4621,7 +4599,7 @@ mod tests {
         assert_eq!(c.paster().delivered(), vec!["好"]);
         assert_eq!(
             c.overlay().events(),
-            vec!["show:listening", "mode:thinking", "hide"]
+            vec!["mode:thinking", "show:thinking", "hide"]
         );
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
@@ -4639,7 +4617,7 @@ mod tests {
             .expect("the cancel runs in a task");
         settle().await;
         assert_eq!(c.phase(), Phase::Idle);
-        assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["hide"]);
         assert_eq!(
             c.core().count("dictation.cancel"),
             0,
@@ -4661,7 +4639,7 @@ mod tests {
             c.core().call_params("dictation.cancel")["session_id"],
             c.core().call_params("dictation.start")["session_id"]
         );
-        assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["hide"]);
     }
 
     #[tokio::test]
@@ -4697,10 +4675,7 @@ mod tests {
             ]
         );
         assert!(c.paster().delivered().is_empty());
-        assert_eq!(
-            c.overlay().events(),
-            vec!["show:listening", "mode:thinking", "hide"]
-        );
+        assert_eq!(c.overlay().events(), vec!["mode:thinking", "hide"]);
         assert_eq!(c.phase(), Phase::Idle);
     }
 
@@ -4724,10 +4699,7 @@ mod tests {
         assert_eq!(c.core().count("dictation.stop"), 0);
         assert_eq!(c.core().count("dictation.cancel"), 0);
         assert!(c.paster().delivered().is_empty());
-        assert_eq!(
-            c.overlay().events(),
-            vec!["show:listening", "mode:thinking", "hide"]
-        );
+        assert_eq!(c.overlay().events(), vec!["mode:thinking", "hide"]);
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
     }
@@ -4750,7 +4722,7 @@ mod tests {
         down.await.unwrap();
         esc.await.unwrap();
         assert_eq!(c.core().count("dictation.cancel"), 0);
-        assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["hide"]);
         assert_eq!(c.phase(), Phase::Idle);
     }
 
@@ -4769,7 +4741,7 @@ mod tests {
             .expect("the paste runs in a task");
         settle().await;
         assert_eq!(c.phase(), Phase::Idle);
-        assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["hide"]);
         assert_eq!(
             c.core().count("dictation.cancel"),
             0,
@@ -4794,7 +4766,7 @@ mod tests {
             FakePaster::pasting("notepad.exe"),
         );
         run(&c, HotkeyEvent::DictationDown, 0).await;
-        assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["hide"]);
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
         assert_eq!(c.core().count("dictation.cancel"), 1);
@@ -4824,7 +4796,7 @@ mod tests {
         down.await.unwrap();
         esc.await.unwrap();
         assert_eq!(c.core().count("dictation.cancel"), 0);
-        assert_eq!(c.overlay().events(), vec!["show:listening", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["hide"]);
         assert_eq!(c.phase(), Phase::Idle);
     }
 
@@ -7235,7 +7207,7 @@ mod tests {
         );
         gate.notify_one();
         second.await.unwrap();
-        assert_eq!(c.overlay().events(), vec!["show:listening", "greet"]);
+        assert_eq!(c.overlay().events(), vec!["greet"]);
         run(&c, AgentUp, 400).await;
         assert_eq!(c.core().count("dictation.stop"), 1);
         assert_eq!(c.overlay().events().last().unwrap(), "hide");
@@ -7257,22 +7229,14 @@ mod tests {
         settle().await;
         gate.notify_one();
         first.await.unwrap();
-        assert_eq!(
-            c.overlay().events(),
-            vec!["show:listening", "greet"],
+        assert!(
+            c.overlay().events().is_empty(),
             "the dropped dictation says nothing"
         );
         settle().await;
         gate.notify_one();
         second.await.unwrap();
-        assert_eq!(
-            c.overlay().events(),
-            vec![
-                "show:listening".to_owned(),
-                "greet".to_owned(),
-                notice(NO_MIC.zh)
-            ]
-        );
+        assert_eq!(c.overlay().events(), vec![notice(NO_MIC.zh)]);
         assert_eq!(
             c.core().count("dictation.cancel"),
             0,
@@ -7379,10 +7343,7 @@ mod tests {
             FakePaster::pasting("chrome.exe"),
         );
         run(&c, AgentDown, 0).await;
-        assert_eq!(
-            c.overlay().events(),
-            vec!["greet".to_owned(), notice(NO_MIC.zh)]
-        );
+        assert_eq!(c.overlay().events(), vec![notice(NO_MIC.zh)]);
         assert_eq!(c.core().call_params("dictation.start")["purpose"], "agent");
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
@@ -7398,7 +7359,7 @@ mod tests {
         );
         run(&c, AgentDown, 0).await;
         assert_eq!(c.core().call_params("dictation.cancel"), json!({}));
-        assert_eq!(c.overlay().events(), vec!["greet", "hide"]);
+        assert_eq!(c.overlay().events(), vec!["hide"]);
         assert_eq!(c.phase(), Phase::Idle);
     }
 
@@ -8120,10 +8081,7 @@ mod tests {
             1,
             "only the dictation was cancelled"
         );
-        assert_eq!(
-            c.overlay().events(),
-            vec!["show:listening", "greet", "hide"]
-        );
+        assert_eq!(c.overlay().events(), vec!["hide"]);
         assert_eq!(c.phase(), Phase::Idle);
         assert_eq!(c.cancel().last(), Some(false));
     }

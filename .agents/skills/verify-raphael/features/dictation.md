@@ -14,6 +14,18 @@ which Windows has its driver names ready. The log's lines for the two loads carr
 than a second or two is the sign that this no longer works. The offline tests stand in for Windows; a native check needs a
 Windows whose display language is not the system's.
 
+## The first words are heard
+
+R-DICT-FIRST-01. `DictationService._set_up` opens the microphone and reads the word list and the detector side by side;
+the frames wait in the session's queue until the listening thread takes them. `Segmenter` (device/vad.py) keeps the last
+windows and puts up to one second of them before each stretch the detector found. The shell shows the emblem, the
+greeting or the box's wave only when `dictation.start` has answered (`hears` in dictation/composer.rs).
+
+By hand: press the dictation key and, as soon as the emblem appears, say a short word, pause, then a sentence ("Oh, … can
+you look at this?"). The short word is in the text. The log's `Slow JSON-RPC method=dictation.start` lines name the
+starts that took longer than a quarter of a second: the emblem appears that much later. Not proved offline: how long a
+real microphone takes to open.
+
 ## A muted microphone is said a second in
 
 R-DICT-MUTE-01. The core says `dictation.sound` (`heard` false) when a recording's first second stays at digital silence,
