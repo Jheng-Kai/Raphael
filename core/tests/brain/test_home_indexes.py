@@ -1,4 +1,7 @@
+from contextlib import closing
+
 from raphael_core.brain import db
+from raphael_core.memory.tool_events import skill_loads
 
 
 def test_v78_adds_completion_indexes_and_preserves_existing_history(tmp_path, monkeypatch):
@@ -22,3 +25,25 @@ def test_v78_adds_completion_indexes_and_preserves_existing_history(tmp_path, mo
         assert list(conn.execute("PRAGMA foreign_key_check")) == []
     finally:
         conn.close()
+
+
+def test_the_skills_a_member_loaded_are_found_without_reading_every_tool_result(tmp_path, monkeypatch):
+    with monkeypatch.context() as earlier:
+        earlier.setattr(db, "LATEST_VERSION", 135)
+        conn = db.connect(tmp_path / "history.sqlite")
+    with closing(conn):
+        with conn:
+            conn.execute("INSERT INTO agent_turns(id,created_at_ms,session_id,question,route,prefix,text,status)"
+                         " VALUES(1,100,'synthetic','Keep','answer','','Report','done')")
+            conn.executemany("INSERT INTO turn_tool_events(turn_id,call_id,tool,redacted_args,redacted_result,outcome,external,created_at_ms)"
+                             " VALUES(1,?,?,?,'Result',?,0,100)", [
+                                 ("first", "skill_read", '{"name":"deploy"}', "ok"), ("failed", "skill_read", '{"name":"lint"}', "error"),
+                                 *((str(n), "computer", "{}", "ok") for n in range(200))])
+        db.migrate(conn)
+        statements = []
+        conn.set_trace_callback(statements.append)
+        assert [load.name for load in skill_loads(conn, 0)] == ["deploy"]
+        conn.set_trace_callback(None)
+        [query] = statements
+        plan = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
+        assert plan and not any(step.startswith("SCAN") for step in plan)

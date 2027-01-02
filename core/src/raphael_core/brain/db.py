@@ -2916,6 +2916,7 @@ def connect(path: Path | str, *, reconcile_spend: bool = False) -> sqlite3.Conne
         conn.row_factory = sqlite3.Row
         _supported_version(conn)
         conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA cache_size=-16384")
         migrate(conn)
         if reconcile_spend:
             from .spend import SpendTracker

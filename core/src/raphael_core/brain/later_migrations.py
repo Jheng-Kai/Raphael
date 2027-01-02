@@ -9,4 +9,10 @@ LATER_MIGRATIONS = {
     133: migrate_private_pages,
     134: migrate_room_marks,
     135: migrate_deleted_skills,
+    136: """
+BEGIN;
+CREATE INDEX turn_tool_events_skills ON turn_tool_events(tool) WHERE tool='skill_read';
+PRAGMA user_version = 136;
+COMMIT;
+""",
 }
