@@ -105,7 +105,7 @@ import {
   wantsRefresh,
 } from "../timeline";
 import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, Member, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment } from "../types";
-import { closeAndPress, hasOpenLayer } from "../dismissals";
+import { closeAndPress } from "../dismissals";
 import { isTrayAction } from "../tray-open";
 import { btn, closeMenu, copyButton, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
@@ -2325,7 +2325,7 @@ export function createAgent(app: AppContext, places?: {
       void readQuotas();
       void readSignin();
       if (draft !== null) putExample(draft);
-      if (isTrayAction(arg) && !hasOpenLayer()) members.command(arg);
+      if (isTrayAction(arg)) members.command(arg);
       void api
         .agentQuestionOpen()
         .then((open) => {

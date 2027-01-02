@@ -5,7 +5,7 @@ import { findsName } from "./find-match";
 import { litRows } from "./lit-row";
 import { IS_MAC, primaryKey } from "../shared/platform";
 
-function shortcutOverlayOpen(allowPalette = false): boolean {
+export function shortcutOverlayOpen(allowPalette = false): boolean {
   return Array.from(document.querySelectorAll('.mb-scrim, [role="dialog"], #app-popover')).some(element =>
     !element.closest('[hidden], [inert]') &&
     !(allowPalette && element.id === "app-popover" && element.querySelector('[data-command-palette]')),

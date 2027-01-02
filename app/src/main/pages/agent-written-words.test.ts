@@ -124,6 +124,35 @@ test.each([["search", ".side-search-input"], ["new", "#mb-new-name"]] as const)(
   expect(api.agentAskText).not.toHaveBeenCalled();
 });
 
+test.each([["search", ".side-search-input"], ["new", "#mb-new-name"]] as const)("the tray's %s command opens beside the open panel, a side chat and Find", async (action, field) => {
+  mount(); await flush(); await pick(3);
+  write("A draft in progress");
+  sideKey();
+  const side = $<HTMLTextAreaElement>(".side-chat .cmp-input");
+  write("Half a question", side);
+  agent.show(action); await flush();
+  expect(document.activeElement).toBe($(field));
+  closeMenu(); $('[data-dlg="cancel"]')?.click(); await flush();
+  expect($(field)).toBeNull();
+  expect([$(".side-chat .cmp-input") === side, side.value, composer().value]).toEqual([true, "Half a question", "A draft in progress"]);
+  $(".side-chat .back-button").click();
+  expect($(".mb-det").hidden).toBe(false);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", code: "KeyF", metaKey: IS_MAC, ctrlKey: !IS_MAC, cancelable: true }));
+  agent.show(action); await flush();
+  expect(document.activeElement).toBe($(field));
+  expect($(".mb-det").hidden).toBe(false);
+});
+
+test("a dialog in front keeps what was typed when the tray asks for the search", async () => {
+  mount(); await flush();
+  agent.show("new"); await flush();
+  const name = $<HTMLInputElement>("#mb-new-name");
+  write("A partial name", name);
+  agent.show("search"); await flush();
+  expect($(".side-search-input")).toBeNull();
+  expect([$("#mb-new-name") === name, name.value]).toEqual([true, "A partial name"]);
+});
+
 const LETTER = "Dear Ann, thank you for the figures. Two things are missing";
 const COLLEAGUE = turn(37, 3, { scope: "exchange", route: "exchange", source: "member", peer_id: 4, question: "Which figures did you use?", text: "The ones from May", session_id: "handoff:9" });
 

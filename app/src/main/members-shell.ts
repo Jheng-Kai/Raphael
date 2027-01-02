@@ -1,7 +1,7 @@
 import { bindNavLayer } from "./nav-layers";
 import * as api from "./api";
 import { settleAsks } from "./chat-ask";
-import { shortcut, openCommandPalette, searchIconHTML, type Command } from "./shortcuts";
+import { shortcut, shortcutOverlayOpen, openCommandPalette, searchIconHTML, type Command } from "./shortcuts";
 import { eventRead } from './event-read';
 import { describeError } from "./format";
 import { currentRoomId, openNewGroupChat, openRoomsMenu } from "./group-chats";
@@ -636,7 +636,7 @@ export function createMembers(host: MembersHost): MembersShell {
 
   return {
     column: column.el,
-    command,
+    command: id => { if (!shortcutOverlayOpen()) command(id); },
     details: details.el,
     settings,
     update,
