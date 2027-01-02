@@ -129,7 +129,7 @@ function turnOf(item: Entry, member: Member): AgentTurn {
   };
 }
 
-function openThread(panel: HTMLElement, member: Member, scope: Scope, host: SidePanel, back: () => void, saved: () => void, chat?: string, question?: string) {
+function openThread(panel: HTMLElement, member: Member, scope: Scope, host: SidePanel, back: () => void, saved: () => void, chat?: string, question?: string, quote?: MessageQuote) {
   const pane = document.createElement("section");
   pane.className = "room-side-thread side-chat";
   pane.innerHTML = `<header data-window-drag></header><div class="room-side-scroll"><ol class="thread"></ol><div class="sr-slot" aria-live="polite"></div></div><div class="room-thread-dock"><div class="ra-bgq"></div></div>`;
@@ -561,6 +561,7 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
     void read();
   } else {
     composer.input.focus();
+    if (quote) setQuote(quote);
     if (question) {
       composer.setDraft(question);
       composer.el.requestSubmit();
@@ -656,7 +657,7 @@ export function createSideChats(panel: HTMLElement, member: () => Member, people
   }
   function open(question?: string, chat?: string, quote?: MessageQuote): void {
     sync();
-    if (quote && thread) { thread.setQuote(quote); return; }
+    if (quote && !question && thread) { thread.setQuote(quote); return; }
     thread?.dispose();
     head.hidden = scroll.hidden = true;
     thread = openThread(panel, member(), scope!, host, () => {
@@ -664,9 +665,8 @@ export function createSideChats(panel: HTMLElement, member: () => Member, people
       show();
       (section.querySelector<HTMLElement>(`[data-side-open="${chat ?? chats[0]?.chat_id}"]`) ??
         scroll.querySelector<HTMLElement>('[aria-selected="true"]'))?.focus({ preventScroll: true });
-    }, () => void load(), chat, question);
+    }, () => void load(), chat, question, quote);
     host.current = thread;
-    if (quote) thread.setQuote(quote);
   }
   section.addEventListener("click", async event => {
     const row = (event.target as Element).closest<HTMLButtonElement>("button");

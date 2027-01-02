@@ -537,8 +537,13 @@ export function createAgent(app: AppContext, places?: {
   const prediction = bindComposerPrediction(input);
   const pageDraft = bindPageComposer(input);
   const correctionLearning = bindComposerLearning(input);
-  const commandRunner = { sideChat: members.sideChat, go: (page: "settings", argument: PageArgument) => app.go(page, argument),
-    send: (text: string) => { input.value = text; void send(); }, skillReport: () => void showSkillReport() };
+  const commandRunner = { go: (page: "settings", argument: PageArgument) => app.go(page, argument),
+    send: (text: string) => { input.value = text; void send(); }, skillReport: () => void showSkillReport(),
+    sideChat(question?: string) {
+      const quote = input.value.trim() ? undefined : composerQuote;
+      if (quote) { composerQuote = undefined; drawQuote(); saveComposerDraft(); }
+      members.sideChat(question, quote);
+    } };
   async function showSkillReport(): Promise<void> {
     const id = memberId(), conversation = conversationId();
     if (await drawSkillReport(reportSlot, scroller, id, () => id === memberId() && conversation === conversationId())) reportFrom = newestDrawn;
@@ -1457,9 +1462,7 @@ export function createAgent(app: AppContext, places?: {
     if (!named) await members.ready();
     if (nextStep === undefined && missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
     const command = nextStep === undefined ? appCommandOf(input.value, !!files.length || !!composerQuote) : null;
-    if (command && submitAppCommand(command, input, commandRunner, () => {
-      saveComposerDraft(); fit();
-    })) return;
+    if (command && submitAppCommand(command, input, commandRunner, () => { saveComposerDraft(); fit(); })) return;
     const text = nextStep?.text ?? typedQuestion(wholeLinks(input.value), files.length > 0);
     if (text === null) {
       if (input.value.trim() !== "") toaster.info(t("agent.tooLong"));
@@ -1494,12 +1497,9 @@ export function createAgent(app: AppContext, places?: {
     const mine = actions.queue({ member, conversationId: sentConversation, requestId, text, sentAt: Date.now(), files: actions.files(sending), quote: draft.quote });
     if (nextStep === undefined) {
       clearTimeout(draftTimer); keepDraft(composerKey, undefined);
-      files = [];
-      composerQuote = undefined;
-      input.value = "";
+      files = []; composerQuote = undefined; input.value = "";
       input.dispatchEvent(new Event("composer-draft-restored"));
-      drawQuote();
-      drawFile();
+      drawQuote(); drawFile();
     }
     showSentMessage();
     fit();

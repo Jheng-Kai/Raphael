@@ -804,6 +804,51 @@ function selectPassage(message: HTMLElement) {
   return $(".quote-pill:not([hidden])");
 }
 
+const mainQuote = (): HTMLElement => $(".page-agent .mb-chat:not(.au-room-pane) .cmp-quote");
+async function quoteInMain(): Promise<void> {
+  stored[3] = [turn(35, 3, { text: "The original" })];
+  mount(); await flush(); await pick(3);
+  selectPassage($('[data-id="35"] .ans .message-text')).querySelector<HTMLButtonElement>('[data-quote-action="quote"]')!.click();
+  expect(mainQuote().textContent).toBe("“The original”");
+}
+
+test.each([false, true])("a quote goes with the side question typed below it (side chat already open: %s)", async open => {
+  const finish = sideService();
+  await quoteInMain();
+  if (open) { sideKey(); write("An older thought", $(".side-chat .cmp-input")); }
+  write("/btw Which one?");
+  composer().closest("form")!.requestSubmit(); await flush();
+  expect(api.core.mock.calls.filter(([method]) => method === "agent.history.side.ask").map(([, params]) => [params.question, params.quote]))
+    .toEqual([["Which one?", { text: "The original", author: "Teacher" }]]);
+  finish("This one."); await flush();
+  expect($(".side-chat .owner-message .bubble .quote-text").textContent).toBe("The original");
+  expect([$(".side-chat .cmp-quote").hidden, mainQuote().hidden, composer().value]).toEqual([true, true, ""]);
+  await pick(4); await pick(3);
+  expect(mainQuote().hidden).toBe(true);
+  expect(api.agentAskText).not.toHaveBeenCalled();
+});
+
+test.each(["sent", "chosen from the menu"])("/btw alone, %s, moves the quote into the side chat's box and asks nothing", async way => {
+  sideService();
+  await quoteInMain();
+  write(way === "sent" ? "/btw" : "/bt"); await flush();
+  if (way === "sent") composer().closest("form")!.requestSubmit(); else $('.slash-menu [data-value="app:btw"]').click();
+  await flush();
+  expect($(".side-chat .cmp-quote").textContent).toBe("“The original”");
+  expect(document.activeElement).toBe($(".side-chat .cmp-input"));
+  expect([mainQuote().hidden, composer().value]).toEqual([true, ""]);
+  expect(api.core).not.toHaveBeenCalledWith("agent.history.side.ask", expect.anything());
+  expect(api.agentAskText).not.toHaveBeenCalled();
+});
+
+test("a quote stays with the words that are left when the side chat is chosen from the menu", async () => {
+  await quoteInMain();
+  write("Keep this /bt"); await flush();
+  $('.slash-menu [data-value="app:btw"]').click(); await flush();
+  expect($(".side-chat .cmp-quote").hidden).toBe(true);
+  expect([mainQuote().textContent, composer().value]).toEqual(["“The original”", "Keep this "]);
+});
+
 test("asking about a passage reuses the open side chat and leaves the main draft intact", async () => {
   const finish = sideService();
   stored[3] = [turn(35, 3, { text: "The original" })];
