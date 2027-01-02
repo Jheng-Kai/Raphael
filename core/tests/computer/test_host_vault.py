@@ -142,7 +142,7 @@ async def test_ordinary_chrome_typing_still_hands_passwords_to_the_owner(tmp_pat
         refs = await read_fields(hub, keys)
         for name, args in (("browser_type", {"ref": refs["password"]}), ("type_text", {})):
             result = await hub.call(keys[name], {"text": "ordinary", **args}, approver="user")
-            assert not result.ok and result.kind == "private_conversation_required"
+            assert not result.ok and result.kind == "own_conversation_required"
         assert not form.typed
     await hub.aclose()
 

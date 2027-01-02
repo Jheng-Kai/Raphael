@@ -250,7 +250,7 @@ async def test_a_room_an_exchange_and_a_phone_are_never_shown_a_draft(office, so
     ask = _Ask(session_id="s", text="Write to Ann", language="en", source=source, scope=scope, peer=peer, turn_id=turn)
     with pytest.raises(HarnessToolError) as refused:
         office.rig.service._show_draft(ask, MAIL)
-    assert str(refused.value) == "private_chat_only"
+    assert str(refused.value) == "own_conversation_only"
     assert office.conn.execute("SELECT COUNT(*) FROM email_drafts").fetchone()[0] == 0
     assert office.drafts.views([turn]) == {}
 
@@ -258,5 +258,5 @@ async def test_a_room_an_exchange_and_a_phone_are_never_shown_a_draft(office, so
 async def test_a_refusal_in_a_room_tells_the_model_to_say_one_line_and_not_the_mail(office):
     from raphael_core.agent.service import _HARNESS_NOTES
 
-    note = _HARNESS_NOTES["private_chat_only"]
+    note = _HARNESS_NOTES["own_conversation_only"]
     assert "one short sentence" in note and "Do not put the mail's text" in note

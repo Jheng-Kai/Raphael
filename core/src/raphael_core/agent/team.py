@@ -75,7 +75,7 @@ def handoff_refused(kind: str) -> ToolResult:
 
 def _definition(name: str) -> dict[str, Any]:
     if name == "work_status":
-        return {"description": "Read the computed status board and decisions of this meeting. Check the existing stage owner before handoff. Read-only; never reads private conversation or approval content.",
+        return {"description": "Read the computed status board and decisions of this meeting. Check the existing stage owner before handoff. Read-only; never reads a member's own conversation or approval content.",
                 "parameters": {"type":"object","properties":{},"additionalProperties":False}}
     if name == DELEGATE_TASK:
         return delegate_definition()
@@ -96,7 +96,7 @@ def _definition(name: str) -> dict[str, Any]:
                                          {"type": "array", "items": {"type": "string", "maxLength": 4000}, "minItems": 1}]}},
                     "additionalProperties": False}}
     if name == HANDOFF:
-        return {"description": "Assign real work NOW to a colleague, or to your own member_id in a private chat or meeting to move long work or background-only tools such as video generation into your background lane, never inside a worker. Hand off only what can start now; work that needs another's result waits for it. Do not do handed-off work as well. End your turn with one short sentence: you go on when the result comes back here. An @mention only asks for a reply. Dates in a source NEVER schedule or defer work; only the owner's explicit request does, with the routine tool. Supply done_when and a stable stage_id per action item: a retry returns the same receipt. Name work by its title, never by ID. A report is the colleague's claim: check its state, recorded evidence and handles (URL, id, absolute path) before you call the work done.",
+        return {"description": "Assign real work NOW to a colleague, or to your own member_id to move long work or background-only tools such as video generation into your background lane, never inside a worker. Hand off only what can start now; work that needs another's result waits for it. Do not do handed-off work as well. End your turn with one short sentence: you go on when the result comes back here. An @mention only asks for a reply. Dates in a source NEVER schedule or defer work; only the owner's explicit request does, with the routine tool. Supply done_when and a stable stage_id per action item: a retry returns the same receipt. Name work by its title, never by ID. A report is the colleague's claim: check its state, recorded evidence and handles (URL, id, absolute path) before you call the work done.",
                 "parameters": {"type":"object", "properties": {
                     "member_id":{"type":"integer"}, "request":{"type":"string","maxLength":2000},
                     "stage_id":{"type":"string","maxLength":100},
@@ -235,7 +235,7 @@ def primary_contact_prompt(context: dict, speaker: Speaker) -> str:
         return ""
     name = json.dumps(primary["name"], ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     text = (f"\nPrimary contact: {name} (id {primary['id']}). "
-            "This member is the default contact, with the same owner-private abilities as every member. In groups everyone reads every message and decides whether to speak; "
+            "This member is the default contact, with the same abilities as every member. In groups everyone reads every message and decides whether to speak; "
             "there are no fixed rounds and no automatic conclusion.")
     dispatch = "The owner brings new work to the primary contact first, which hands it to the colleague it belongs to."
     if speaker.id == primary["id"]:
@@ -397,7 +397,7 @@ def roster_prompt(team: Team | None, speaker: Speaker, language: str, *, window:
             raphael = RAPHAEL_NAMES.get(language, RAPHAEL_NAMES["zh-TW"])
             prompt += (f"\n{raphael} (Raphael) is the app itself, not a member: never in the snapshot, never the primary contact "
                        f"and never a renamed member. When the owner names it, ask it with ask_member (member \"{raphael}\").")
-        prompt += "\nMember management is your own work in the owner's private chat, where every member has management tools. Do not delegate it through ask_member or handoff. Meeting state in the snapshot is authoritative; done or stopped is not still running."
+        prompt += "\nMember management is your own work. Do not delegate it through ask_member or handoff. Meeting state in the snapshot is authoritative; done or stopped is not still running."
         prompt += ("\nApps: `connected` is how many apps can be called now. An app that waits for a sign-in, one that failed, "
                    "one that is switched off and one that only duplicates another are listed and never counted; "
                    "when inventory_state is not complete, say the number is unknown instead of guessing it.")

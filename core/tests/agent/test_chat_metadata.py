@@ -111,7 +111,7 @@ async def test_slack_draft_is_refused_in_a_room_even_for_background(office):
     from raphael_core.agent.service import _Ask
     from raphael_core.agent.harness_tools import HarnessToolError
     ask = _Ask('synthetic-room', 'Draft a Slack reply', 'en', turn_id=1, scope='room', background_owner=True)
-    with pytest.raises(HarnessToolError, match='private_chat_only'):
+    with pytest.raises(HarnessToolError, match='own_conversation_only'):
         office.rig.service._show_draft(ask, {'to':'C012345','body':'Synthetic'}, kind='slack')
 
 

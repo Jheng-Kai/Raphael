@@ -101,7 +101,7 @@ def is_unfinished(turn: Turn) -> bool:
 
 
 STOPPED_CHARS = 200
-_DECIDED = frozenset(("denied", "declined", "forbidden", "cancelled", "presence_required", "private_chat_only"))
+_DECIDED = frozenset(("denied", "declined", "forbidden", "cancelled", "presence_required", "own_conversation_only"))
 
 COMPACT_ROUTE = "compact"
 

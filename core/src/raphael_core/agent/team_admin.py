@@ -63,7 +63,7 @@ DEFINITIONS = {
     "team_overview": definition("Read a compact complete roster: IDs, names, roles, models and counts. Supply member_id for that member's full brain, grants, tools, skills, commands and routines. Rooms are limited to the caller's own membership.",
                                 {"member_id": {"type": "integer", "minimum": 0}}),
     "team_work": definition("Read the team's recorded work for a report or status overview (報告, 統整, 總覽, 進度, 狀況, report, overview, status, progress): each member's role, recent finished and failed work, unfinished work, what waits for the owner, routines, outputs and hand-offs between members. "
-                            "Read-only; every item is a stored record with its local time and nothing is estimated: write only these facts and say what is unknown. Only in the owner's private chat and in your own routines' runs. member_id narrows it to one member; days (1-30, default 14) is the window.",
+                            "Read-only; every item is a stored record with its local time and nothing is estimated: write only these facts and say what is unknown. Only in your own conversation and your own routines' runs. member_id narrows it to one member; days (1-30, default 14) is the window.",
                             {"member_id": {"type": "integer", "minimum": 0},
                              "days": {"type": "integer", "minimum": 1, "maximum": 30}}),
     **MANAGEMENT_DEFINITIONS,
@@ -77,8 +77,8 @@ ADMIN_CARD_TOOLS = frozenset(CONFIRM_TOOLS | STAGED_TOOLS | {"team_admin_batch",
 
 DELEGATED_MANAGEMENT_GUIDANCE = (
     "Member management cannot be delegated through ask_member or handoff. Every member has management tools "
-    "in the owner's private chat. Make the requested member changes yourself there; in a room, ask the owner "
-    "to continue in your private chat. Do not try file, database or shell workarounds."
+    "in its own conversation with the owner. Make the requested member changes yourself there; in a room, ask the owner "
+    "to open your conversation (your name in the sidebar). Do not try file, database or shell workarounds."
 )
 
 LEADERSHIP = (

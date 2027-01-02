@@ -90,7 +90,7 @@ async def test_where_no_card_can_be_shown_a_command_runs_only_when_nothing_waits
     assert tier == Tier.T0
     assert result.ok is runs and host.execute.await_count == (1 if runs else 0)
     if not runs:
-        assert result.kind == "presence_required" and "private conversation in the app" in result.text
+        assert result.kind == "presence_required" and "your own conversation with them in the app" in result.text
 
 
 ON_SCREEN = [

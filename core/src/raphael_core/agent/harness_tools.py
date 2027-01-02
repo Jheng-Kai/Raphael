@@ -163,7 +163,7 @@ DEFINITIONS = {
     REQUEST_SECRET: definition(for_this_system("Show one secure card for a connection (optional secret, composio for Composio), site (HTTPS login origin) or program key (variable name and short purpose, replace: true to renew). Ask for user names, e-mails and sites in chat, never secrets. Use the login reference with fill_login or key name with local_exec keys (vm_exec keys only on Docker). End the turn on showing a card. Saving resumes it."), {"connection": {"type": "string"}, "secret": {"type": "string"}, "site": {"type": "string"}, "key": {"type": "string"}, "purpose": {"type": "string"}, "replace": {"type": "boolean"}}, []),
     REMOVE_KEY: definition("Propose deleting a program key from the shared vault by its variable name.", {"key": {"type": "string"}}, ["key"]),
     SLACK_DRAFT: definition(
-        "Prepare a Slack message as an editable draft in the owner's private chat. Only the owner sends it from the card. Never claim it was sent. End the turn after writing the draft. Unavailable in rooms.",
+        "Prepare a Slack message as an editable draft in your conversation with the owner. Only the owner sends it from the card. Never claim it was sent. End the turn after writing the draft. Unavailable in rooms.",
         {"to": {"type": "string", "description": "Slack channel or person ID."}, "body": {"type": "string"}, "via": {"type": "string"}, "revise": {"type": "boolean"}}, ["to", "body"]),
     EMAIL_DRAFT: definition(
         "Write an email for the owner to review: it is shown in this chat as an editable card, and only the owner sends it (the card's 傳送), once, "

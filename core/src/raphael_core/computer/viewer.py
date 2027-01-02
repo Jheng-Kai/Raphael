@@ -885,7 +885,7 @@ class DesktopViewer:
         if not held and self.teaching and self.teaching.active(token):
             raise invalid_params("stop or discard the demonstration before handback")
         if pending and (pending.member_id != session.member_id or pending.conversation_id != session.conversation_id):
-            raise invalid_params("private conversation required")
+            raise invalid_params("only the conversation that asked for this computer can hand it back")
         if held:
             if owner not in (None, token) and self.teaching and self.teaching.active(owner):
                 raise invalid_params("desktop already held")

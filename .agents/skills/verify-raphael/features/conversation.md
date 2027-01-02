@@ -1861,7 +1861,7 @@ profile (Permissions) has a switch for writing mail as a draft first, on by defa
 request cannot send mail with a connection's tool and is told to write the draft; when it is off the member sends
 through the gate like any tool, and a safety rule set to ask first has the question asked (the permission card
 names the rule). A routine or a background task keeps sending through the gate. Rooms, exchanges
-and messages from a phone are told to write it in the member's private chat and get no draft.
+and messages from a phone are told to write it in the member's own conversation and get no draft.
 
 ```powershell
 npm run look -- local-permission-card draft-preference-ask-first email-draft-edit email-draft-discard email-draft-handed-off --theme both --width 1120,720,1920x1080

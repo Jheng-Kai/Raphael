@@ -11,6 +11,12 @@ A tool carries its own operating instructions. The approval gate, permission car
 the action boundaries. The persona tests measure all four default prompts and compare their words with the offered
 tool catalogs. The management discovery test measures the full default API and CLI requests, including their tools.
 
+## Names of places (R-AG-PLACE-01)
+
+The capability statement says where the owner talks: one conversation with each speaker, its side chats and group
+rooms. In a room ask a member to create another member, and in its own conversation ask how to do the same. It names
+its own conversation by its name in the sidebar and never sends the owner to a private chat.
+
 ## Prompt snapshots (R-TOOL-21)
 
 `core/tests/fixtures/prompt-snapshots/` keeps the text Raphael sends to models as checked files, each rendered

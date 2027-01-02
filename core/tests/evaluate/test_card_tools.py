@@ -117,7 +117,7 @@ async def test_catalog_cards_keep_private_typed_chat_gates_before_catalog_access
     async def unexpected(_):
         pytest.fail("A refused card read the catalog")
     monkeypatch.setattr(driver.app.cards, "resolve", unexpected)
-    with pytest.raises(HarnessToolError, match="private_chat_only"):
+    with pytest.raises(HarnessToolError, match="own_conversation_only"):
         await driver.app.agent._show_card(ask, {"app": "spotify"})
     assert rows(driver, "connect_cards") == 0
 
@@ -132,7 +132,7 @@ async def test_a_secret_card_is_never_shown_outside_a_private_typed_chat(driver,
     ask = ask_of(driver)
     for name, value in fields.items():
         setattr(ask, name, value)
-    with pytest.raises(HarnessToolError, match="private_chat_only"):
+    with pytest.raises(HarnessToolError, match="own_conversation_only"):
         driver.app.agent._show_secret(ask, {"connection": SERVER_NAME})
     assert rows(driver, "secret_cards") == 0 and ask.waiting_secrets == []
 
@@ -342,6 +342,6 @@ async def test_a_key_card_is_never_shown_outside_a_private_typed_chat(driver, fi
     ask = ask_of(driver)
     for name, value in fields.items():
         setattr(ask, name, value)
-    with pytest.raises(HarnessToolError, match="private_chat_only"):
+    with pytest.raises(HarnessToolError, match="own_conversation_only"):
         driver.app.agent._show_secret(ask, {"key": "OPENROUTER_API_KEY", "purpose": "the price script"})
     assert rows(driver, "secret_cards") == 0

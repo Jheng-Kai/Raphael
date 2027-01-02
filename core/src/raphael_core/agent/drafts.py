@@ -408,7 +408,7 @@ class EmailDrafts:
               body: str, via: str | None, hand_to: str | None, revise: bool, kind: str = "email") -> tuple[Draft, str]:
         origin = self._history.get(turn_id)
         if kind not in ('email', 'slack') or (kind == 'slack' and (origin is None or not origin.owner_chat)):
-            raise DraftError('private_chat_only')
+            raise DraftError('own_conversation_only')
         offer = None
         if hand_to:
             offer = self.colleague(hand_to)
@@ -468,7 +468,7 @@ class EmailDrafts:
             raise invalid_params("There is no such draft")
         origin = self._history.get(draft.turn_id)
         if draft.kind == 'slack' and not origin.owner_chat:
-            raise invalid_params('Slack drafts require a private conversation')
+            raise invalid_params('Slack drafts belong in a conversation with the owner')
         return draft
 
     def _view(self, draft_id: str) -> dict | None:

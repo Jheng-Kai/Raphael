@@ -1795,7 +1795,7 @@ class MembersService:
             raise invalid_params("unknown routine tool")
         target = _whole(arguments, "member_id") if "member_id" in arguments else member_id
         if target != member_id:
-            raise invalid_params("Use member-management tools in the owner's interactive private chat for another member's routines")
+            raise invalid_params("Use member-management tools in your own conversation with the owner for another member's routines")
         params = {**arguments, "member_id": target}
         if name in ("routine_update", "routine_delete"):
             routine_id = self._routine_id(params)
@@ -2264,9 +2264,9 @@ class MembersService:
             raise invalid_params("unknown team administration tool")
         background = background_actor() == member_id and (name in BACKGROUND_MEMBER_TOOLS or name in BACKGROUND_READS)
         if name == "team_work" and not interactive and background_actor() != member_id:
-            raise invalid_params("team_work is only available in the owner's private chat")
+            raise invalid_params("team_work is only available in your own conversation with the owner")
         if name not in TEAM_READS and not (background or interactive):
-            raise invalid_params("Team management requires the owner's interactive private chat or an approved background member action")
+            raise invalid_params("Team management needs your own conversation with the owner or an approved background member action")
         schema = DEFINITIONS[name]["parameters"] if name in DEFINITIONS else REGISTRY[name].schema
         if (set(arguments) - set(schema["properties"]) or
                 any(field not in arguments for field in schema["required"])):

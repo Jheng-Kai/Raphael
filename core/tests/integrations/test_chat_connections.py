@@ -279,8 +279,8 @@ async def test_connection_icon_tool_reads_only_attachments_owned_by_the_conversa
 
 
 @pytest.mark.parametrize(("context", "error"), [
-    ({"scope": "room", "room_id": 1}, "owner_private_chat_only"),
-    ({"peer": 1}, "owner_private_chat_only"),
+    ({"scope": "room", "room_id": 1}, "management_conversation_only"),
+    ({"peer": 1}, "management_conversation_only"),
 ], ids=["room", "nested"])
 async def test_connection_icon_tool_requires_an_owner_private_conversation(icon_chat, context, error):
     from raphael_core.agent.harness_tools import tool

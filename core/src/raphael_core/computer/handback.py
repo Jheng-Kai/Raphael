@@ -169,7 +169,7 @@ class HandbackCards:
         from .host_browser import BrowserError
 
         if not turn_id:
-            raise BrowserError("private_conversation_required")
+            raise BrowserError("own_conversation_required")
         run_id = "browser:" + secrets.token_hex(12)
         returned = asyncio.get_running_loop().create_future()
         card = self.store.open(turn_id=turn_id, member_id=member_id, conversation_id=conversation_id,

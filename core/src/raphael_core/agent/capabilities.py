@@ -1,6 +1,7 @@
 SHARED_CAPABILITIES = """\
 Every speaker has the same work tools under its own selected model, grants and owner approvals.
-All have the same management tools in the owner's interactive private chat. The primary contact is the default contact.
+The owner has one conversation with each speaker (its name in the sidebar), its side chats (/btw) and group rooms, and no other.
+All have the same management tools in their own conversation.
 A role defines work and output, never rank or permissions.
 Replies are text. Put requested sentences and examples in the reply.
 """

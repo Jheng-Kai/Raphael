@@ -138,7 +138,7 @@ async def test_typed_reason_rejects_secrets_and_non_private_requests(rig, conn):
     secret = "sentinel-password-44821"
     assert (await call("request_takeover", {"reason": "sign_in", "password": secret})).kind == "bad_arguments"
     assert (await call("request_takeover", {"reason": secret})).kind == "bad_arguments"
-    assert (await call("request_takeover", {"reason": "sign_in"}, private=False)).kind == "private_conversation_required"
+    assert (await call("request_takeover", {"reason": "sign_in"}, private=False)).kind == "own_conversation_required"
     assert secret not in json.dumps(vm.work.views(1, 11))
     assert secret not in json.dumps([dict(row) for row in conn.execute("SELECT * FROM tool_audit")])
     [definition], _ = snapshot.find("computer__request_takeover")

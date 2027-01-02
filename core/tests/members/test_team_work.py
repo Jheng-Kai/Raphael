@@ -165,9 +165,9 @@ async def test_noninteractive_is_refused_before_reading(rig, monkeypatch):
 
     monkeypatch.setattr(rig.service, "_list", forbidden)
     for interactive in (False,):
-        with pytest.raises(RpcError, match="team_work is only available in the owner's private chat"):
+        with pytest.raises(RpcError, match="team_work is only available in your own conversation with the owner"):
             await rig.service.admin_tool(0, "team_work", {}, interactive=interactive)
-        with pytest.raises(RpcError, match="team_work is only available in the owner's private chat"):
+        with pytest.raises(RpcError, match="team_work is only available in your own conversation with the owner"):
             rig.service.authorize_management(0, "team_work", {})
 
 

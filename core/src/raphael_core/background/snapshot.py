@@ -146,7 +146,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     FIND_TOOLS: {
         "description": (
             "Find tools by task or name: places on a map, flights, hotels, cars, events, stock prices, scores, a delivery, spending, side chats, set_alarm, template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns tool details for use_tool. "
-            "In private chat with approval, any member can manage members, routines, folders, groups, conversations, "
+            "In your own conversation, with approval, you can manage members, routines, folders, groups, conversations, "
             "connections, models and settings. Use these tools, never edit Raphael's database or core files."
         ),
         "parameters": {
@@ -194,7 +194,7 @@ FOUND = ("Found these tools. Call one with use_tool, its name and arguments that
          '{"name": "<name>", "arguments": {...}}.')
 NOTHING_FITS = "No tool fits those words."
 USE_REFUSALS = {
-    "owner_private_chat_only": DELEGATED_MANAGEMENT_GUIDANCE,
+    "management_conversation_only": DELEGATED_MANAGEMENT_GUIDANCE,
     "bad_arguments": 'Give use_tool the tool\'s exact name and its arguments as an object: {"name": "<name>", "arguments": {...}}.',
     "unknown_tool": ("That is not a tool of this task. Find the tool with find_tools and give its exact name; "
                      "a tool the owner turned off or disconnected cannot be called."),
@@ -393,7 +393,7 @@ class Snapshot:
         if self.reveal(arguments["name"]) is None:
             from ..management import MANAGEMENT_TOOLS, only_reads
             if not self.management and arguments["name"] in MANAGEMENT_TOOLS and not only_reads(arguments["name"], given):
-                return "owner_private_chat_only"
+                return "management_conversation_only"
             return "unavailable" if arguments["name"] in self._aliases else "unknown_tool"
         return arguments["name"], given
 

@@ -134,7 +134,7 @@ _WRAPPED = re.compile(r'\A<tool_result [^>]*status="(ok|error)"[^>]*>\n(.*?)\n</
 _EFFECT_CHECKS = tuple(outcome.next_step("").partition(". ")[0] + ". " for outcome in CHECK_EXISTING_EFFECT)
 _REFUSED = re.compile(
     r"refused|not made|said no|denied|declined|forbidden|blocked|no such tool|not a json object|far too long|"
-    r"made twice|url_not_seen|presence_required|private_only|private_chat_only|already done|"
+    r"made twice|url_not_seen|presence_required|private_only|own_conversation_only|already done|"
     r"waiting_for_connection|owner_holds_control|computer_busy|confirmation_required|create_limit",
     re.IGNORECASE,
 )

@@ -498,11 +498,11 @@ def _library_instruction(kind: str, message: str) -> str:
 
 
 _HARNESS_NOTES = {
-    "owner_private_chat_only": "Management tools require the owner's interactive private chat or an approved background member action.",
-    "private_chat_only": (
-        "This is not for this conversation: a card or a draft belongs to the owner's private chat typed at this computer. "
+    "management_conversation_only": "Management tools work only in your own conversation with the owner or in an approved background member action. Elsewhere ask the owner to open your conversation (your name in the sidebar).",
+    "own_conversation_only": (
+        "This is not for this conversation: a card or a draft belongs in your own conversation with the owner, typed at this computer. "
         "Do not put the mail's text, or anything private, here; say in one short sentence that you will write it in your "
-        "private chat with the owner."
+        "own conversation with the owner (your name in the sidebar)."
     ),
     "one_suggestion": "One suggested app a reply. Finish the answer; leave the other suggestion for another time.",
     "suggestion_dismissed": ("The owner closed this suggestion not long ago. Finish the answer without it and do not mention it. "
@@ -2496,9 +2496,9 @@ class AgentService(TurnViews):
                     target, values = (args.get("name"), args.get("arguments", {})) if name == USE_TOOL else (name, args)
                     if isinstance(target, str) and target in MANAGEMENT_TOOLS and not self._can_manage(ask, target, values):
                         if only_reads(target, values):
-                            return ToolOutcome(False, "owner_private_chat_only", instruction=_HARNESS_NOTES["owner_private_chat_only"])
+                            return ToolOutcome(False, "management_conversation_only", instruction=_HARNESS_NOTES["management_conversation_only"])
                         ask.management_refused = True
-                        return ToolOutcome(False, "owner_private_chat_only", instruction=DELEGATED_MANAGEMENT_GUIDANCE)
+                        return ToolOutcome(False, "management_conversation_only", instruction=DELEGATED_MANAGEMENT_GUIDANCE)
                 if name != USE_TOOL:
                     return name, args
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
@@ -3432,7 +3432,7 @@ class AgentService(TurnViews):
             if name in MANAGEMENT_TOOLS:
                 current = self._speaker(ask.speaker.id)
                 if not self._can_manage(ask, name, args):
-                    raise HarnessToolError("owner_private_chat_only")
+                    raise HarnessToolError("management_conversation_only")
             self._gate.check_for(action or Action(name, args), name, args, approval)
             if name in ADMIN_TOOLS:
                 if self._team is None:
@@ -3442,7 +3442,7 @@ class AgentService(TurnViews):
                 from ..management import REGISTRY
                 current = self._speaker(ask.speaker.id)
                 if name not in TEAM_READS and (not self._can_manage(ask, name, args)):
-                    raise HarnessToolError("owner_private_chat_only")
+                    raise HarnessToolError("management_conversation_only")
                 if name in REGISTRY and REGISTRY[name].service == "connection":
                     self._team.authorize_management(ask.speaker.id, name, args,
                                                     interactive=self._management_chat(ask), approval=approval)
@@ -3492,7 +3492,7 @@ class AgentService(TurnViews):
                 data = self._show_messaging(ask, args)
             elif name == SHARE_TEMPLATE:
                 if ask.speaker.id == 0 or ask.nested or ask.scope != "private" or ask.source not in AT_A_CHAT:
-                    raise HarnessToolError("private_chat_only")
+                    raise HarnessToolError("own_conversation_only")
                 cards = getattr(self._team, "template_cards", None)
                 if cards is None or not ask.turn_id:
                     raise HarnessToolError("unavailable")
@@ -3505,7 +3505,7 @@ class AgentService(TurnViews):
                 data = self._show_secret(ask, args)
             elif name == REMOVE_KEY:
                 if not self._management_chat(ask):
-                    raise HarnessToolError("owner_private_chat_only")
+                    raise HarnessToolError("management_conversation_only")
                 if self._secret_cards is None or self._secret_cards.logins is None:
                     raise HarnessToolError("unavailable")
                 try:
@@ -3525,7 +3525,7 @@ class AgentService(TurnViews):
                 data = self._show_page(ask, name, args)
             elif name == SET_MY_JOB:
                 if ask.scope != "private" or ask.nested:
-                    raise HarnessToolError("private_chat_only")
+                    raise HarnessToolError("own_conversation_only")
                 if self._team is None:
                     raise HarnessToolError("unavailable")
                 data = await self._team.set_my_job(ask.speaker.id, args)
@@ -3548,7 +3548,7 @@ class AgentService(TurnViews):
         except HarnessToolError as error:
             kind, *said = error.args
             instruction = said[0] if said else _HARNESS_NOTES.get(kind)
-            if kind == "owner_private_chat_only" and ask.nested and name in MANAGEMENT_TOOLS and not only_reads(name, args):
+            if kind == "management_conversation_only" and ask.nested and name in MANAGEMENT_TOOLS and not only_reads(name, args):
                 instruction = DELEGATED_MANAGEMENT_GUIDANCE
                 ask.management_refused = True
             if kind == "needs_composio_key":
@@ -3592,7 +3592,7 @@ class AgentService(TurnViews):
 
     def _show_page(self, ask: _Ask, name: str, args: Mapping[str, Any]) -> dict:
         if not ask.turn_id or (not ask.background_owner and (ask.scope != "private" or ask.nested or ask.source not in _AT_THIS_COMPUTER)):
-            raise PageError("private_only", "Pages need the owner's private chat at this computer; answer in text here")
+            raise PageError("private_only", "Pages need your own conversation with the owner at this computer; answer in text here")
         report = args.get("report")
         if (report is None) == (args.get("html") is None):
             raise PageError("bad_arguments", "Give either html or report")
@@ -3757,7 +3757,7 @@ class AgentService(TurnViews):
                 connections.append(connection)
             return {"connections": connections}
         if not ask.background_owner and (ask.scope != "private" or ask.nested or ask.source not in _AT_THIS_COMPUTER):
-            raise HarnessToolError("private_chat_only")
+            raise HarnessToolError("own_conversation_only")
         if name == "connection_set_icon":
             return await self._connection_icon(hub, ask, args)
         if name == "add_mcp_server":
@@ -3831,7 +3831,7 @@ class AgentService(TurnViews):
         if self._cards is None or not ask.turn_id:
             raise HarnessToolError("unavailable")
         if not ask.background_owner and (ask.nested or ask.scope != "private" or ask.source not in AT_A_CHAT):
-            raise HarnessToolError("private_chat_only")
+            raise HarnessToolError("own_conversation_only")
         from .intents import app_slug
         from ..connectors.cards import connect_guide
         try:
@@ -3849,7 +3849,7 @@ class AgentService(TurnViews):
         suggest = args.get("suggest") is True and args.get("reconnect") is not True
         if suggest:
             if ask.background_owner:
-                raise HarnessToolError("private_chat_only")
+                raise HarnessToolError("own_conversation_only")
             if any(card.suggested for card in self._cards.cards_of(ask.turn_id)):
                 raise HarnessToolError("one_suggestion")
             if self.proactive is not None and not self.proactive.may_suggest(app.id):
@@ -3886,7 +3886,7 @@ class AgentService(TurnViews):
         if self._secret_cards is None or not ask.turn_id:
             raise HarnessToolError("unavailable")
         if ask.nested or ask.scope != "private" or ask.source not in AT_A_CHAT:
-            raise HarnessToolError("private_chat_only")
+            raise HarnessToolError("own_conversation_only")
         card, view = self._secret_cards.show_messaging(turn_id=ask.turn_id, member_id=ask.speaker.id,
             conversation_id=ask.conversation_id, platform=args.get("platform"), language=ask.language, done=ask.made)
         if card is None:
@@ -3918,7 +3918,7 @@ class AgentService(TurnViews):
         if self._secret_cards is None or not ask.turn_id:
             raise HarnessToolError("unavailable")
         if not ask.background_owner and (ask.nested or ask.scope != "private" or ask.source not in AT_A_CHAT):
-            raise HarnessToolError("private_chat_only")
+            raise HarnessToolError("own_conversation_only")
         if key is not None:
             from ..computer.vault_entries import no_secret_name
             if no_secret_name(key):
@@ -3975,7 +3975,7 @@ class AgentService(TurnViews):
         if self._drafts is None or not ask.turn_id:
             raise HarnessToolError("unavailable")
         if not self._shows_drafts(ask, kind):
-            raise HarnessToolError("private_chat_only")
+            raise HarnessToolError("own_conversation_only")
         try:
             fields = {name: clean_field(name, args.get(name) or "") for name in ("to", "cc", "subject", "body")}
         except RpcError:
@@ -4442,7 +4442,7 @@ class AgentService(TurnViews):
     ) -> ToolResult:
         began = time.perf_counter()
         if call.tool.key == CREATE_MEMBER and not self._management_chat(ask):
-            result = ToolResult(CREATE_MEMBER, False, None, "owner_private_chat_only")
+            result = ToolResult(CREATE_MEMBER, False, None, "management_conversation_only")
         elif call.tool.key == CREATE_MEMBER and ask.member_creates >= 10:
             result = ToolResult(CREATE_MEMBER, False, None, "member_create_limit")
         else:
@@ -4491,7 +4491,7 @@ class AgentService(TurnViews):
         if name in (CREATE_MEMBER, "room_meeting") and (current is None or speaker.depth):
             return ToolResult(name, False, None, "blocked")
         if name == CREATE_MEMBER and not owner_interactive:
-            return ToolResult(name, False, None, "owner_private_chat_only")
+            return ToolResult(name, False, None, "management_conversation_only")
         try:
             if name != "handoff":
                 self._gate.check_for(action or Action(name, dict(arguments)), name, arguments, approval)
@@ -5206,9 +5206,9 @@ class AgentService(TurnViews):
             return {"stopped": True}
         found = self._history.get(row["id"]) if row is not None else None
         if found is not None and (found.member_id != member or not found.in_chat):
-            raise invalid_params("stop must identify this private conversation")
+            raise invalid_params("stop must identify this conversation")
         if any(ask.speaker.id != member for ask in pending):
-            raise invalid_params("stop must identify this private conversation")
+            raise invalid_params("stop must identify this conversation")
         scope = None
         if found is not None and (not pending or row["state"] == "started" or row["working"]):
             scope = found.lane
@@ -5291,7 +5291,7 @@ class AgentService(TurnViews):
         turn = self._history.get(row['turn_id']) if row is not None else None
         if (row is None or turn is None or not (turn.scope == 'private' or self.side_chats.owns(turn))
                 or row['member_id'] != member or turn.session_id != session):
-            raise invalid_params('send now must identify a message of this private conversation')
+            raise invalid_params('send now must identify a message of this conversation')
         scope = lane_of(row)
         if row['state'] == 'steering':
             active = self._owner_loops.get(scope)

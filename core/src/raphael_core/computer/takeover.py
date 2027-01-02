@@ -96,7 +96,7 @@ class ComputerWork:
 
     async def request(self, work, reason, detail=""):
         if work is None:
-            raise VmError("private_conversation_required")
+            raise VmError("own_conversation_required")
         if self.pending(work.target):
             raise VmError("takeover_pending")
         work.reason, work.state = reason, "waiting_control"

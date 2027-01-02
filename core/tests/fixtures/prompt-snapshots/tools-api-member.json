@@ -292,7 +292,7 @@
     "type": "function",
     "function": {
       "name": "find_tools",
-      "description": "Find tools by task or name: places on a map, flights, hotels, cars, events, stock prices, scores, a delivery, spending, side chats, set_alarm, template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns tool details for use_tool. In private chat with approval, any member can manage members, routines, folders, groups, conversations, connections, models and settings. Use these tools, never edit Raphael's database or core files.",
+      "description": "Find tools by task or name: places on a map, flights, hotels, cars, events, stock prices, scores, a delivery, spending, side chats, set_alarm, template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns tool details for use_tool. In your own conversation, with approval, you can manage members, routines, folders, groups, conversations, connections, models and settings. Use these tools, never edit Raphael's database or core files.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -311,7 +311,7 @@
     "type": "function",
     "function": {
       "name": "handoff",
-      "description": "Assign real work NOW to a colleague, or to your own member_id in a private chat or meeting to move long work or background-only tools such as video generation into your background lane, never inside a worker. Hand off only what can start now; work that needs another's result waits for it. Do not do handed-off work as well. End your turn with one short sentence: you go on when the result comes back here. An @mention only asks for a reply. Dates in a source NEVER schedule or defer work; only the owner's explicit request does, with the routine tool. Supply done_when and a stable stage_id per action item: a retry returns the same receipt. Name work by its title, never by ID. A report is the colleague's claim: check its state, recorded evidence and handles (URL, id, absolute path) before you call the work done.",
+      "description": "Assign real work NOW to a colleague, or to your own member_id to move long work or background-only tools such as video generation into your background lane, never inside a worker. Hand off only what can start now; work that needs another's result waits for it. Do not do handed-off work as well. End your turn with one short sentence: you go on when the result comes back here. An @mention only asks for a reply. Dates in a source NEVER schedule or defer work; only the owner's explicit request does, with the routine tool. Supply done_when and a stable stage_id per action item: a retry returns the same receipt. Name work by its title, never by ID. A report is the colleague's claim: check its state, recorded evidence and handles (URL, id, absolute path) before you call the work done.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -1645,7 +1645,7 @@
     "type": "function",
     "function": {
       "name": "team_work",
-      "description": "Read the team's recorded work for a report or status overview (報告, 統整, 總覽, 進度, 狀況, report, overview, status, progress): each member's role, recent finished and failed work, unfinished work, what waits for the owner, routines, outputs and hand-offs between members. Read-only; every item is a stored record with its local time and nothing is estimated: write only these facts and say what is unknown. Only in the owner's private chat and in your own routines' runs. member_id narrows it to one member; days (1-30, default 14) is the window.",
+      "description": "Read the team's recorded work for a report or status overview (報告, 統整, 總覽, 進度, 狀況, report, overview, status, progress): each member's role, recent finished and failed work, unfinished work, what waits for the owner, routines, outputs and hand-offs between members. Read-only; every item is a stored record with its local time and nothing is estimated: write only these facts and say what is unknown. Only in your own conversation and your own routines' runs. member_id narrows it to one member; days (1-30, default 14) is the window.",
       "parameters": {
         "type": "object",
         "properties": {

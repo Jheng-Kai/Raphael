@@ -392,7 +392,7 @@ class RoomsService:
             source = self._history.get(source_turn_id)
             if (not source or not source.owner_chat or source.source == 'member'
                     or self._members.speaker(performer(source)) is None):
-                raise invalid_params('only an owner-private conversation may start a meeting')
+                raise invalid_params('only a conversation with the owner may start a meeting')
             roles = self._roles(self._meeting_roles(arguments.get('roles', {}), ids), ids)
             if target_room is not None:
                 room = target_room
@@ -896,7 +896,7 @@ class RoomsService:
             "you work with, in your own voice and the language the owner writes in. Answer what is actually being discussed: disagree when you disagree, ask when "
             "you want to know, @mention a colleague when you want them in particular. Nothing here has a set shape or length, "
             "and no headings or templates. There are no fixed rounds and no automatic conclusion. Leave out what others have already said. A mention is not work: use the handoff tool "
-            "to yourself or a colleague for a concrete assignment in that member's private conversation. "
+            "to yourself or a colleague for a concrete assignment in that member's own conversation with the owner. "
             "This room is a meeting for discussion, checking process and synchronizing data. Never do tool work here. "
             "Check the status board for the existing stage owner before starting work; use the same stage_id for that action. "
             "A stage_id is only a key for the system: never say it, a task number or any id to anyone; name work by its title and colleagues by name. "

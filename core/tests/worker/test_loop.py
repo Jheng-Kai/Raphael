@@ -678,7 +678,7 @@ def corrected(host):
 
 
 @pytest.mark.parametrize("escalates", [True, False])
-@pytest.mark.parametrize("kind", ["unknown_tool", "unavailable", "bad_arguments", "owner_private_chat_only"])
+@pytest.mark.parametrize("kind", ["unknown_tool", "unavailable", "bad_arguments", "management_conversation_only"])
 async def test_a_refused_use_tool_call_counts_by_its_reason_and_once_for_each_batch(kind, escalates):
     offered = [*TOOLS, {"type": "function", "function": {"name": "use_tool", "description": "Use.", "parameters": {"type": "object"}}}]
 

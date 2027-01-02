@@ -155,7 +155,7 @@ class SideChats:
         if type(member) is not int or member < 0 or self.agent._speaker(member) is None:
             raise invalid_params("A member is required.")
         if any(key in params for key in ("room_id", "thread_id", "peer_id")):
-            raise invalid_params("Side chats belong to a private conversation.")
+            raise invalid_params("Side chats belong to a member's conversation.")
         conversation = self.agent.conversations.resolve(member, params.get("conversation_id"))
         self.agent._expire(self.agent._confirmations.sweep())
         return member, conversation

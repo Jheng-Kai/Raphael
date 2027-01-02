@@ -71,11 +71,11 @@ STOPPED_NOT_MADE = "Not made: the task was stopped."
 SOURCE_CUT = "\n[The source cut this result short. To read the rest, ask it for the next part, if it can.]"
 
 OWNER_DENIED = frozenset(("denied", "declined", "cancelled", "owner_denied", "forbidden", "presence_required",
-                          "private_chat_only", "member_create_limit"))
+                          "own_conversation_only", "member_create_limit"))
 REFUSED = OWNER_DENIED | {"protected_data", "tool_disabled"}
 NOT_MADE = frozenset(("expired", "unanswered", "not_made", "tools_disabled", "waiting_for_handoff", "stopped", "limit",
                       "already_done", "waiting_for_connection", "computer_busy", "owner_holds_control", "descriptor_changed"))
-USE_REFUSED = frozenset(("bad_arguments", "unknown_tool", "unavailable", "owner_private_chat_only"))
+USE_REFUSED = frozenset(("bad_arguments", "unknown_tool", "unavailable", "management_conversation_only"))
 FAILURE_CHARS = 2000
 OTHER_WAYS = "Another way may still work."
 

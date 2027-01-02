@@ -125,7 +125,7 @@ async def test_cli_turn_applies_or_denies_the_whole_batch_through_http_mcp(setup
         assert "COO, PM, RD" in kwargs["user"]
         assert "Discover tools to create and change members" in kwargs["system"]
         assert "Discover tools to create and change members" not in kwargs["user"]
-        assert "same management tools in the owner's interactive private chat" in kwargs["system"]
+        assert "same management tools in their own conversation." in kwargs["system"]
         async with httpx.AsyncClient(headers={"Authorization": "Bearer " + kwargs["token"]}, trust_env=False) as http:
             async def rpc(method, params):
                 response = await http.post(kwargs["endpoint"], json={"jsonrpc": "2.0", "id": method, "method": method, "params": params})

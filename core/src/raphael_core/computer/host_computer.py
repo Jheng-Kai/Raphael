@@ -108,7 +108,7 @@ WORDS = {
     "owner_payment_required": vault_fill.PAYMENT,
     "browser_handback_stopped": "The owner stopped the handback. End this task without retrying the action.",
     "browser_handback_expired": "The owner did not return this tab in time. End this task without retrying the action.",
-    "private_conversation_required": "Ask the owner to continue in the private conversation at this computer to take over the tab.",
+    "own_conversation_required": "The owner can take over this tab only from your own conversation with them. Ask them to open it at this computer (your name in the sidebar).",
     "browser_current_ref_required": "Read the tab again for current references or use screenshot coordinates for a click.",
     "browser_dom_input_required": "Use screenshot coordinates for native page input or omit input_route for a ref click.",
     "browser_coordinates": "Use x and y inside the current 1280 × 900 tab screenshot.",
@@ -591,7 +591,7 @@ class HostComputerTools:
                 tab, _ = await browser.open_tab(member, self.folders(member)[0], conversation)
         elif name == "browser_open":
             if scope[0] == "turn" and not turn_id:
-                raise BrowserError("private_conversation_required")
+                raise BrowserError("own_conversation_required")
             await self.vm.settled()
             tab, _ = await browser.open_tab(member, self.folders(member)[0], conversation,
                                             new=bool(arguments.get("new_tab")), job=scope)
@@ -636,7 +636,7 @@ class HostComputerTools:
             reason = data.get("owner_needed") if name in INPUT_ACTIONS | {"request_takeover"} else None
             if reason:
                 if not can_hand_back:
-                    raise BrowserError("private_conversation_required")
+                    raise BrowserError("own_conversation_required")
                 if member in browser.handback or member in browser.held:
                     raise BrowserError("owner_holds_control")
                 browser.handback[member] = tab

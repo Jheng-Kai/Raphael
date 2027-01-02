@@ -259,7 +259,7 @@ async def test_the_roster_names_the_primary_to_each_kind_of_speaker(rig):
     for_raphael = says(roster_prompt(rig.service, rig.service.speaker(0), "en"))
     for text in (for_alice, for_bob, for_raphael):
         assert text.startswith('"Alice" (id %d).' % alice) and "This member is the default contact" in text
-        assert "same owner-private abilities as every member" in text
+        assert "same abilities as every member" in text
     assert "That is you" in for_alice and "handoff" in for_alice and "do only your own work yourself" in for_alice
     assert "That is you" not in for_bob and "hand it to the primary contact" in for_bob and "ask_member" in for_bob
     assert "That is you" not in for_raphael and "hand it to the primary contact" in for_raphael

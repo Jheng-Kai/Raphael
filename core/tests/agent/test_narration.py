@@ -126,7 +126,7 @@ async def test_a_viewer_note_and_cancelled_handoff_add_no_chat_messages(make_rig
 
 
 @pytest.mark.parametrize("kind", ["auth", "not_found", "tool_error", "error",
-                                 "owner_private_chat_only", "worker_disabled", "nested",
+                                 "management_conversation_only", "worker_disabled", "nested",
                                  "conversation_required", "own_routines_only", "new_failure"])
 def test_definite_write_failures_default_to_failed_before_effect(kind):
     from raphael_core.agent.effects import result_class

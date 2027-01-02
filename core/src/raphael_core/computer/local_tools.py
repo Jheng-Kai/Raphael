@@ -53,7 +53,7 @@ OUTSIDE_COMMAND = ("Nothing was run: this command writes outside your work folde
                    "for this exact command, and none was given or this conversation cannot show one. Write inside your work "
                    "folder, or tell the owner plainly.")
 NO_CARD = ("Nothing was run: a local command needs the owner's yes on a card, and this conversation cannot show one. "
-           "Tell the owner plainly that it can be asked for in a private conversation in the app.")
+           "Tell the owner plainly that you can ask in your own conversation with them in the app (your name in the sidebar).")
 _SECRET_WINDOWS = r"\.env(?:[.\\/\s'\"]|$)|\.codex[\\/]auth\.json|\.claude[\\/]channels|\b(?:cmdkey|vaultcmd|mimikatz|Get-StoredCredential|CredEnumerate|CredRead)\b"
 _SECRET_MAC = (r"|\bsecurity\s+(?:find-(?:generic|internet)-password|find-certificate|find-identity|dump-keychain|"
                r"export|unlock-keychain|show-keychain-info)\b|library[\\/]keychains\b|\bkeychain-db\b")

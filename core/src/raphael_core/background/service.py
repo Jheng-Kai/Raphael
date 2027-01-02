@@ -155,7 +155,7 @@ HANDED_WORK_BACK = (
     "with what you told the owner you would do. If anything is left (parts not joined, a check you promised, something "
     "a colleague could not verify), hand the next piece to the right colleague now with handoff and end your turn; you "
     "come back with its result. Speak to the owner only when nothing is left, or when something stops the work that "
-    "only the owner can settle. Then tell the owner briefly what finished and where to read each colleague's work in their private conversation. "
+    "only the owner can settle. Then tell the owner briefly what finished and where to read each colleague's work, in that colleague's own conversation. "
     "Keep the chief's conversation brief; do not copy colleagues' full work here. Include checks, artifact handles and anything unfinished."
 )
 HANDLES_REQUEST = (
@@ -1503,7 +1503,7 @@ class BackgroundService(Alarms):
 
     def _work_brief(self, task):
         owner = neutralize(self._settings.get("owner_name") or "") or "the owner"
-        common = ('Do the work here in your own private conversation, with its actions, cards, attachments and full result. '
+        common = ('Do the work here in your own conversation with the owner, with its actions, cards, attachments and full result. '
                   'Start the result with a short report in your own voice and the language the owner writes in. ')
         if self._own_work(task):
             place = 'the group chat' if (task.report_room_id or task.room_id) is not None else 'the conversation it came from'
@@ -2674,7 +2674,7 @@ class BackgroundService(Alarms):
                 **({'work_location':self._work_location(child),**self._work_order(child)} if child.mode == 'work' else {}),
                 'evidence':[] if withheld else self._store.evidence(child.id)})
             if not withheld and self._metrics_conn.execute(
-                    "SELECT 1 FROM worker_steps WHERE task_id=? AND outcome='blocked' AND detail='owner_private_chat_only'",
+                    "SELECT 1 FROM worker_steps WHERE task_id=? AND outcome='blocked' AND detail='management_conversation_only'",
                     (child.id,)).fetchone():
                 result[-1]["management_refused"] = True
         return result

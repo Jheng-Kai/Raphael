@@ -126,7 +126,7 @@ async def test_owner_private_management_stays_equal_after_the_primary_contact_mo
         assert DEFINITIONS.keys() <= dict(definitions_for(team.members.speaker(actor))).keys()
         result = await team.members.admin_tool(actor, "group_create", {"name": f"Folder {actor}"}, interactive=True)
         assert result["group"]["name"] == f"Folder {actor}"
-        with pytest.raises(RpcError, match="interactive private chat"):
+        with pytest.raises(RpcError, match="your own conversation with the owner"):
             await team.members.admin_tool(actor, "group_create", {"name": "Worker"})
 
 
