@@ -244,6 +244,7 @@ A sign-in cancelled half way can be removed, so no useless accounts pile up, and
   disconnect (the red dialog asks `confirm.disconnectTitle` ("Disconnect Gmail?") with `conn.cancel` and a red primary `conn.disconnect` ("Disconnect"); no menu changes its words). `account.add` ("Add another account") stays as it is.
 - Check Save in the Composio key and account name dialogs (R-CONNECT-21) with an empty field, spaces alone,
   a restored or existing value and a failed save. Only a nonblank value enables Save, and it stays disabled during a write.
+  A stored key closes the dialog at once; its field is never empty while the dialog still stands.
 - For R-ACCT-05, sign in to two Gmail accounts, open the Gmail page from Connect apps and check that each account row
   shows Gmail and its provider address. Use the first row's menu to remove it and check that the second remains connected.
   In a member turn, `connections_list` and the Composio execution tool identify both active accounts by their IDs and
@@ -532,7 +533,8 @@ names and tools stay) and lets the others go; any read of the accounts takes bac
 working connection (`_read_accounts` adopts it with its toolkit name, logo, own auth config and tools).
 Connect apps keeps only its row that adds a first key. The vault lists the key first as 「Composio」 of the whole
 team (`vault-composio-key`); its `vault.edit` ("Edit") is the key alone in an empty password field that says the Composio apps must be
-connected again (`vault-composio-edit`). A conversation's card that failed with `key_refused` opens that form
+connected again (`vault-composio-edit`). After Save or Remove on any vault page the fields keep their text until the page closes
+(R-VAULT-01). A conversation's card that failed with `key_refused` opens that form
 (`card-key-refused-repair`; `composioKeyRefused` makes the mock answer `connectors.catalog` with `auth`). A key saved or
 removed there makes Connect apps read its connections and catalog again (`keyReplaced`, unit tests only).
 

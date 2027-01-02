@@ -194,7 +194,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     if (key === (state.values?.value ?? "")) { close(); redraw(); return true; }
     return run("save", async () => {
       await connectorsSetKey(key);
-      close(); onComposioChanged(); await load();
+      onComposioChanged(); await load(); close();
     }, error => composioKeyProblem(error instanceof Error ? error.message : ""));
   };
   const save = async (): Promise<boolean> => {
@@ -205,7 +205,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     const changed = privateFields[kind].some(field => (values[field] ?? "") !== (before[field] ?? ""));
     const params = { kind, label: typed("label"), hint: typed("hint"), origin: typed("origin"),
       ...(state.editing ? { id: state.editing.id, ...(changed ? { values, exact: true } : {}) } : kind === "key" ? {} : { values }) };
-    return run("save", async () => { await core(state.editing ? "vault.update" : "vault.add", params); close(); await load(); });
+    return run("save", async () => { await core(state.editing ? "vault.update" : "vault.add", params); await load(); close(); });
   };
   let asking = false;
   const leave = (then: () => void = () => {}): void => {
@@ -231,8 +231,8 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     const composio = entry.system === "composio";
     void confirmDelete(entry.label, { words: { title: t("vault.removeTitle", { p0: entry.label }), hint: t(composio ? "vault.composioRemoveHint" : "vault.removeHint"), action: word("remove") } }).then(yes => {
       if (!yes || state.editing !== entry) return;
-      if (composio) void run("remove", async () => { await connectorsSetKey(""); close(); onComposioChanged(); await load(); });
-      else void run("remove", async () => { await core("vault.remove", { id: entry.id }); close(); await load(); });
+      if (composio) void run("remove", async () => { await connectorsSetKey(""); onComposioChanged(); await load(); close(); });
+      else void run("remove", async () => { await core("vault.remove", { id: entry.id }); await load(); close(); });
     });
   };
   root.addEventListener("click", event => {

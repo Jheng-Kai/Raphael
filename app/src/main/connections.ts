@@ -1118,9 +1118,8 @@ export function createConnections(host: ConnectionsHost): Connections {
       configured = true;
       if (mine === keySaves) {
         const field = found("#conn-key") as HTMLInputElement | null;
-        if (field) field.value = "";
-        input.value = "";
-        keyOpen = false;
+        keyOpen = keyBusy = false; redraw();
+        for (const typed of [field, input]) if (typed) typed.value = "";
       }
       if (replacing) await keyReplaced();
       else await loadCatalog();

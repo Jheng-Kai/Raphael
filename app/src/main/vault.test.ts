@@ -422,6 +422,26 @@ it("a field with its label above it says nothing inside it, and is still named b
     .toEqual([["", true], ["", true]]);
 });
 
+it.each([["save", "login", "password"], ["save", "composio", "value"], ["remove", "card", "number"]])(
+  "after %s the value of the %s entry stays in its field until the page itself goes", async (action, id, name) => {
+  const { root, controller } = await setup();
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: true, google_configured: false });
+  await controller.load();
+  const entry = id === "composio" ? controller.view().entries.find(each => each.system === "composio")!.id : id;
+  await openPage(root, entry);
+  const field = () => root.querySelector<HTMLInputElement>(`#vault-value-${name}`);
+  field()!.value = "changed-secret";
+  let list!: (value: unknown) => void;
+  api.core.mockImplementation((method: string, params?: { id?: string }) => method === "vault.list" ? new Promise(resolve => { list = resolve; }) : reply(method, params));
+  click(root, `[data-vault="${action}"]`);
+  if (action === "remove") document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
+  await vi.waitFor(() => expect(list).toBeTypeOf("function"));
+  expect([field()!.value, field()!.disabled]).toEqual(["changed-secret", true]);
+  list({ entries });
+  await vi.waitFor(() => expect(root.querySelector(".vault-form")).toBeNull());
+  expect(root.innerHTML).not.toContain("changed-secret");
+});
+
 it("locks the entry while saving and restores the draft on failure", async () => {
   const { root, controller } = await setup();
   await openPage(root, "contact");

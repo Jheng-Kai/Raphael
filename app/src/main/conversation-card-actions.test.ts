@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ cardSave: vi.fn(async () => ({ card: {}, saved: true })), cardConnect: vi.fn(), cardCancel: vi.fn(), cardResume: vi.fn(),
+const api = vi.hoisted(() => ({ cardSave: vi.fn(), cardConnect: vi.fn(), cardCancel: vi.fn(), cardResume: vi.fn(),
   core: vi.fn(async () => ({})) }));
 vi.mock("./api", () => api);
 
@@ -15,6 +15,7 @@ const key: SecretCard = { id: "k1", name: "JIRA_API_TOKEN", secret: "JIRA_API_TO
 const turn = (more: Partial<AgentTurn>): AgentTurn => ({ id: 5, created_at_ms: 0, question: "", route: "answer", prefix: "", text: "", detail: null, status: "done", source: "app", ...more });
 const permission = (source: PermissionCard["source"]): PermissionCard => ({ id: "p1", source, kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "digest", always: true, state: "pending", expires_at_ms: 0 });
 
+beforeEach(() => { api.cardSave.mockResolvedValue({ card: { ...key, state: "saved" }, saved: true }); });
 afterEach(() => { document.body.innerHTML = ""; vi.clearAllMocks(); });
 
 function typed(input: HTMLInputElement, value: string): void {
@@ -42,7 +43,33 @@ test("a program key of any length saves, the value alone (R-LIMIT-01)", async ()
   save.click();
   expect(api.cardSave).toHaveBeenCalledWith("k1", "abc");
   expect(field.value).toBe("abc");
-  await vi.waitFor(() => expect(field.value).toBe(""));
+  await vi.waitFor(() => expect(thread.querySelector("input")).toBeNull());
+});
+
+test.each([["a program key", {}], ["a login", { key: false, login: true }], ["a bot", { key: false, platform: "telegram" }]] as const)(
+  "what was typed for %s stays in its field until the card itself says Done", async (_name, kind) => {
+  const card: SecretCard = { ...key, ...kind };
+  const thread = room(secretCardHTML(card));
+  let stored!: (result: { card: SecretCard; saved: boolean }) => void;
+  api.cardSave.mockImplementationOnce(() => new Promise(resolve => { stored = resolve; }));
+  const inputs = [...thread.querySelectorAll("input")];
+  inputs.forEach(input => typed(input, "abc"));
+  const emptied: string[] = [];
+  for (const input of inputs) {
+    const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    Object.defineProperty(input, "value", { get: () => own.get!.call(input) as string, set(value: string) {
+      if (input.isConnected) emptied.push(value);
+      own.set!.call(input, value);
+    } });
+  }
+  thread.querySelector<HTMLButtonElement>('[data-act="card-save"]')!.click();
+  expect(inputs.map(input => [input.value, input.readOnly])).toEqual(inputs.map(() => ["abc", true]));
+  stored({ card: { ...card, state: "resuming" }, saved: true });
+  await vi.waitFor(() => expect(thread.querySelector<HTMLElement>("[data-secret-card]")!.dataset.cardState).toBe("resuming"));
+  expect(emptied).toEqual([]);
+  expect(thread.querySelector("input, [data-act=card-save]")).toBeNull();
+  expect(thread.querySelector(".card-status")!.classList.contains("is-done")).toBe(true);
+  expect(thread.querySelectorAll(".conversation-card")).toHaveLength(1);
 });
 
 test("a key that could not be saved in a room stays in its field, and the same Save sends it again", async () => {
@@ -60,7 +87,7 @@ test("a key that could not be saved in a room stays in its field, and the same S
   expect(api.cardSave).toHaveBeenCalledTimes(2);
   expect(api.cardSave).toHaveBeenLastCalledWith("k1", "abc");
   expect(thread.querySelector(".card-failure-note")).toBeNull();
-  await vi.waitFor(() => expect(field.value).toBe(""));
+  await vi.waitFor(() => expect(thread.querySelector("input")).toBeNull());
 });
 
 test("a login requires both fields after redraw and stays busy until the save returns", async () => {
@@ -81,8 +108,8 @@ test("a login requires both fields after redraw and stays busy until the save re
   redraw();
   expect(save().disabled).toBe(true);
   expect(api.cardSave).toHaveBeenCalledExactlyOnceWith("k1", JSON.stringify({ username: "name", password: "value" }));
-  await vi.waitFor(() => expect([...thread.querySelectorAll("input")].map(input => input.value)).toEqual(["", ""]));
-  expect(save().disabled).toBe(true);
+  expect([...thread.querySelectorAll("input")].map(input => input.value)).toEqual(["name", "value"]);
+  await vi.waitFor(() => expect(thread.querySelector("input, [data-act=card-save]")).toBeNull());
 });
 
 test("the eye in a key's field shows the typed key and hides it again", () => {

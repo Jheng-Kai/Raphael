@@ -188,7 +188,7 @@ test("a refused key save keeps the field and lets Save submit the same key once"
   const key = { id: "key-8", name: "Notes", secret: "NOTES_KEY", key: true, state: "pending" as const, error: null, expires_at_ms: 0, resumed: false };
   const agent = mount([turn(8, { status: "confirm", secrets: [key] })]);
   await flush(); await pickMember(3);
-  api.cardSave.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce({ saved: false, card: { ...key, state: "failed", error: "invalid" } }).mockResolvedValueOnce({ saved: true, card: key });
+  api.cardSave.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce({ saved: false, card: { ...key, state: "failed", error: "invalid" } }).mockResolvedValueOnce({ saved: true, card: { ...key, state: "saved" } });
   const input = $<HTMLInputElement>('[data-secret-input="key-8"]');
   const save = $<HTMLButtonElement>('[data-act="card-save"]');
   input.value = "sample";
@@ -205,8 +205,8 @@ test("a refused key save keeps the field and lets Save submit the same key once"
   expect(document.querySelector("[data-card-retry]")).toBeNull();
   $('[data-act="card-save"]').click(); await flush();
   expect(api.cardSave).toHaveBeenCalledTimes(3);
-  expect([input.value, save.disabled]).toEqual(["", true]);
-  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  expect($('[data-secret-card="key-8"]').dataset.cardState).toBe("saved");
+  expect(document.querySelector('[data-secret-input="key-8"], [data-card-retry]')).toBeNull();
   agent.hide();
 });
 

@@ -641,6 +641,29 @@ test("Add another account waits visibly for the same browser sign-in", async () 
   c.reset();
 });
 
+test.each([["a first", false], ["a new", true]])("%s Composio key stays in its field until its window closes, which does not wait for the apps", async (_name, configured) => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: configured });
+  let finish!: () => void;
+  api.connectorsSetKey.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  const { c, root, click } = setup();
+  await c.load();
+  const field = () => root.querySelector<HTMLInputElement>("#conn-key");
+  click("configure-composio");
+  field()!.value = "sample";
+  c.input(field()!);
+  const reading = new Promise<never>(() => {});
+  api.connectorsStatus.mockReturnValue(reading);
+  api.connectorsCatalog.mockReturnValue(reading);
+  click("save-key");
+  await settle();
+  expect([field()!.value, field()!.disabled]).toEqual(["sample", true]);
+  finish();
+  await settle();
+  expect(root.querySelector("#conn-key, #cs-dialog")).toBeNull();
+  expect(root.innerHTML).not.toContain("sample");
+  c.reset();
+});
+
 test("a late key save leaves the next dialog draft and Save intact", async () => {
   api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false });
   let finish!: () => void;

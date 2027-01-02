@@ -1789,12 +1789,14 @@ vault holds no value for: a call of its tool fails with `missing_secret` and the
 The brain calls `request_secret` with the connection (its id or name from the roster) and, if it declares several,
 the secret's name; it never names a place in the vault. The turn shows the connection's card below its reply with the connection's own mark, the secret's name, a masked field and `card.keySave` ("Save securely"). The key goes from the field
 to `integrations.card_save`, straight into that slot of the vault (an Authorization header given as a bare token is
-kept as a bearer); the field keeps the key until it is saved (an eye shows it, and a failed save leaves it to fix), and the key is in no row, notification, reply, exception,
+kept as a bearer); the field keeps the key until the card itself says `cards.done` (an eye shows it, and a failed save leaves it to fix), and the key is in no row, notification, reply, exception,
 history, room, file or log. The model learns the card state alone. A stored key's card says `cards.done` at once, also
 while its task is still running, and reads `card.keyResumed` ("Saved · the task continued"); when the resume failed, including for a messaging key, it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
 (`integrations.card_resume`), which carries the task on without asking for the key again and without repeating what
 the failed attempt did. A replayed save does not touch the vault and resumes nothing; Stop, expiry (24 hours) and a
 cancelled card never resume; a resume cut off by a restart is saved with `interrupted`.
+Ask for a key from a turn that a finished background command woke and save it (R-OWNER-02): the same run answers once, and no
+empty second turn follows it. Watch the field from the press to `cards.done` (R-CARD-03): it is never empty.
 Close a key or login card while the opening turn runs. Check `ownerQuestion.left`, one closure notice to the member and its next unrelated action. A saved card keeps `cards.done`. Compare `secret-card.test.ts` and `core/tests/test_chat_setup_share.py`.
 
 **The computer card.** A page in Raphael Chrome that reaches a password field, a sign-in or a payment does not end the

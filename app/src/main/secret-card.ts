@@ -144,21 +144,18 @@ export async function saveSecret(thread: HTMLElement, button: HTMLElement): Prom
   const user = card.querySelector<HTMLInputElement>("[data-login-user]");
   const value = user ? JSON.stringify({ username: user.value, password: field.value }) : field.value;
   const failed = cardAttempt(thread, button), answered = holdCard(thread, button);
+  const drawn = () => thread.querySelector<HTMLElement>(`[data-secret-card="${CSS.escape(id)}"]`);
   for (const input of inputs) input.readOnly = true;
   syncSecretSave(button);
-  let saved = false;
   try {
-    const result = await cardSave(id, value);
-    saved = result.saved;
-    if (!saved) failed(result.card.state === "failed" ? secretStateText(result.card) : undefined);
+    const result = await cardSave(id, value), asked = drawn();
+    if (!result.saved) failed(result.card.state === "failed" ? secretStateText(result.card) : undefined);
+    else if (asked) asked.outerHTML = secretCardHTML(result.card);
   } catch (error) {
     failed(cardFailureReason(error));
   } finally {
-    const current = thread.querySelector(`[data-secret-card="${CSS.escape(id)}"]`);
-    for (const input of current?.querySelectorAll<HTMLInputElement>(secretFields) ?? []) {
-      if (saved) input.value = "";
-      input.readOnly = false;
-    }
+    const current = drawn();
+    for (const input of current?.querySelectorAll<HTMLInputElement>(secretFields) ?? []) input.readOnly = false;
     answered();
     if (current) syncSecretSave(current);
   }
