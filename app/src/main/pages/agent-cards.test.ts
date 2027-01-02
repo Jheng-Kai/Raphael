@@ -575,7 +575,8 @@ test("long permission messages keep order and survive a restart without replay",
   await flush();
   expect(api.core).toHaveBeenCalledTimes(1);
   writeDraftWords("member:0:3", { text: "Newer" });
-  typedPermission(root, root, input, vi.fn()).recover("0:3");
+  vi.resetModules();
+  (await import("../typed-permission")).returnUnjudged("member:", "0:3");
   expect(readDraftWords("member:0:3")?.text).toBe(["Newer", first, second].join("\n\n"));
   writeDraftWords("member:0:3");
   finish({ route: "message" });

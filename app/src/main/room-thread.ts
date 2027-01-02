@@ -267,7 +267,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     drop.dispose();
     unsubscribe(); stopLocale(); stopSpeechChanges(); unmount(); stopOwner(); latest(); stopRich();
     questions.dispose(); pagesHost.dispose();
-    selection.dispose(); composer.stopVoice(); openThreads.delete(side); giveBack(side, { ...composer.snapshot(), quote });
+    selection.dispose(); composer.stopVoice(); openThreads.delete(side); giveBack(side, { ...composer.unsent(), quote });
     composer.dispose(); media.reset(); stopReplySpeech(pane);
     pane.remove(); host.classList.remove("has-side-thread"); changed();
   };

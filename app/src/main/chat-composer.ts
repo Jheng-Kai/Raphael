@@ -6,7 +6,7 @@ import { cancelGesture } from "../shared/cancel-gesture";
 import "../shared/cancel-gesture.css";
 import "../shared/task-action.css";
 import { bindComposerVoice, type ComposerTaskState } from "./composer-voice";
-import { bindComposerHistory } from "./composer-history";
+import { bindComposerHistory, unsentEntry } from "./composer-history";
 import { mountRichField, richFieldOf } from "./composer-rich-field";
 import { bindComposerLearning, learnComposerCorrections } from "./composer-learning";
 import { cancelFile, composerFiles, filePreview, filesReady, type DraftAttachment } from "./composer-files";
@@ -534,10 +534,10 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
     stopCancel(); stopLocale(); stopRow(); stopMode?.(); tools?.dispose(); stopMentions?.(); pageDraft.dispose();
     richFieldOf(input)?.destroy();
   };
-  function snapshot() {
+  function snapshot({ text, pageId }: { text: string; pageId?: string } = words()) {
     return {
-      text: input.value, files: attachments(),
-      ...(pageDraft.pageId ? { pageId: pageDraft.pageId } : {}),
+      text, files: attachments(),
+      ...(pageId ? { pageId } : {}),
       ...(answers?.sent ? { answer: answers.sent } : {}),
       ...(el.querySelector(".composer-failure") ? { failed: true } : {}),
       ...(missing.length ? { missing: [...missing] } : {}),
@@ -560,7 +560,9 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
     input.setSelectionRange(text.length, text.length);
   }
   return {
-    el, input, draw, dispose, addFiles, giveBack, placePageText: pageDraft.place, snapshot, setDraft, say, tools, prediction,
+    el, input, draw, dispose, addFiles, giveBack, placePageText: pageDraft.place, setDraft, say, tools, prediction,
+    snapshot: () => snapshot(),
+    unsent: () => snapshot(speech.phase ? undefined : unsentEntry(input, pageDraft.pageId)),
     get visit() { return revision; },
     get voicing() { return !!speech.phase; },
     setTaskState(state: ComposerTaskState) {

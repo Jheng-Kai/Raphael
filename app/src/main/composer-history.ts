@@ -4,11 +4,14 @@ import { menuIsOpenFor } from "./ui";
 export const RECALL = "historyRecall";
 
 interface Entry { text: string; pageId?: string }
+const walks = new WeakMap<HTMLTextAreaElement, () => Entry | undefined>();
+export const unsentEntry = (input: HTMLTextAreaElement, pageId?: string): Entry => walks.get(input)?.() ?? { text: input.value, pageId };
 
 export function bindComposerHistory(input: HTMLTextAreaElement, sent: () => Promise<readonly string[]>, page?: { pageId?: string; restore(id?: string): void }): void {
   let texts: readonly string[] = [], at = -1, draft: Entry = { text: "" }, loading = false, writing = false, revision = 0;
-  const edits = new Map<number, Entry>();
-  const reset = (): void => { at = -1; draft = { text: "" }; edits.clear(); revision++; loading = false; };
+  const edits = new Map<number, Entry>(), recalled = new Map<number, string>();
+  const reset = (): void => { at = -1; draft = { text: "" }; edits.clear(); recalled.clear(); revision++; loading = false; };
+  walks.set(input, () => at >= 0 && input.value === recalled.get(at) ? draft : undefined);
 
   const own = Object.getOwnPropertyDescriptor(input, "value") ?? Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!;
   Object.defineProperty(input, "value", { configurable: true, get: () => own.get!.call(input), set: (value: string) => { own.set!.call(input, value); if (!writing) reset(); } });
@@ -25,6 +28,7 @@ export function bindComposerHistory(input: HTMLTextAreaElement, sent: () => Prom
     at = to;
     if (to < 0) { const back = draft; reset(); put(back); return; }
     put(edits.get(to) ?? { text: texts[to] });
+    if (!recalled.has(to)) recalled.set(to, input.value);
   };
   const rowOf = (position: number): number => Math.round(textPositionRect(input, position).top);
   const firstLine = (): boolean => !input.value.slice(0, input.selectionStart).includes("\n") && rowOf(input.selectionStart) === rowOf(0);
@@ -50,7 +54,7 @@ export function bindComposerHistory(input: HTMLTextAreaElement, sent: () => Prom
     const before = input.value, mine = revision;
     void sent().then(found => {
       if (mine !== revision || !found.length || input.value !== before) return;
-      texts = found; draft = { text: before, pageId: page?.pageId }; edits.clear();
+      texts = found; draft = { text: before, pageId: page?.pageId }; edits.clear(); recalled.clear();
       walk(0);
     }, () => { }).finally(() => { if (mine === revision) loading = false; });
   });

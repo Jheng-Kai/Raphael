@@ -138,6 +138,16 @@ test("failed delivery preserves voice correction evidence for a retry, and learn
  api.core.mockResolvedValue({learned:[]});view.el.requestSubmit();await flush();
  expect(api.core).toHaveBeenCalledWith("dictionary.correct",{edits:[{before:"Please use Sample Tool Ex",after:"Please use SampleToolX"}]});
 });
+test("a sentence brought back and left as it is is not among the words a composer hands on to be kept", async () => {
+ const view=compose({placeholder:()=>"Message",send:vi.fn(),history:async()=>["Sent before, see https://example.com/a/b"]});document.body.append(view.el);
+ const up=()=>{view.input.setSelectionRange(0,0);view.input.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowUp",bubbles:true,cancelable:true}));};
+ up();await flush();
+ expect(view.input.value).toBe("Sent before, see https://example.com/a/b");
+ expect(view.unsent().text).toBe("");
+ view.setDraft("Half written",[],"p1");up();await flush();
+ expect(view.input.value).toContain("Sent before");
+ expect(view.unsent()).toMatchObject({text:"Half written",pageId:"p1"});
+});
 test("composer buttons do not also trigger an enclosing member composer",()=>{
  const outer=document.createElement("section"),handler=vi.fn();outer.addEventListener("click",handler);const {view}=mount();outer.append(view.el);document.body.append(outer);view.el.querySelector<HTMLButtonElement>(".cmp-attach")!.click();expect(handler).not.toHaveBeenCalled();
 });

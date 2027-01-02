@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { recording } from "../test-support/voice";
-import type { AgentTurn, AppContext, MainEvent, Member, MembersList, OwnerQuestion, TurnAttachment, MessageQuote } from "../types";
+import type { AgentTurn, AppContext, MainEvent, Member, MembersList, OwnerQuestion, PermissionCard, TurnAttachment, MessageQuote } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
   "statusGet", "agentHistoryList", "agentSent", "agentHistoryClear", "agentAskText", "agentRetract", "agentStop", "agentSendNow",
@@ -242,6 +242,66 @@ test("trying a taught skill does not send the file that waits in the composer", 
   expect(chips()).toEqual(["figures.txt"]);
   await tryTaughtSkill();
   expect(api.agentAskText.mock.calls.map(call => call.slice(0, 3))).toEqual([[TRIAL, [], 3]]);
+});
+
+test("a message said beside a waiting card is handed over at once, and a restart during its answer does not put it back", async () => {
+  const card: PermissionCard = { id: "q9", source: "ask", kind: "tool", service: "Mail", tool: "send", summary: "Send the letter?", reason: null,
+    digest: "d".repeat(64), always: true, state: "pending", expires_at_ms: Date.now() + 90_000 };
+  stored[3] = [turn(36, 3, { status: "confirm", text: "", permissions: [card] }), ...stored[3]!];
+  const usual = api.core.getMockImplementation()!;
+  let judge!: (judged: { route: string }) => void;
+  api.core.mockImplementation((method: string, params: Record<string, unknown> = {}) =>
+    method === "agent.permission_input" ? new Promise(resolve => { judge = resolve; }) : usual(method, params));
+  api.agentAskText.mockReturnValue(new Promise(() => {}));
+  const said = () => api.agentAskText.mock.calls.map(call => call[0]), kept = () => localStorage.getItem("raphael.composer.drafts") ?? "";
+  const say = async (words: string) => { write(words); composer().closest("form")!.requestSubmit(); await flush(); };
+  mount(); await flush(); await pick(3);
+  await say("Which room?");
+  expect([said(), kept().includes("Which room?")]).toEqual([[], true]);
+  judge({ route: "message" }); await flush();
+  expect([said(), kept()]).toEqual([["Which room?"], ""]);
+  await say("And when?");
+  judge({ route: "message" }); await flush();
+  expect([said(), kept()]).toEqual([["Which room?", "And when?"], ""]);
+  agent.hide(); document.body.innerHTML = "";
+  mount(); await flush(); await pick(3);
+  expect(composer().value).toBe("");
+});
+
+test("words typed while the app still opens the conversation stay in the box, after the words kept there", async () => {
+  localStorage.setItem("raphael.composer.drafts", JSON.stringify({ "member:0:1": { text: "Kept before" } }));
+  let open!: () => void;
+  const opening = new Promise<void>(resolve => { open = resolve; });
+  const usual = api.core.getMockImplementation()!;
+  api.core.mockImplementation(async (method: string, params: Record<string, unknown> = {}) => {
+    if (method === "conversations.list") await opening;
+    return usual(method, params);
+  });
+  mount(); await flush();
+  write("Typed early");
+  open(); await flush();
+  expect(composer().value).toBe("Kept before\n\nTyped early");
+  composer().closest("form")!.requestSubmit(); await flush();
+  expect(localStorage.getItem("raphael.composer.drafts")).toBeNull();
+});
+
+test("a sentence brought back with the up arrow and left as it is is not kept as unsent", async () => {
+  api.agentSent.mockResolvedValue(["Sent yesterday"]);
+  const kept = (): string | null => { window.dispatchEvent(new Event("pagehide")); return localStorage.getItem("raphael.composer.drafts"); };
+  const recall = async (): Promise<void> => {
+    composer().setSelectionRange(0, 0);
+    composer().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); await flush();
+    expect(composer().value).toBe("Sent yesterday");
+  };
+  mount(); await flush(); await pick(3);
+  await recall();
+  expect(kept()).toBeNull();
+  write("Half written"); await recall();
+  expect(kept()).toContain("Half written");
+  await pick(4); await pick(3);
+  expect(composer().value).toBe("Half written");
+  await recall(); write("Sent yesterday, and more");
+  expect(kept()).toContain("Sent yesterday, and more");
 });
 
 test("words waiting in the composer stay with their member while a taught skill is tried", async () => {
@@ -987,6 +1047,13 @@ test("a typed side permission is judged for the displayed chat and never sent as
   }));
   expect(api.core.mock.calls.some(([method]) => method === "agent.history.side.ask")).toBe(false);
   expect(api.agentAskText).not.toHaveBeenCalled();
+});
+
+test("words whose judgement a restart cut off stand in the side chat's own box again", async () => {
+  localStorage.setItem("raphael.composer.drafts", JSON.stringify({ "checking:3:31:review": { text: "Please do" } }));
+  await openSideTurn(permissionTurn());
+  expect([$<HTMLTextAreaElement>(".side-chat .cmp-input").value, composer().value]).toEqual(["Please do", ""]);
+  expect(localStorage.getItem("raphael.composer.drafts")).not.toContain("checking:");
 });
 
 test("a side card notice returns to that panel and the approval never takes over the main box", async () => {

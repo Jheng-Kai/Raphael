@@ -29,6 +29,15 @@ test("malformed and unavailable storage never prevents a composer from working",
   } finally { get.mockRestore(); set.mockRestore(); }
 });
 
+test("spaces alone are no draft", () => {
+  writeDraftWords("member:3:31", { text: "  " });
+  expect(localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
+  localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ "member:3:31": { text: " " } }));
+  expect(readDraftWords("member:3:31")).toBeUndefined();
+  writeDraftWords("member:3:31", { text: " ", quote: { text: "Quoted" } });
+  expect(readDraftWords("member:3:31")).toEqual({ text: " ", quote: { text: "Quoted" } });
+});
+
 test("page provenance survives draft storage without retaining non-string page identifiers", () => {
   writeDraftWords("room:1", { text: "Page text", pageId: "p1" });
   expect(readDraftWords("room:1")).toEqual({ text: "Page text", pageId: "p1" });

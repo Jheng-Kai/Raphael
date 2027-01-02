@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test, vi } from "vitest";
-import { RECALL, bindComposerHistory } from "./composer-history";
+import { RECALL, bindComposerHistory, unsentEntry } from "./composer-history";
 import { closeMenu, openMenu } from "./ui";
 
 let input: HTMLTextAreaElement;
@@ -109,6 +109,22 @@ test("walking on past an edited line keeps the edit, and the history itself is n
   press("ArrowUp"); await flush();
   expect(input.value).toBe("third");
   expect(sent).toHaveBeenCalledTimes(2);
+});
+
+test("a recalled line left as it is is no draft: what stood there before the walk is kept, and an edited line as edited", async () => {
+  setup();
+  typeText("half written");
+  expect(unsentEntry(input).text).toBe("half written");
+  press("ArrowUp"); await flush();
+  expect([input.value, unsentEntry(input).text]).toEqual(["third", "half written"]);
+  typeText("third, and more");
+  expect(unsentEntry(input).text).toBe("third, and more");
+  press("ArrowUp");
+  expect([input.value, unsentEntry(input).text]).toEqual(["second", "half written"]);
+  press("ArrowDown");
+  expect([input.value, unsentEntry(input).text]).toEqual(["third, and more", "third, and more"]);
+  press("ArrowDown");
+  expect([input.value, unsentEntry(input).text]).toEqual(["half written", "half written"]);
 });
 
 test("a field emptied by a send or filled by another conversation ends the walk: the next Up starts a new one", async () => {

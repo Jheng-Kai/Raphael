@@ -2438,6 +2438,8 @@ the words, the down arrow only on the last, and only while a walk is under way),
 is open, and they do nothing while an input method composes or with a modifier or a selection. A recalled line is edited and
 sent as edited; the original stays in the history, and a line edited and walked past keeps its edit until the walk ends. A
 write of the words by anything else (a send, another conversation, a dictation) ends the walk. A recalled address is a chip.
+A recalled line is not unsent words until it is changed: leave the conversation or close the app on one and the box holds
+what it held before the first up arrow (`unsentEntry`), in a side chat, a room and its thread too.
 Unit tests: `composer-history.test.ts` (the walk, the draft, the guards), the core `agent.history.sent` tests in
 `core/tests/agent/test_conversations.py` and `core/tests/members/test_rooms.py`.
 
@@ -3522,7 +3524,7 @@ core/tests/agent/test_inbox_recovery.py::test_attachment_and_text_behind_it_keep
 
 R-WORK-25 shows the number of running background commands as plain centred text under active subagent lines and above any standing question. The count stays through new messages, excludes finished commands and has no list or stop button. Tell the member to stop one (R-STOP-02). See `standing-question.ts` and `background/alarms.py`.
 
-R-QUEUE-YES-01 uses a separate safety judgment on a single desktop permission. The bubble appears immediately. Only a clear, unchanged approval can allow once. Additional text goes to the member once. Uncertain or interrupted messages return to the draft. A press wins and is the only way to save standing approval. See agent/permission_decision.py, agent/typed_permission.py and typed-permission.ts.
+R-QUEUE-YES-01 uses a separate safety judgment on a single desktop permission. The bubble appears immediately. Only a clear, unchanged approval can allow once. Additional text goes to the member once. Uncertain or interrupted messages return to the draft. A judged message goes to the core at once and leaves no copy behind. A press wins and is the only way to save standing approval. See agent/permission_decision.py, agent/typed_permission.py and typed-permission.ts.
 
 Under R-QUEUE-13 a message judged other at a permission card is "no, do this instead". After `_hand_words`
 gives the loop the words, `_replace_cards` answers each card that loop waits on no through

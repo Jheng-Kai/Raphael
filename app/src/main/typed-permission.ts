@@ -6,6 +6,17 @@ import type { AgentTurn, AgentQuestion } from "./types";
 
 const selector = '[data-permission-card][data-card-state="pending"], [data-bgq-card], .ask-card-host[data-id]:not([hidden])';
 
+const sending = new Map<string, { tail: Promise<void>; texts: string[] }>();
+
+export function returnUnjudged(box: "member:" | "side:", key: string): void {
+  if (sending.has(key)) return;
+  const saved = readDraftWords("checking:" + key);
+  if (!saved) return;
+  const current = readDraftWords(box + key);
+  writeDraftWords(box + key, { ...current, text: [current?.text, saved.text].filter(Boolean).join("\n\n") });
+  writeDraftWords("checking:" + key);
+}
+
 export function typedPermission(root: HTMLElement, scroller: HTMLElement, input: HTMLTextAreaElement, notice: () => void, panel?: () => string | undefined) {
   const shown = new Map<string, number>();
   const present = () => {
@@ -22,7 +33,6 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
   const observer = new MutationObserver(present);
   observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-id", "data-card-state"] });
   let draft: { id: string; digest?: string } | null | undefined;
-  const sending = new Map<string, { tail: Promise<void>; texts: string[] }>();
   input.addEventListener("composer-draft-restored", () => { draft = input.value ? null : undefined; });
   input.addEventListener("input", () => {
     if (!input.value) { draft = undefined; return; }
@@ -31,14 +41,6 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
     draft = entry && cards.size === 1 ? { id: entry[0], digest: entry[1].dataset.digest } : null;
   });
   const waiting = (turns: AgentTurn[]) => turns.find(turn => turn.permissions?.some(card => card.state === "pending") || hasOffer(turn));
-  function recover(key: string) {
-    if (sending.has(key)) return;
-    const saved = readDraftWords("checking:" + key);
-    if (!saved) return;
-    const current = readDraftWords("member:" + key);
-    writeDraftWords("member:" + key, { ...current, text: [current?.text, saved.text].filter(Boolean).join("\n\n") });
-    writeDraftWords("checking:" + key);
-  }
   function send(member: number, conversation: number | undefined, turns: AgentTurn[], reveal: (id: number) => Promise<void>,
                 ordinary: () => Promise<void>, restore: () => void = () => {}, request?: string) {
     const chat_id = panel?.();
@@ -57,8 +59,8 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
     const save = () => writeDraftWords("checking:" + key, { text: queue.texts.join("\n\n") });
     queue.texts.push(text);
     save();
-    async function decide() {
-      if (!judging) return ordinary();
+    async function decide(): Promise<(() => Promise<void>) | undefined> {
+      if (!judging) return ordinary;
       let route = "hold";
       try {
         const response = await core<{ route: string; token?: string }>("agent.permission_input", params);
@@ -68,23 +70,25 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
           route = (await core<{ route: string }>("agent.permission_input", { settle: response.token })).route;
         }
       } catch { route = "hold"; }
-      if (route === "message") return ordinary();
+      if (route === "message") return ordinary;
       if (route === "hold") {
         restore();
         if (pending && !first) await reveal(pending.id);
         (first ?? [...present()][0])?.[1].scrollIntoView({ block: "nearest" });
         notice();
       } else if (card) afterCardAnswer(scroller, card);
+      return undefined;
     }
-    const done = queue.tail.then(decide).finally(() => {
+    const judged = queue.tail.then(decide).finally(() => {
       queue.texts.shift();
       save();
       if (!queue.texts.length) sending.delete(key);
     });
-    queue.tail = done.catch(() => {});
+    const done = judged.then(message => message?.());
+    queue.tail = judged.then(() => {}, () => {});
     return done;
   }
-  return Object.assign(send, { recover, dispose: () => observer.disconnect() });
+  return Object.assign(send, { dispose: () => observer.disconnect() });
 }
 
 export function openQuestion(q: AgentQuestion): AgentQuestion {

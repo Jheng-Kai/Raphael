@@ -13,7 +13,7 @@ import { mountThreadActions, sentAs, typedQuestion, type AskOptions, type Place,
 import { arrangeThread, latestAnsweredId, stillWorking, threadLines } from "./thread-lines";
 import { openMemberConversation } from "./subagent-chat";
 import { carryMoved } from "./typed-carry";
-import { typedPermission } from "./typed-permission";
+import { returnUnjudged, typedPermission } from "./typed-permission";
 import { mountOffers } from "./offer-choices";
 import { createBackgroundQuestions } from "./background-questions";
 import { mountWaitingCards } from "./waiting-cards";
@@ -355,6 +355,7 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
   });
   header.addEventListener("click", event => { if ((event.target as Element).closest("[data-nav-back]:not([data-page-back])")) back(); });
   bindNavLayer(pane, back);
+  if (!question) returnUnjudged("side:", draftKey(scope, chat));
   const draft = question ? undefined : host.drafts.get(draftKey(scope, chat)) ?? readWords(draftKey(scope, chat));
   const held: SideDraft = draft ?? { text: "", files: [] };
   function keepDraft(text: string, files: WireAttachment[], failed = false, missing = held.missing): void {
@@ -378,7 +379,7 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
   let wordsTimer: ReturnType<typeof setTimeout> | undefined;
   function saveWords(): void {
     clearTimeout(wordsTimer);
-    if (alive) writeWords(draftKey(scope, chat), { text: composer.snapshot().text, quote: held.quote });
+    if (alive) writeWords(draftKey(scope, chat), { text: composer.unsent().text, quote: held.quote });
   }
   async function post(text: string, files: WireAttachment[], quote?: MessageQuote) {
     void page.sent();
@@ -585,7 +586,7 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
       release();
       translateOff();
       held.deliver = undefined;
-      const snapshot = composer.snapshot();
+      const snapshot = composer.unsent();
       clearTimeout(wordsTimer);
       writeWords(draftKey(scope, chat));
       if (composer.voicing || held.recognizing || held.quote || snapshot.text || snapshot.files.length || snapshot.missing?.length) keepDraft(snapshot.text, snapshot.files, snapshot.failed, snapshot.missing);

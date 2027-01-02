@@ -2,7 +2,7 @@ import { sideChatAt } from "../side-chat";
 import { mountThreadActions, sendsOnEnter, typedQuestion, wireAttachments, TYPED_MAX_CHARS, type Outgoing } from "../thread-actions";
 import { arrangeThread, latestAnsweredId as answeredId, stillWorking, threadLines } from "../thread-lines";
 import { createNextMessage } from "../next-message";
-import { typedPermission, openQuestion, askLabels, hasOffer, refreshOffers } from "../typed-permission";
+import { returnUnjudged, typedPermission, openQuestion, askLabels, hasOffer, refreshOffers } from "../typed-permission";
 export { openQuestion, askLabels };
 
 import type { ChatPlace } from "../place-history";
@@ -115,7 +115,7 @@ import { bindComposerPrediction, bindComposerRow, bindPageComposer, composerFail
 import { mountRichField, richFieldOf } from "../composer-rich-field";
 import { mountMemberSettings, mountMemberTools } from "../composer-member";
 
-import { bindComposerHistory } from "../composer-history";
+import { bindComposerHistory, unsentEntry } from "../composer-history";
 import { bindComposerLearning, learnComposerCorrections } from "../composer-learning";
 import { mountDesktopViewer } from "../desktop-viewer";
 import "../agent.css";
@@ -392,9 +392,9 @@ export function createAgent(app: AppContext, places?: {
       if (member === memberId() && composerKey !== draftKey()) {
         saveComposerDraft();
         const transient = composerKey === `${member}:main` && chosen === undefined ? restored.get(composerKey) : undefined;
-        if (transient && !restored.has(draftKey()) && !readDraftWords(`member:${draftKey()}`)) {
-          keepDraft(draftKey(), transient);
-          setNotSent(draftKey(), notSent.get(composerKey));
+        if (transient) {
+          keepDraft(draftKey(), mergeDrafts(savedDraft(draftKey()), transient));
+          setNotSent(draftKey(), notSent.get(composerKey) ?? notSent.get(draftKey()));
           discardComposerDraft(composerKey);
         }
         input.value = ""; files = []; missingFiles = []; composerQuote = undefined;
@@ -646,10 +646,10 @@ export function createAgent(app: AppContext, places?: {
   function saveComposerDraft(): void {
     clearTimeout(draftTimer);
     if (composerKey === "deleted") return;
-    keepDraft(composerKey, { answer: answers.sent, text: input.value, files: [...files], missing: [...missingFiles], quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId });
+    keepDraft(composerKey, { answer: answers.sent, ...(voiceControls.phase ? { text: input.value, pageId: pageDraft.pageId } : unsentEntry(input, pageDraft.pageId)), files: [...files], missing: [...missingFiles], quote: composerQuote, dictation: correctionLearning.snapshot() });
   }
   function keepDraft(key: string, draft: ComposerDraft | undefined): void {
-    if (draft && (draft.text || draft.files.length || draft.missing.length || draft.quote || draft.answer)) restored.set(key, draft);
+    if (draft && (draft.text.trim() || draft.files.length || draft.missing.length || draft.quote || draft.answer)) restored.set(key, draft);
     else restored.delete(key);
     if (draft) {
       const save = () => { if (restored.get(key) === draft) keepDraft(key, draft); };
@@ -666,7 +666,7 @@ export function createAgent(app: AppContext, places?: {
   function loadComposerDraft(): void {
     composerKey = draftKey();
     input.dispatchEvent(new Event("composer-draft-restored"));
-    permissionInput.recover(composerKey);
+    returnUnjudged("member:", composerKey);
     const saved = savedDraft(composerKey);
     answers.restore(saved?.answer);
     if (saved) {

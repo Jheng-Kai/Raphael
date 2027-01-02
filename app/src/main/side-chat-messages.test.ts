@@ -285,6 +285,21 @@ test("an expired sign-in is renewed from the side answer that met it, as in the 
   expect($('.side-chat .turn-signin [data-act="cli-signin"]').textContent).toBe(t("conn.relogin"));
 });
 
+test("a sentence brought back in a side chat and left as it is is not kept as unsent, and the words before it are", async () => {
+  await open([turn(1, { question: "Asked before" })]);
+  const up = async (): Promise<void> => { field().setSelectionRange(0, 0); field().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); await flush(); expect(field().value).toBe("Asked before"); };
+  const kept = async (): Promise<string[]> => {
+    await new Promise(resolve => setTimeout(resolve, 350));
+    return Object.values<{ text: string }>(JSON.parse(localStorage.getItem("raphael.composer.drafts") ?? "{}")).map(words => words.text);
+  };
+  await up();
+  expect(await kept()).toEqual([]);
+  write("Half written"); await up();
+  expect(await kept()).toEqual(["Half written"]);
+  await click(".side-chat [data-nav-back]");
+  expect(await kept()).toEqual(["Half written"]);
+});
+
 test("a side message may be as long as a main one", async () => {
   await open([turn(1)]);
   write("a".repeat(100_000)); await submit();

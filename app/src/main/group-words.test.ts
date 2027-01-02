@@ -176,6 +176,22 @@ test("words waiting in a side thread are there when it is opened again", async (
   expect([side().value, files(THREAD), notice()]).toEqual(["One more question", ["figures.txt"], null]);
 });
 
+test("a sentence brought back in a group or in its thread and left as it is is not kept as unsent, and the words before it are", async () => {
+  api.agentSent.mockResolvedValue(["Sent before"]);
+  const recall = async (input: HTMLTextAreaElement): Promise<void> => {
+    input.setSelectionRange(0, 0);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); await flush();
+    expect(input.value).toBe("Sent before");
+  };
+  await recall(room()); await open(2); await open(1);
+  expect(room().value).toBe("");
+  write(room(), "Half written"); await recall(room()); await open(2); await open(1);
+  expect(room().value).toBe("Half written");
+  await openThread(); write(side(), "Half a reply"); await recall(side());
+  $("[data-thread-close]").click(); await flush(); await openThread();
+  expect(side().value).toBe("Half a reply");
+});
+
 test("a message spoken in a side thread is sent there when the thread is closed before it is written out", async () => {
   await openThread(); await speak(THREAD);
   $("[data-thread-close]").click(); await flush();

@@ -316,7 +316,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const waitingDraft = (id: number): RoomDraft | undefined => { const words = readDraftWords<Reply>(`room:${id}`); return drafts.get(id) ?? (words && { files: [], ...words }); };
   function saveRoomDraft(): void {
     clearTimeout(draftTimer);
-    if (roomId !== undefined) keepRoomDraft(roomId, {...composer.snapshot(), quote: replyTo});
+    if (roomId !== undefined) keepRoomDraft(roomId, {...composer.unsent(), quote: replyTo});
   }
   function giveBack(id: number, back: RoomDraft, failed = false): void {
     if (roomId === id) { replyTo ??= back.quote; composer.giveBack(back.text, back.files, back.pageId, failed); draw(); return; }
