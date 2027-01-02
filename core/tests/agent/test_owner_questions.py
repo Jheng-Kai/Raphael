@@ -22,6 +22,10 @@ async def wired(make_rig, conn, plugins):
     await background.close()
 
 
+def settle_on_notice(agent):
+    return lambda method, params: asyncio.get_running_loop().call_soon(agent.service.sync_owner_cards)
+
+
 def later_turn(agent, text="Lunch is at noon."):
     return agent.history.add(session_id="later", question="", route="answer", prefix="", text=text, status="done", source="routine",
                              conversation_id=agent.service.conversations.main(0))
@@ -607,7 +611,8 @@ async def test_a_task_that_shows_a_page_goes_on_and_ends_with_no_question_card(w
 @pytest.mark.parametrize("name", ["connect_app", "request_secret", "email_draft"])
 @pytest.mark.parametrize("cancel", [False, True])
 @pytest.mark.parametrize("scope", ["private", "room"])
-async def test_real_background_cards_reach_history_and_return_only_the_outcome(wired, tmp_path, name, cancel, scope):
+@pytest.mark.parametrize("woken", [False, True])
+async def test_real_background_cards_reach_history_and_return_only_the_outcome(wired, tmp_path, name, cancel, scope, woken):
     agent, background = wired
     cleanup = None
     if name == "connect_app":
@@ -615,7 +620,7 @@ async def test_real_background_cards_reach_history_and_return_only_the_outcome(w
         connector = Rig(tmp_path, agent.conn, GoogleFixture("background"))
         await connector.configure()
         agent.service._cards = connector.cards
-        connector.cards.resume = agent.service.resume_turn
+        connector.cards.resume, connector.cards._notify = agent.service.resume_turn, settle_on_notice(agent)
         cleanup = connector
         arguments = {"app": "gmail"}
     elif name == "request_secret":
@@ -623,7 +628,8 @@ async def test_real_background_cards_reach_history_and_return_only_the_outcome(w
         secret = Rig(tmp_path, agent.conn)
         await secret.connection()
         agent.service._secret_cards = secret.cards
-        secret.cards.resume = agent.service.resume_turn
+        secret.cards.resume, secret.cards._notify = agent.service.resume_turn, settle_on_notice(agent)
+        cleanup = secret
         arguments = {"connection": "Weather"}
     elif name == "email_draft":
         from raphael_core.agent.drafts import EmailDrafts
@@ -633,8 +639,9 @@ async def test_real_background_cards_reach_history_and_return_only_the_outcome(w
     if scope == "room":
         with agent.conn:
             room_id = agent.conn.execute("INSERT INTO rooms(name,created) VALUES ('Report room',0)").lastrowid
-    origin = agent.history.add(session_id="job", question="Prepare report", route="delegate", prefix="", text="",
-                               status="running", source="routine", scope="private", conversation_id=agent.service.conversations.main())
+    origin = agent.history.add(session_id="job", question="" if woken else "Prepare report", route="worker" if woken else "delegate",
+                               prefix="", text="", status="running", source="alarm" if woken else "routine", scope="private",
+                               conversation_id=agent.service.conversations.main())
     background.client.replies = [turn("Your card is ready.", [call(name, arguments, "actual-card")])]
     task_id = background.submit()
     background.service.attach_turn(task_id, origin)
@@ -662,7 +669,40 @@ async def test_real_background_cards_reach_history_and_return_only_the_outcome(w
     assert "synthetic-secret-value" not in content
     assert ("cancelled" if cancel else {"connect_app": "connected", "request_secret": "saved", "email_draft": "sent"}[name]) in content
     if cleanup:
+        await cleanup.cards.idle()
         await cleanup.cards.aclose()
+    assert not agent.conn.execute("SELECT question, text FROM agent_turns WHERE source_turn_id=?", (origin,)).fetchall()
+
+
+async def test_a_turns_own_card_goes_on_when_a_background_card_of_the_same_turn_was_answered(wired, tmp_path, monkeypatch):
+    from test_secret_cards import Rig
+    agent, background = wired
+    secret = Rig(tmp_path, agent.conn)
+    await secret.connection()
+    await secret.connection("Mail")
+    agent.service._secret_cards = secret.cards
+    secret.cards.resume, secret.cards._notify = agent.service.resume_turn, settle_on_notice(agent)
+    continued = []
+
+    async def ask(session, question, *args, **kwargs):
+        continued.append(question)
+        return {"turn_id": 0}
+    monkeypatch.setattr(agent.service, "ask", ask)
+    origin = agent.history.add(session_id="job", question="Prepare report", route="delegate", prefix="", text="", status="running",
+                               source="app", scope="private", conversation_id=agent.service.conversations.main())
+    [own] = secret.show("Mail", turn=origin)
+    background.client.replies = [turn("Your card is ready.", [call("request_secret", {"connection": "Weather"}, "its-card")])]
+    task_id = background.submit()
+    background.service.attach_turn(task_id, origin)
+    await until(lambda: background.task(task_id).state == "waiting")
+    [question] = background.service.owner_questions.for_turn(origin)
+    background.client.replies = [report("Owner finished.")]
+    await secret.save(secret.cards.store.get(question["card_id"]), "synthetic-secret-value")
+    await until(lambda: background.task(task_id).state == "done")
+    assert not continued
+    await secret.save(own, "synthetic-secret-value")
+    assert continued == ["Prepare report"]
+    await secret.cards.aclose()
 
 
 async def test_room_draft_revisions_stay_in_their_room(wired):

@@ -155,6 +155,12 @@ class OwnerQuestions:
     def for_turn(self, turn_id):
         return self.for_turns([turn_id]).get(turn_id, [])
 
+    def run_goes_on(self, turn_id, cards):
+        questions = self.for_turn(turn_id)
+        held = {card for question in questions for card in question.get("card_ids", [question["card_id"]])}
+        return any(question["state"] == "asked" or question["kind"] == "add_mcp_server" for question in questions) or (
+            bool(cards) and held.issuperset(cards))
+
     def for_turns(self, turn_ids):
         from ..brain.db import rows_for_turns
         found = {}

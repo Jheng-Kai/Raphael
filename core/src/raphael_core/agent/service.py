@@ -4162,12 +4162,12 @@ class AgentService(TurnViews):
             if proposals.pending(turn_id):
                 return Resumed(False)
         questions = getattr(self._background, "owner_questions", None)
-        if questions is not None and any(q["state"] == "asked" or q["kind"] == "add_mcp_server" for q in questions.for_turn(turn_id)):
-            self.sync_owner_cards()
-            return Resumed(True)
         proposed = proposals.conn.execute("SELECT * FROM connection_proposals WHERE turn_id=? AND state='enabled'", (turn_id,)).fetchall() if proposals else []
         apps = self._cards.cards_of(turn_id) if self._cards is not None else []
         keys = self._secret_cards.cards_of(turn_id) if self._secret_cards is not None else []
+        if questions is not None and questions.run_goes_on(turn_id, [*(card.id for card in (*apps, *keys)), *(row["id"] for row in proposed)]):
+            self.sync_owner_cards()
+            return Resumed(True)
         if origin is None or not (apps or keys or proposed):
             return Resumed(True)
         asking = self._inflight.get(origin.session_id)
