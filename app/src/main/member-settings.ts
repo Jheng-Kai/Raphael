@@ -97,7 +97,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   let category: Category = DEFAULT_CATEGORY;
   let reposition: { from: number; at: number; picture?: WireAttachment; uploaded?: boolean; saving?: boolean } | null = null;
   const editing = new Set<Field>();
-  const saving = new Map<string, string>(), refused = new Map<string, string>();
+  const saving = new Map<string, string>(), refused = new Map<string, string>(), started = new Map<string, string>();
   const switches = createToolSwitches((id, patch) => host.update(id, patch));
   let adding = false;
   let skills: Loaded<MemberSkill[]> = "loading";
@@ -557,12 +557,14 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       const key = `${member.id}:${field}`;
       if (saving.has(key)) return;
       const value = input.value.trim();
+      const stored = member[field] ?? "", before = started.get(key) ?? stored;
       editing.delete(field); refused.delete(key);
-      if (value === (member[field] ?? "").trim()) { draw(); return; }
+      if (value === stored.trim() || value === before.trim()) { started.delete(key); draw(); return; }
       saving.set(key, value); draw();
       let saved = false;
-      try { saved = await host.update(member.id, { [field]: value }); } finally { saving.delete(key); }
-      if (!saved) { refused.set(key, value); if (host.member().id === member.id) editing.add(field); }
+      try { saved = await host.update(member.id, { [field]: value, expected: { [field]: before } }); } finally { saving.delete(key); }
+      if (saved) started.delete(key);
+      else { started.set(key, before); refused.set(key, value); if (host.member().id === member.id) editing.add(field); }
       draw();
     }
   }
@@ -633,6 +635,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     else if (target.id === "ms-command-name") command.name = target.value;
     else if (target.id === "ms-command-description") command.description = target.value;
     else if (target.id === "ms-command-template") command.template = target.value;
+    else if (target instanceof HTMLTextAreaElement && target.dataset.field) {
+      const key = `${target.dataset.member}:${target.dataset.field}`;
+      if (!started.has(key)) started.set(key, host.member()[target.dataset.field as Field] ?? "");
+    }
   });
 
   function cancelField(target: HTMLInputElement | HTMLTextAreaElement): void {

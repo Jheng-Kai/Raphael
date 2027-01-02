@@ -961,6 +961,7 @@ export interface NewMember {
 export type MemberPatch = Partial<Pick<Member, "name" | "role" | "personality" | "instructions" | "group_id" | "model" | "tools" | "avatar" | "position" | "blurb" | "reply_style" | "notify" | "draft_first" | "pinned" | "hidden">> & {
   cover?: string | null;
   cover_position?: number;
+  expected?: Partial<Pick<Member, "personality" | "instructions">>;
 };
 
 export interface RoutineOffer {

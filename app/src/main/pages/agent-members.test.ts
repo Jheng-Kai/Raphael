@@ -2550,16 +2550,67 @@ describe("a row or a folder dropped on the sidebar", () => {
     expect(api.membersUpdate).toHaveBeenCalledWith(3, { position: 1 });
     for (const id of [4, 5]) expect($(`.mb-col [data-member-item="${id}"]`)).toBe(rows[id]);
     send({ type: "MembersChanged" }); await flush();
-    expect(api.membersList.mock.calls.length).toBe(listReads);
+    expect(api.membersList.mock.calls.length).toBe(listReads + 1);
     expect(order(1)).toEqual([4, 3, 5]);
     answer(); await flush();
-    expect(api.membersList.mock.calls.length).toBe(listReads + 1);
+    expect(api.membersList.mock.calls.length).toBe(listReads + 2);
     send({ type: "MembersChanged" }); await flush();
     expect(order(1)).toEqual([4, 3, 5]);
     for (const id of [3, 4, 5, 6]) expect($(`.mb-col [data-member-item="${id}"]`)).toBe(rows[id]);
     for (const id of [3, 4, 5]) expect($(`.mb-col [data-member-item="${id}"] svg.slime`)).toBe(faces[id]);
     expect(asked("members.library")).toBe(libraryReads);
     expect(api.membersUpdate).toHaveBeenCalledTimes(1);
+    agent.hide();
+  });
+
+  test("a place still being saved holds its row, and never the words that change meanwhile", async () => {
+    let refuse!: (why: Error) => void;
+    api.membersUpdate.mockImplementation(() => new Promise((_resolve, reject) => { refuse = reject; }));
+    const agent = mount(); await flush(); await pick(3);
+    agent.show("member-settings:3"); await flush();
+    $('.ms-nav [data-cat="soul"]').click(); await flush();
+    drop('.mb-col [data-member-item="3"]', '.mb-col [data-group="2"] [data-member-item="6"]');
+    await flush();
+    core.members.find(item => item.id === 3)!.instructions = "second version";
+    core.members.find(item => item.id === 4)!.name = "Renamed";
+    send({ type: "MembersChanged" }); await flush();
+    expect($('[data-ms="edit"][data-field="instructions"] .ms-label').textContent).toBe("second version");
+    expect($('.mb-col [data-member-item="4"]').textContent).toContain("Renamed");
+    expect([order(1), order(2)]).toEqual([[4, 5], [3, 6]]);
+
+    refuse(new Error("the core is busy")); await flush();
+    expect([order(1), order(2)]).toEqual([[3, 4, 5], [6]]);
+    expect($('[data-ms="edit"][data-field="instructions"] .ms-label').textContent).toBe("second version");
+    expect($('.mb-col [data-member-item="4"]').textContent).toContain("Renamed");
+    agent.hide();
+  });
+
+  test.each([true, false])("words changed elsewhere are replaced only when the dialog says so (%s)", async replace => {
+    const wrote: Record<string, unknown>[] = [];
+    api.membersUpdate.mockImplementation(async (_id: number, patch: Record<string, unknown>) => {
+      wrote.push(patch);
+      if (patch.expected) throw "[-32602] Invalid params: the member changed; read it again before writing";
+      core.members.find(item => item.id === 3)!.instructions = String(patch.instructions);
+      return {};
+    });
+    core.members.find(item => item.id === 3)!.instructions = "first";
+    const agent = mount(); await flush(); await pick(3);
+    agent.show("member-settings:3"); await flush();
+    $('.ms-nav [data-cat="soul"]').click(); await flush();
+    $('[data-ms="edit"][data-field="instructions"]').click(); await flush();
+    const box = $("#ms-instructions") as HTMLTextAreaElement;
+    box.value = "mine"; box.dispatchEvent(new Event("input", { bubbles: true }));
+    core.members.find(item => item.id === 3)!.instructions = "theirs";
+    box.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); await flush();
+    expect(wrote).toEqual([{ instructions: "mine", expected: { instructions: "first" } }]);
+    const dialog = $(".mb-dialog.mb-ask");
+    expect(dialog.textContent).toContain(t("memberSettings.changedHint"));
+    expect(document.querySelector(".toast")).toBeNull();
+    dialog.querySelector<HTMLElement>(`[data-dlg="${replace ? "delete" : "cancel"}"]`)!.click(); await flush();
+    expect(wrote.slice(1)).toEqual(replace ? [{ instructions: "mine" }] : []);
+    expect(core.members.find(item => item.id === 3)!.instructions).toBe(replace ? "mine" : "theirs");
+    if (replace) expect($('[data-ms="edit"][data-field="instructions"] .ms-label').textContent).toBe("mine");
+    else expect(($("#ms-instructions") as HTMLTextAreaElement).value).toBe("mine");
     agent.hide();
   });
 

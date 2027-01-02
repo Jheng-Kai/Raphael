@@ -42,6 +42,19 @@ export function movedGroup(list: MembersList, id: number, beforeId: number | nul
   return { list: { ...list, groups }, position: at };
 }
 
+export function placedAs(shown: MembersList, read: MembersList): MembersList {
+  const places = new Map(shown.members.map(member => [member.id, member]));
+  const folders = new Map(shown.groups.map(group => [group.id, group.position]));
+  const groups = read.groups.map(group => ({ ...group, position: folders.get(group.id) ?? group.position })).sort(byPlace);
+  const known = new Set(groups.map(group => group.id));
+  const members = read.members.map(member => {
+    const place = places.get(member.id);
+    if (!place || member.id === RAPHAEL_ID) return member;
+    return { ...member, position: place.position, group_id: place.group_id === null || known.has(place.group_id) ? place.group_id : member.group_id };
+  });
+  return { ...read, members: asListed(members), groups };
+}
+
 export function withoutPlaces(list: MembersList): string {
   const members = [...list.members].sort(byId).map(({ position: _position, group_id: _group, ...rest }) => rest);
   const groups = [...list.groups].sort(byId).map(({ position: _position, ...rest }) => rest);

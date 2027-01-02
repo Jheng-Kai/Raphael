@@ -10,7 +10,16 @@ const reading = new Map<string, Promise<string | null>>();
 const latest = new Map<string, string>();
 let store: PictureStore | null = pictureStore();
 
+const STORE_WAIT_MS = 2_000;
+const PICTURE_WAIT_MS = 4_000;
+
 const slot = (kind: Kind, id: number): string => `${kind}:${id}`;
+
+function within<T>(ms: number, work: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), ms); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 
 export function usePictureStore(next: PictureStore | null): void {
   store = next;
@@ -27,7 +36,7 @@ async function stored(kind: Kind, id: number, rev: string): Promise<string | nul
   const known = shown.get(`${slot(kind, id)}:${rev}`);
   if (known !== undefined) return known;
   try {
-    const picture = await store?.get(slot(kind, id));
+    const picture = store && await within(STORE_WAIT_MS, store.get(slot(kind, id)));
     if (!picture || picture.rev !== rev || !picture.url) return null;
     keep(kind, id, rev, picture.url);
     return picture.url;
@@ -57,8 +66,9 @@ async function pictureOf(read: Read, kind: Kind, id: number, rev: string): Promi
       reading.delete(key);
     }
   })();
-  reading.set(key, task);
-  return task;
+  const answer = within(PICTURE_WAIT_MS, task);
+  reading.set(key, answer);
+  return answer;
 }
 
 async function fillWith(find: Find, answer: unknown): Promise<void> {

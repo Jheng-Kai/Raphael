@@ -3,7 +3,7 @@ import * as api from "./api";
 import { settleAsks } from "./chat-ask";
 import { shortcut, openCommandPalette, searchIconHTML, type Command } from "./shortcuts";
 import { eventRead } from './event-read';
-import { describeError } from "./format";
+import { describeError, isMemberChanged } from "./format";
 import { currentRoomId, openNewGroupChat, openRoomsMenu } from "./group-chats";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import type { MentionField } from "./mention-field";
@@ -19,6 +19,7 @@ import { mountEdge } from "./edge-drag";
 import { panesFor } from "./pane-widths";
 import {
   askGroupName,
+  confirmAsk,
   confirmDelete,
   editSources,
   offerRoutine,
@@ -26,7 +27,7 @@ import {
 import { openMemberCreator } from "./member-creator";
 import { openMemberStore } from "./member-store";
 import { previewTemplateFile } from "./member-templates";
-import { movedGroup, movedMember, withoutPlaces } from "./member-order";
+import { movedGroup, movedMember, placedAs, withoutPlaces } from "./member-order";
 import { RAPHAEL_ID, fallbackMemberId, faceHTML, firstUnreadTurn, isMemberNameTaken, memberOf, orderedMembers, memberRole, raphaelOf, stableMember, unreadThreads } from "./members";
 import { memberColor, nameAccent } from "./owner-bubble";
 import { partyName } from "./exchange-line";
@@ -263,7 +264,6 @@ export function createMembers(host: MembersHost): MembersShell {
   }
 
   async function load(fromEvent = false): Promise<void> {
-    if (saving) return;
     const mine = ++loads;
     let read: MembersList;
     try {
@@ -280,6 +280,7 @@ export function createMembers(host: MembersHost): MembersShell {
       return;
     }
     if (mine !== loads) return;
+    if (saving && list) read = placedAs(list, read);
     const json = JSON.stringify(read);
     if (json === listJSON) {
       readCurrent();
@@ -476,6 +477,17 @@ export function createMembers(host: MembersHost): MembersShell {
     try {
       await api.membersUpdate(id, patch);
     } catch (err) {
+      const field = (["personality", "instructions"] as const).find(name => patch.expected?.[name] !== undefined);
+      if (field && isMemberChanged(err)) {
+        void load();
+        const yes = await confirmAsk({
+          title: t("memberSettings.changedTitle", { p0: memberOf(list, id)?.name ?? "", p1: t(`members.${field}`) }),
+          hint: t("memberSettings.changedHint"), action: t("memberSettings.changedAction"),
+        });
+        if (!yes) return false;
+        const { expected: _expected, ...mine } = patch;
+        return update(id, mine, origin, failure);
+      }
       toaster.info(failure ?? describeError(err), origin);
       await load();
       return false;
@@ -579,7 +591,6 @@ export function createMembers(host: MembersHost): MembersShell {
 
   async function reorder(next: MembersList, save: () => Promise<unknown>): Promise<void> {
     const before = list;
-    loads++;
     saving++;
     place(next, JSON.stringify(next));
     try {
@@ -587,7 +598,10 @@ export function createMembers(host: MembersHost): MembersShell {
       saved = turn.catch(() => {});
       await turn;
     } catch (err) {
-      if (before && list === next) place(before, JSON.stringify(before));
+      if (before && list && saving === 1) {
+        const back = placedAs(before, list);
+        place(back, JSON.stringify(back));
+      }
       toaster.info(describeError(err));
     } finally {
       saving--;

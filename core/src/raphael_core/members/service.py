@@ -1440,12 +1440,21 @@ class MembersService:
             cover = self._covers.reposition(member_id, params["cover_position"])
         return cover
 
+    @staticmethod
+    def _refuse_changed(params: dict, current: dict) -> None:
+        expected = params.get("expected", {})
+        if not isinstance(expected, dict) or set(expected) - set(RAPHAEL_PROFILE_FIELDS):
+            raise invalid_params("expected")
+        if any(current.get(field, "") not in (text, params.get(field)) for field, text in expected.items()):
+            raise _rpc_error(MemberError("changed", "the member changed; read it again before writing"))
+
     def _update_raphael(self, params: dict, *, profile_fields=RAPHAEL_PROFILE_FIELDS) -> dict:
         from ..brain.settings import checked
 
         preferences = {"tools": "raphael_tools", "notify": "raphael_notify", "draft_first": "raphael_draft_first"}
-        if set(params) - {"id", *profile_fields, *preferences, "cover", "cover_position"}:
+        if set(params) - {"id", *profile_fields, *preferences, "cover", "cover_position", "expected"}:
             raise RpcError(INVALID_PARAMS, "This field is not editable for the first Bot", {"kind": "raphael"})
+        self._refuse_changed(params, self.first_bot_profile())
         cover = self._updated_cover(0, params)
         values = {}
         changes = {key: params[key] for key in profile_fields if key in params}
@@ -1473,6 +1482,8 @@ class MembersService:
         if type(params.get("id")) is int and params["id"] == 0:
             return self._update_raphael(params)
         member_id = self._member_id(params)
+        old = self.store.member(member_id)
+        self._refuse_changed(params, {field: getattr(old, field) for field in RAPHAEL_PROFILE_FIELDS})
         cover = self._updated_cover(member_id, params)
         fields = {
             name: params[name]
@@ -1487,7 +1498,6 @@ class MembersService:
             )  # fmt: skip
         if fields.get("model", "") is None:
             fields["model"] = ""
-        old = self.store.member(member_id)
         try:
             with self.store.transaction():
                 member = self.store.update_member(member_id, **fields)

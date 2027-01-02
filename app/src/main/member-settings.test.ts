@@ -160,7 +160,7 @@ describe("the page of a member", () => {
     const box = $<HTMLTextAreaElement>("#ms-personality");
     box.value = "沉著";
     blur(box); await flush();
-    expect(host.update).toHaveBeenCalledWith(0, { personality: "沉著" });
+    expect(host.update).toHaveBeenCalledWith(0, { personality: "沉著", expected: { personality: "" } });
     await cat("notify");
     await press('[data-ms="notify"]');
     expect(host.update).toHaveBeenLastCalledWith(0, { notify: true });
@@ -310,7 +310,7 @@ describe("the page of a member", () => {
     expect(box.closest(".ms-list")).not.toBeNull();
     box.value = "  親切。\n直接稱呼你。  ";
     blur(box); await flush();
-    expect(host.update).toHaveBeenCalledWith(3, { personality: "親切。\n直接稱呼你。" });
+    expect(host.update).toHaveBeenCalledWith(3, { personality: "親切。\n直接稱呼你。", expected: { personality: "嚴厲但耐心" } });
     expect(page.el.querySelector("#ms-personality")).toBeNull();
     host.update.mockClear();
     await press('[data-ms="edit"][data-field="instructions"]');
@@ -319,7 +319,7 @@ describe("the page of a member", () => {
     await press('[data-ms="edit"][data-field="instructions"]');
     $<HTMLTextAreaElement>("#ms-instructions").value = "每天出 20 題";
     blur($("#ms-instructions")); await flush();
-    expect(host.update).toHaveBeenCalledWith(3, { instructions: "每天出 20 題" });
+    expect(host.update).toHaveBeenCalledWith(3, { instructions: "每天出 20 題", expected: { instructions: "每天出 10 題\n第二行" } });
   });
 
   test("the row keeps its frame while editing and the placeholder starts after the caret", async () => {
@@ -352,6 +352,45 @@ describe("the page of a member", () => {
       page.el.remove();
     }
     expect(style.textContent).not.toContain(".ms-field::placeholder");
+  });
+
+  test("a save names the words the typing began from, until they are saved or put back", async () => {
+    await open();
+    await cat("soul");
+    const write = (value: string): void => {
+      const box = $<HTMLTextAreaElement>("#ms-instructions");
+      box.value = value; box.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const arrive = (instructions: string): void => {
+      list = { ...list, members: list.members.map(item => item.id === 3 ? { ...item, instructions } : item) };
+      page.draw();
+    };
+    const first = LIST.members[1]!.instructions;
+    await press('[data-ms="edit"][data-field="instructions"]');
+    write("mine");
+    arrive("theirs");
+    write("mine, longer");
+    host.update.mockResolvedValueOnce(false);
+    blur($("#ms-instructions")); await flush();
+    expect(host.update).toHaveBeenLastCalledWith(3, { instructions: "mine, longer", expected: { instructions: first } });
+    blur($("#ms-instructions")); await flush();
+    expect(host.update).toHaveBeenLastCalledWith(3, { instructions: "mine, longer", expected: { instructions: first } });
+    expect(host.update).toHaveBeenCalledTimes(2);
+
+    await press('[data-ms="edit"][data-field="instructions"]');
+    arrive("newest");
+    expect($<HTMLTextAreaElement>("#ms-instructions").value).toBe("newest");
+    write("newest and mine");
+    blur($("#ms-instructions")); await flush();
+    expect(host.update).toHaveBeenLastCalledWith(3, { instructions: "newest and mine", expected: { instructions: "newest" } });
+
+    await press('[data-ms="edit"][data-field="instructions"]');
+    write("typed");
+    arrive("after");
+    $("#ms-instructions").focus();
+    $("#ms-instructions").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); await flush();
+    expect(host.update).toHaveBeenCalledTimes(3);
+    expect($('[data-ms="edit"][data-field="instructions"] .ms-label').textContent).toBe("after");
   });
 
   test("saving shows the words with the page's spinner for the pencil until the core answers, and says nothing when it has, as the name and the role beside it do", async () => {
@@ -401,7 +440,7 @@ describe("the page of a member", () => {
     expect(press_(box, {}).defaultPrevented).toBe(true);
     expect(document.activeElement).not.toBe(box);
     await flush();
-    expect(host.update).toHaveBeenCalledWith(3, { personality: "沉著" });
+    expect(host.update).toHaveBeenCalledWith(3, { personality: "沉著", expected: { personality: "嚴厲但耐心" } });
     await press('[data-ms="edit"][data-field="personality"]');
     box = $<HTMLTextAreaElement>("#ms-personality");
     box.value = "沉著";
@@ -412,7 +451,7 @@ describe("the page of a member", () => {
     expect(document.activeElement).toBe(box);
     expect(press_(box, { ctrlKey: true }).defaultPrevented).toBe(true);
     await flush();
-    expect(host.update).toHaveBeenCalledWith(3, { personality: "沉著\n直接" });
+    expect(host.update).toHaveBeenCalledWith(3, { personality: "沉著\n直接", expected: { personality: "嚴厲但耐心" } });
   });
 
   test("an empty long field is one quiet line of what could stand there, with no box, stored text is escaped, and Escape in the field puts the old text back", async () => {

@@ -108,6 +108,27 @@ async def test_a_member_is_made_listed_changed_and_deleted(rig, caplog):
         assert secret not in caplog.text
 
 
+async def test_words_changed_since_they_were_read_are_not_overwritten(rig):
+    made = await rig.call("members.create", {"name": "Moss", "instructions": "first"})
+    for member_id, before in ((made["member"]["id"], "first"), (0, "")):
+
+        async def words(member_id=member_id):
+            listed = (await rig.call("members.list"))["members"]
+            return next(item["instructions"] for item in listed if item["id"] == member_id)
+
+        ours = {"id": member_id, "instructions": "ours", "expected": {"instructions": before}}
+        await rig.call("members.update", {"id": member_id, "instructions": "theirs"})
+        with pytest.raises(RpcError, match="the member changed; read it again before writing"):
+            await rig.call("members.update", ours)
+        assert await words() == "theirs"
+        await rig.call("members.update", {**ours, "expected": {"instructions": "theirs"}})
+        assert await words() == "ours"
+        await rig.call("members.update", ours)
+        for invalid in ("first", {"role": "x"}):
+            with pytest.raises(RpcError, match="expected"):
+                await rig.call("members.update", {**ours, "expected": invalid})
+
+
 async def test_what_cannot_be_is_refused_with_the_field_named(rig):
     assert await refused(rig, "members.create", {"name": ""}) == "name"
     assert await refused(rig, "members.create", {"name": "拉斐爾"}) == "taken"

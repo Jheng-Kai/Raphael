@@ -127,6 +127,8 @@ export function formatRetention(days: number): string {
 
 export const isKeychainRefusal = (err: unknown): boolean => String(err instanceof Error ? err.message : err).includes("keychain_refused");
 
+export const isMemberChanged = (err: unknown): boolean => String(err instanceof Error ? err.message : err).includes("the member changed; read it again before writing");
+
 export function describeError(err: unknown): string {
   if (err instanceof Error && ["NotAllowedError", "NotFoundError", "NotReadableError"].includes(err.name)) return t("missing.microphone");
   const text = err instanceof Error ? err.message : typeof err === "string" ? err : asText(err);
