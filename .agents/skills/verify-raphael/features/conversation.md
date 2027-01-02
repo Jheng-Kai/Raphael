@@ -4261,7 +4261,8 @@ Migration 73 adds private redacted turn_tool_events, memory_search_documents and
 memory_entry_metadata. Tool outputs are pruned to placeholders during summarising;
 session_read/search retrieve bounded untrusted evidence with SQL privacy checks.
 The same persistent agent_turns_fts indexes turns, tool results' first 8192 characters,
-logs and permitted room messages; AND precedes OR, newer relevance is weighted, and
+logs and permitted room messages, a turn once it has ended (R-PERF-42); AND precedes OR,
+newer relevance is weighted, and
 auto-recall excludes turns already in context before LIMIT. Structured ISO until dates
 and last-recalled timestamps support local stale-entry pruning before consolidation;
 until dates are inclusive, and untrusted duplicate additions cannot expire confirmed entries.

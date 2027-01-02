@@ -138,3 +138,44 @@ def test_a_database_of_an_older_version_has_its_turns_put_into_the_search(tmp_pa
     assert [t.question for t in AgentHistory(conn).search("會議")] == ["上次的會議記錄"]
     assert [t.question for t in AgentHistory(conn).search("notion")] == ["上次的會議記錄"]
     conn.close()
+
+
+def test_a_long_turn_is_indexed_once_when_it_ends_and_not_at_every_step(history, conn, monkeypatch):
+    from raphael_core.agent import history as module
+    from raphael_core.memory import recall_index, tool_events
+
+    written, terms = [], module.index_terms
+    turn = add_turn(history, "Check the orchard", "", status="running")
+    monkeypatch.setattr(module, "index_terms", lambda *texts: written.append(texts) or terms(*texts))
+    for n in range(40):
+        tool_events.record(conn, turn, str(n), "read_file", {}, f"crate{n}", ok=True)
+        history.add_message(turn, "progress", f"Counted basket{n}")
+    assert history.search("crate7") == [] and written == []
+    history.resolve(turn, prefix="", text="All counted.", status="done")
+    assert questions(history.search("crate39")) == questions(history.search("basket7")) == ["Check the orchard"]
+    assert [hit["id"] for hit in recall_index.search(conn, 0, "crate7", 8)] == [f"turn:{turn}"]
+    assert len(written) == 1
+    history.add_message(turn, "event", "Put the ladder back")
+    assert [hit["id"] for hit in recall_index.search(conn, 0, "ladder", 8)] == [f"turn:{turn}"]
+    assert questions(history.search("ladder")) == ["Check the orchard"] and len(written) == 2
+
+
+def test_what_an_interrupted_turn_did_is_found_after_a_restart(history, conn):
+    from raphael_core.memory import tool_events
+
+    turn = add_turn(history, "Check the orchard", "", status="running")
+    tool_events.record(conn, turn, "one", "read_file", {}, "ladder", ok=True)
+    history.add_message(turn, "progress", "Counted baskets")
+    restarted = AgentHistory(conn)
+    restarted.expire_pending()
+    assert questions(restarted.search("ladder")) == questions(restarted.search("baskets")) == ["Check the orchard"]
+    assert not conn.execute("SELECT 1 FROM memory_state").fetchone()
+
+
+def test_a_withdrawn_message_is_not_brought_back_by_a_search(history, conn):
+    turn = add_turn(history, "Check the orchard", "", status="queued")
+    history.add_message(turn, "progress", "Counted baskets")
+    with conn:
+        conn.execute("UPDATE agent_turns SET status='withdrawn' WHERE id=?", (turn,))
+        conn.execute("DELETE FROM agent_turns_fts WHERE rowid=?", (turn,))
+    assert history.search("baskets") == history.search("orchard") == []

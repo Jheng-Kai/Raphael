@@ -131,6 +131,7 @@ _READ_ORDER = "COALESCE(read_id, agent_turns.id)"
 _TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(",")) + ", " + _INBOX_COLUMNS.format("t")
 _COLUMNS += ", " + _INBOX_COLUMNS.format("agent_turns")
 SEARCH_MAX = 10
+_UNINDEXED = "unindexed:"
 
 
 def _attachments(saved: str | None) -> list[dict[str, str | int]] | None:
@@ -431,11 +432,24 @@ class AgentHistory:
             "INSERT INTO agent_turns_fts (rowid, pairs, chars) VALUES (?, ?, ?)",
             (turn_id, terms.pairs, terms.chars),
         )
+        self._conn.execute("DELETE FROM memory_state WHERE key = ?", (f"{_UNINDEXED}{turn_id}",))
 
     def reindex(self, turn_id):
-        row = self._conn.execute("SELECT question,text,detail FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
+        row = self._conn.execute("SELECT question,text,detail FROM agent_turns WHERE id=? AND status<>'withdrawn'", (turn_id,)).fetchone()
         if row:
             self._index(turn_id, row[0], row[1], row[2])
+
+    def index_later(self, turn_id: int) -> None:
+        self._conn.execute("INSERT OR IGNORE INTO memory_state(key,value) VALUES (?,?)", (f"{_UNINDEXED}{turn_id}", turn_id))
+
+    def index_waiting(self) -> None:
+        for (turn_id,) in self._conn.execute(
+            "SELECT id FROM agent_turns WHERE status NOT IN ('running','confirm','queued')"
+            f" AND id IN (SELECT value FROM memory_state WHERE key GLOB '{_UNINDEXED}*')"
+        ).fetchall():
+            with self._conn:
+                self.reindex(turn_id)
+                self._conn.execute("DELETE FROM memory_state WHERE key = ?", (f"{_UNINDEXED}{turn_id}",))
 
     def add_steps(self, turn_id: int, steps: Sequence[Step]) -> None:
         with self._conn:
@@ -500,9 +514,7 @@ class AgentHistory:
         with self._conn:
             cursor = insert_message(self._conn, turn_id, kind, text, self._now_ms())
             if cursor.rowcount and not action:
-                turn = self.get(turn_id)
-                if turn:
-                    self._index(turn_id, turn.question, turn.text, turn.detail)
+                self.index_later(turn_id)
         return bool(cursor.rowcount)
 
     def _with_messages(self, turns: list[Turn]) -> list[Turn]:
@@ -849,6 +861,7 @@ class AgentHistory:
             limit = max(1, min(limit, most if most is not None else 2**63 - 1))
         if not words:
             return []
+        self.index_waiting()
         where, params = _filters(since_ms, exclude, member_id, conversation_id)
         found = self._find(words, limit, where, params)
         if not found and any(len(word.pairs) > 1 for word in words):

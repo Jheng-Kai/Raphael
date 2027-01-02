@@ -1,7 +1,17 @@
 from contextlib import closing
 
+from raphael_core.agent.effects import Effect, EffectReceipts
 from raphael_core.brain import db
+from raphael_core.brain.spend import SpendTracker
 from raphael_core.memory.tool_events import skill_loads
+
+
+def plans(conn, work):
+    statements = []
+    conn.set_trace_callback(statements.append)
+    work()
+    conn.set_trace_callback(None)
+    return [[row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + query)] for query in statements]
 
 
 def test_v78_adds_completion_indexes_and_preserves_existing_history(tmp_path, monkeypatch):
@@ -40,10 +50,22 @@ def test_the_skills_a_member_loaded_are_found_without_reading_every_tool_result(
                                  ("first", "skill_read", '{"name":"deploy"}', "ok"), ("failed", "skill_read", '{"name":"lint"}', "error"),
                                  *((str(n), "computer", "{}", "ok") for n in range(200))])
         db.migrate(conn)
-        statements = []
-        conn.set_trace_callback(statements.append)
         assert [load.name for load in skill_loads(conn, 0)] == ["deploy"]
-        conn.set_trace_callback(None)
-        [query] = statements
-        plan = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + query)]
+        [plan] = plans(conn, lambda: skill_loads(conn, 0))
         assert plan and not any(step.startswith("SCAN") for step in plan)
+
+
+def test_a_resumed_turn_finds_its_earlier_writes_without_reading_every_receipt(tmp_path):
+    with closing(db.connect(tmp_path / "history.sqlite")) as conn:
+        found = plans(conn, lambda: EffectReceipts(conn).foreground_replay(
+            Effect(2, "call", "note", "digest"), 1, 0, 5, resume_source="resumed", publish=None))
+        assert len(found) == 2
+        for plan in found:
+            assert any("tool_effects_turn" in step for step in plan) and not any("tool_effects_task" in step for step in plan)
+
+
+def test_the_cost_of_a_day_and_a_month_is_added_up_without_reading_every_request(tmp_path):
+    with closing(db.connect(tmp_path / "history.sqlite")) as conn:
+        spend = SpendTracker(conn)
+        found = plans(conn, lambda: (spend.month_total(), spend.today_total(), spend.forecast_month_end(), spend.daily_totals()))
+        assert len(found) == 4 and all("COVERING INDEX spend_created" in step for plan in found for step in plan)

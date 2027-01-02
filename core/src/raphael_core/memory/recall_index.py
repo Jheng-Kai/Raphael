@@ -60,6 +60,7 @@ def search(conn, member_id, query, limit, kind=None, *, private=True, conversati
     words = query_words(str(query)[:1000], limit=32)
     if not words:
         return []
+    AgentHistory(conn).index_waiting()
     exclude = tuple(identifier for identifier in exclude if type(identifier) is int)
     omitted = " AND t.id NOT IN (SELECT value FROM json_each(?))" if exclude else ""
     scope = (f"((? AND ? AND ? IN (t.member_id,{performer_sql('t')}) AND t.scope='private' AND {readable_sql('t.')} "

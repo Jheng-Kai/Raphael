@@ -199,7 +199,7 @@ class EffectReceipts:
             "SELECT json_extract(i.payload_json,'$.edit_origin') FROM agent_inbox i JOIN replay_turns r ON i.turn_id=r.id "
             "WHERE json_extract(i.payload_json,'$.edit_origin') IS NOT NULL) "
         )
-        matches = "e.turn_id IN (SELECT id FROM replay_turns) AND e.task_id IS NULL AND e.tool=? AND e.digest=? "
+        matches = "e.turn_id IN (SELECT id FROM replay_turns) AND +e.task_id IS NULL AND e.tool=? AND e.digest=? "
         arguments = (origin_turn_id, resume_source, effect.tool, effect.digest)
         result_query = (
             "SELECT e.turn_id, e.call_id, e.idempotency_key, e.state, e.result, t.redacted_result FROM tool_effects e "

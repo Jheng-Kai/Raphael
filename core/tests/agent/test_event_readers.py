@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from raphael_core.agent.history import AgentHistory
+from raphael_core.agent.history import AgentHistory, insert_message
 from raphael_core.memory.conversation import turn_text
 from .test_service import make_rig  # noqa: F401
 
@@ -86,9 +86,9 @@ async def test_saved_receipt_indexes_are_repaired_once_off_the_loop(tmp_path, cl
         history = AgentHistory(conn)
         turn_id = history.add(session_id="sample", question="", route="answer", prefix="", text="", status="done")
         raw = json.dumps({"type": "meeting", "room_id": 987654321, "name": "Sample orchard"})
-        history.add_message(turn_id, "event", raw)
         terms = index_terms("", raw, "")
         with conn:
+            insert_message(conn, turn_id, "event", raw, 1)
             conn.execute("UPDATE agent_turns_fts SET pairs=?, chars=? WHERE rowid=?", (terms.pairs, terms.chars, turn_id))
         assert [turn.id for turn in history.search("987654321")] == [turn_id]
 

@@ -12,6 +12,7 @@ LATER_MIGRATIONS = {
     136: """
 BEGIN;
 CREATE INDEX turn_tool_events_skills ON turn_tool_events(tool) WHERE tool='skill_read';
+CREATE INDEX spend_created ON spend(created_at_ms, cost_usd);
 PRAGMA user_version = 136;
 COMMIT;
 """,

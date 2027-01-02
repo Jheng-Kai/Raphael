@@ -71,7 +71,7 @@ def _write(conn, turn_id, call_id, tool, prepared, ok, kind, external, *, in_tra
                      (turn_id, call_id or uuid.uuid4().hex, str(tool)[:160], *prepared,
                       "ok" if ok else str(kind or "error")[:80], int(bool(external)), wall_clock_ms()))
         from ..agent.history import AgentHistory
-        AgentHistory(conn).reindex(turn_id)
+        AgentHistory(conn).index_later(turn_id)
 
 
 def unfinished(conn, turn_id):
