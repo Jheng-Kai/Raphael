@@ -62,7 +62,7 @@ Settings has no tour entry;
    slimes on this step: the slime being made is the picture.
 2. **AI tools** (`onboarding-tools`): a store (every
    tool equal, never ordered by what one owner set up). A search box (typos forgiven, R-FIND-01),
-   then `onboarding.agents` ("AI agents"), all six in one order for everyone (ChatGPT, Claude Code, Codex, Antigravity,
+   then `onboarding.agents` ("AI agents"), all five in one order for everyone (Claude Code, Codex, Antigravity,
    Cursor, GitHub Copilot), then every provider under its kind (official, gateways and clouds, this computer), each kind
    by name except that the official ones start with OpenAI, Anthropic and Google Gemini (`LEADING_PROVIDERS`). OpenRouter is a gateway among the others. The two store steps use a 900 px column.
    CLI tiles share the Settings sign-in status. An unconfirmed account has its own wording. A metered
@@ -71,13 +71,13 @@ Settings has no tour entry;
    Every tile is one row, as a store's app is (a tile is never tall, an email never
    breaks over two lines and OpenRouter's heavy mark does not sit unevenly): the mark at 20 px in a 36 px soft
    square, the name over one quiet line that ends in … instead of wrapping and the controls on the right.
-   ChatGPT with plan permission shows the account and Disconnect. Without permission the signed-in tile
-   spans the grid so the explanation fits beside Connect and Disconnect. Only a ready tile gets the check (black edge in
+   ChatGPT has no tile of its own: OpenAI's tile says `providers.openaiWays`, is found by searching ChatGPT, counts a plan
+   that allows Raphael as connected and always opens the two ways (R-ACCT-10). Only a ready tile gets the check (black edge in
    light, lifted fill in dark; the check carries the word a reader hears). Three tiles to a row where
    each gets at least 256 px, two in a 720 px window. Every provider, OpenRouter included, has `providers.connect` ("Connect"),
    which opens the same editor as Settings › `providers.title` ("Models") › `providers.add` ("Add a provider") (`onboarding-provider-editor`: Connect tests the setup form, saves on success and shows the models, R-PROV-TEST-01); the guide has no key tile of its own
-   (R-COPY-02). ChatGPT and the command-line tools are driven by the same account controller as
-   Settings > Models (`createCliBrains`).
+   (R-COPY-02). ChatGPT is driven by the same provider controller as Settings > Models (`createProviders`), the
+   command-line tools by the same account controller (`createCliBrains`).
 3. **Services** (`onboarding-services`, `onboarding-service-waiting`, `onboarding-services-composio`,
    `onboarding-composio-key`, `onboarding-composio-saved`, `onboarding-services-n8n`): a search box,
    then Composio's card across the step (Composio is connected first, and only

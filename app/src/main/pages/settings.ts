@@ -227,7 +227,8 @@ export function createSettings(app: AppContext): SettingsPage {
   const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), keychainAsked: refused => { keychainRefused = refused; }, brain: () => brain, changeSetting: async (key, value) => { await changeBrain(key, value); } });
   const cliBrains = createCliBrains({ visible: () => visible, redraw: () => render() });
   const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
-    directoryLead: role => cliDirectoryHTML(cliBrains.view(), role), keychainAsked: refused => { keychainRefused = refused; } });
+    directoryLead: role => cliDirectoryHTML(cliBrains.view(), role), keychainAsked: refused => { keychainRefused = refused; },
+    accountChanged: () => loadCatalog(true) });
   const analysis = createUsageAnalysis({
     api: { usageAnalytics: (range) => api.usageAnalytics(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
@@ -361,7 +362,7 @@ export function createSettings(app: AppContext): SettingsPage {
     providersRead = providers.view().state === "ready";
   }
   const usageMount = (): UsageAnalyticsMount =>
-    usage ??= mountUsageAnalytics(usageHost, { usageAllowances: api.usageAllowances, chatgptStatus: api.chatgptStatus, statusGet: api.statusGet, openExternalUrl: api.openExternalUrl });
+    usage ??= mountUsageAnalytics(usageHost, { usageAllowances: api.usageAllowances, statusGet: api.statusGet });
   const REFRESH_REUSE_MS = 30_000;
   let backgroundRead: Promise<void> | null = null, backgroundReadAt = -Infinity;
   function refreshInBackground(): Promise<void> {
@@ -759,10 +760,7 @@ export function createSettings(app: AppContext): SettingsPage {
               const button = document.createElement("button"); button.dataset.cli = id;
               void cliBrains.click(button);
             },
-            onChatgpt: (action) => {
-              const button = document.createElement("button"); button.dataset.chatgpt = action;
-              void cliBrains.click(button);
-            },
+            onChatgpt: (action) => void providers.accountAction(action),
             onChoose: (id) => void chooseModel(role, id),
             onFavorite: (id, on) => void changeFavorite(role === "image" || role === "video" ? "answer" : role, id, on),
             onUseLocal: (name) => void useLocal(name),
@@ -924,7 +922,7 @@ export function createSettings(app: AppContext): SettingsPage {
     }
     if (pane === "usage" && analysis.click(target)) return;
 
-    if (target.closest("[data-cli], [data-cli-disconnect], [data-cli-retry], [data-chatgpt], [data-chatgpt-disconnect]")) { void cliBrains.click(target); return; }
+    if (target.closest("[data-cli], [data-cli-disconnect], [data-cli-retry]")) { void cliBrains.click(target); return; }
     if (providers.click(target)) return;
     const choose = target.closest<HTMLElement>(".sel");
     if (choose && !choose.closest(".vault, .skl, #svc-dialog")) {
@@ -1232,9 +1230,6 @@ export function createSettings(app: AppContext): SettingsPage {
           } else if (resource === "cleanup" || resource === "stt") {
             const trigger = el.querySelector<HTMLButtonElement>(`[data-row="${({ cleanup: "model", stt: "stt-model" })[resource]}"] .mp-trigger`);
             trigger?.scrollIntoView({block: "center"}); trigger?.focus({preventScroll: true}); trigger?.click();
-          } else if (resource === "chatgpt") {
-            const card = el.querySelector<HTMLElement>('[data-chatgpt-card]');
-            card?.scrollIntoView({block: "center"}); card?.querySelector<HTMLElement>('button')?.focus();
           } else providers.openRepair(resource);
         } else if (target === "store") {
           await connections.load();

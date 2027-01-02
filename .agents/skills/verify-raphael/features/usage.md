@@ -12,6 +12,15 @@ native Messages request and checks the reported usage without a live model call.
 and `usage.analysis` ("Analysis") (R-USE-04).
 `providers.title` shows the models in use, the subscription accounts and the providers directly, with no tabs inside.
 
+**Where ChatGPT stands** (R-ACCT-10). `brains.accounts` ("Subscription accounts") holds only the programs Raphael runs (Claude Code, Codex, Antigravity, Cursor,
+GitHub Copilot), there and at the head of the directory. ChatGPT belongs to `models.providers` ("Providers"): signed in, its row is the first one, its second line
+`brains.usingPlan` with the email, or `brains.chatgptNoPlan`; signed out it has none. The row opens its own dialog (`providers.ts`, models view only): the disconnect where
+a provider's gear is, the plan and email with `brains.manageUsage`, then the model list; without plan permission, or when the stored sign-in stopped working
+(`brains.signinLost`), the sign-in button and no list. `providers.add` ("Add a provider") › OpenAI holds both ways: the card says `providers.openaiWays`, is found by
+searching ChatGPT, and reads `providers.connected` with a key or with a plan that allows Raphael. Its setup and settings views put `brains.chatgptSignIn` above the API key
+(`providers.planNote` under the button, `providers.or` between), or the account's card when signed in. For speech to text, drawing and video the card and dialog speak of
+the key only. The account state has one owner, `createProviders`, used by Settings, the guide and the model choices (`chatgpt-account.ts` draws its parts).
+
 **`usage.overview`** (R-UI-109) is plain. It leads with a card and nothing above it: `usage.spent` ("Spent this month") with `usage.spentAside` ("Excludes subscriptions") in small type beside it
 (`usage.spentAside`), the amount, one quiet line with where the month ends
 at this pace and the limit (`usage.noLimit` ("No limit"), or `usage.limitUsed` ("Limit US$ X, N% used") with a bar in the text's tone), and a gear (`common.monthlyLimit`, "Monthly limit") at its top
@@ -24,7 +33,7 @@ null by default (no hidden cap for a new install), and null never stops anything
 name with the maker's mark and, at its right, `brains.subscription` ("Subscription"); every window it reports (`usage.fiveHour`, `usage.weekly`, then `usage.monthly` for 30 days) is a row: its name over how long until
 it resets (and what there is to add, such as when a number from the last run was updated), a bar of what is left, and what is left at the card's right edge, every bar of a card starting on one line;
 an honest line says when the percentage is unknown or the allowance ran out. A window whose reported reset has passed says
-`account.reset` ("Reset"), with no number or bar. ChatGPT has its card, named by its account, with `brains.manageUsage` ("Manage usage"), which opens its own usage page, and
+`account.reset` ("Reset"), with no number or bar. The ChatGPT sign-in reports no number, so it has no card and no block (its dialog links to its usage page), and
 OpenRouter has its card with its key's limit as OpenRouter itself reports it (this month's use, the limit, what is left and
 its bar). With nothing signed in or keyed the cards stand aside. The account menu's `models.usage` submenu lists the same providers,
 one block each (its tightest window and its number, with no reset time; `account.reset`; OpenRouter's spend; or `account.unreadable` ("Can't be read") for one that
@@ -128,7 +137,7 @@ For paid CLI turns, the ledger records the reported amount or marks the catalog 
 | Antigravity (Gemini) | Nothing live; only what its turns reported. |
 | Cursor | Nothing: its CLI reports no allowance window, so it has no card here and no quota warning. |
 | GitHub Copilot | Nothing: its ACP stream reports no allowance window, so it has no card here and no quota warning. |
-| ChatGPT sign-in | No windows are recorded; the card has `brains.manageUsage` for ChatGPT's own page. |
+| ChatGPT sign-in | No windows are recorded, so it has no card; `brains.manageUsage` in its dialog in Providers opens ChatGPT's own page. |
 | OpenRouter | Not part of this reading: its card and the menu's block read `status.get` (`openrouter.usage`, the key's own monthly use and remaining limit); the spend row is the app's ledger. No key, or the key not yet asked: no card. A key OpenRouter refuses, or with no usage: `account.unreadable` ("Can't be read"). |
 
 The quota warning has no page of its own: it comes over whatever the window shows when a
@@ -139,7 +148,7 @@ subscription's window reaches nine-tenths used.
 A spent window with credits to draw (R-QUOTA-02): `usage-credits` is Codex's card with its five-hour window at 0% saying `usage.onCredits` ("Using credits") and `usage.creditsLeft` ("20,636 credits left") under its windows, never `runs.exhausted` ("Allowance exhausted"); `foot-usage-credits` is the account menu's block for it, the window with `usage.onCredits` and the balance under it. The core keeps the credits in every reading (`test_quota.py`) and records no exhaustion, so Codex runs on them.
 
 ```powershell
-npm run look -- settings-usage-overview settings-usage-cap settings-usage-analytics settings-usage-day-hover settings-usage-analytics-empty usage usage-owner usage-credits usage-allowances-chatgpt usage-empty usage-opens-quietly --theme both --width 1120,720,1920x1080
+npm run look -- settings-usage-overview settings-usage-cap settings-usage-analytics settings-usage-day-hover settings-usage-analytics-empty usage usage-owner usage-credits usage-empty usage-opens-quietly --theme both --width 1120,720,1920x1080
 ```
 
 `settings-usage-overview` checks `usage-overview`: nothing stands above the card and `usage.spent` has its small `usage.spentAside`, the gear stands at the card's top right with
@@ -157,7 +166,7 @@ cache hit and an estimated makeup that adds up to the prompt (none with `usageEm
 day, beside the guide and inside the window). The standing `content-width` check of every Settings scene also requires each
 section's title on its card's left edge.
 
-`usage-owner` is the owner's own mix (Codex live, Claude whose window has reset, the ChatGPT sign-in, OpenRouter) and checks `usage-owner-cards`: four cards in that order, Claude with no number or bar.
+`usage-owner` is the owner's own mix (Codex live, Claude whose window has reset, OpenRouter, with ChatGPT signed in) and checks `usage-owner-cards`: three cards in that order, Claude with no number or bar, none for ChatGPT.
 `usage-plain` asserts this month's card leads `usage.overview` and the allowance cards follow it, the bars keep their height, no chart
 of `usage.analysis` is on `usage.overview` and no refresh button or icon stands beside the tab's name or anywhere on it. `usage-empty` has no
 subscription and no spend.

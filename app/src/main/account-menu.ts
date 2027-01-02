@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import type { AppContext, ChatGptStatus, Status } from "./types";
+import type { AppContext, Status } from "./types";
 import { closeMenu, esc, ico, openPopover, placeMenu, refreshSubmenuHover } from "./ui";
 import type { CliAllowances } from "./usage-analytics-types";
 import { usageBlocks, type UsageBlock } from "./usage-blocks";
@@ -29,13 +29,12 @@ export function usageSubmenuHTML(blocks: UsageBlock[]): string {
 export interface AccountMenuHost extends Pick<AppContext, "go"> {
   dictationEnabled?(): boolean;
   allowances(): Promise<CliAllowances>;
-  chatgptStatus?(): Promise<ChatGptStatus>;
   status?(): Promise<Status>;
 }
 
-const known: { allowances: CliAllowances | null; chatgpt: ChatGptStatus | null; status: Status | null } = { allowances: null, chatgpt: null, status: null };
+const known: { allowances: CliAllowances | null; status: Status | null } = { allowances: null, status: null };
 const blocksNow = (): UsageBlock[] => usageBlocks(known);
-export function forgetUsageReadings(): void { known.allowances = null; known.chatgpt = null; known.status = null; }
+export function forgetUsageReadings(): void { known.allowances = null; known.status = null; }
 
 export function openAccountMenu(anchor: HTMLElement, host: AccountMenuHost, side: "above" | "right"): void {
   let shown = blocksNow();
@@ -95,6 +94,5 @@ export function openAccountMenu(anchor: HTMLElement, host: AccountMenuHost, side
     void ask().then(next => { known[key] = next; correct(); }, () => { });
   };
   read("allowances", host.allowances);
-  read("chatgpt", host.chatgptStatus);
   read("status", host.status);
 }

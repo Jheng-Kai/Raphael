@@ -27,8 +27,9 @@ export function settingsTree(locale: Locale): Branch {
     [m["settings.paneGeneral"], branch(m["settings.ownerSection"], m["skin.title"], m["settings.067"], m["settings.059"], m["agent.title"], m["zone.title"], m["output.folder"])],
     [m["providers.title"], under(
       [m["models.used"], branch(...media)],
-      [m["brains.accounts"], branch("ChatGPT", "Claude Code", "Codex")],
-      [m["models.providers"], branch()],
+      [m["brains.accounts"], branch("Claude Code", "Codex")],
+      [m["models.providers"], branch("ChatGPT")],
+      [m["providers.add"], branch("OpenAI")],
       ...media.map((name): [string, Branch] => [name, branch()]),
     )],
     [m["models.usage"], branch(m["usage.overview"], m["usage.analysis"])],

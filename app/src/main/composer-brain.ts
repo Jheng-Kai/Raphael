@@ -150,7 +150,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   function rowsOf(item: ChooserSource): CatalogModel[] {
     const now = chosen().model?.id, liked = starred().filter(row => item.models.some(other => other.id === row.id));
     const head = [...liked, ...item.models.filter(row => row.id === now && !liked.some(other => other.id === now))];
-    const order = item.group === "subscriptions" ? item.models : [...item.models].sort((a, b) => (b.created_at_ms ?? 0) - (a.created_at_ms ?? 0));
+    const order = item.plan ? item.models : [...item.models].sort((a, b) => (b.created_at_ms ?? 0) - (a.created_at_ms ?? 0));
     const rest = order.filter(row => !head.some(other => other.id === row.id));
     return [...head, ...rest.filter(row => usableFor(row, "answer")), ...rest.filter(row => !usableFor(row, "answer"))];
   }
@@ -164,7 +164,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     };
     const empty = `<p class="cb-empty">${esc(t("chooser.empty"))}</p>`;
     if (!item) return empty;
-    if ((item.cli || item.group === "subscriptions") && !item.models.length) {
+    if ((item.cli || item.plan) && !item.models.length) {
       return modelTries < MODEL_WAIT_TRIES ? `<p class="cb-empty" role="status">${esc(t("chooser.readingModels"))}</p>`
         : `<div class="cb-empty"><p>${esc(t("chooser.modelsFailed"))}</p><button type="button" class="btn sm" data-cb-act="retry">${esc(t("page.retry"))}</button></div>`;
     }
@@ -187,7 +187,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   function sourcesHTML(sources: ChooserSource[]): string {
     const now = currentSource(sources)?.id, o = look();
     const rows = sources.map(item => {
-      const words = sourceConnected(o, item) ? t(item.group === "subscriptions" ? "brains.subscription" : item.group === "local" ? "providers.local" : "providers.apiKey") : t("chooser.off", { p0: item.name });
+      const words = sourceConnected(o, item) ? t(item.plan ? item.id === "chatgpt" ? "brains.usingPlan" : "brains.subscription" : item.group === "local" ? "providers.local" : "providers.apiKey") : t("chooser.off", { p0: item.name });
       return `<button type="button" class="menu-action cb-source" data-cb-source="${esc(item.id)}" aria-pressed="${item.id === now}">${sourceMarkHTML(item)}` +
         `<span class="cb-name"><b>${esc(item.name)}</b><small${sourceConnected(o, item) ? "" : ' class="is-off"'}>${esc(words)}</small></span>` +
         `${item.id === now ? `<span class="cb-check" aria-hidden="true">${CHECK}</span>` : ""}</button>`;
@@ -234,7 +234,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       return `<div class="cb-none"><b>${esc(t("chooser.noSource"))}</b><small>${esc(t("chooser.noSourceNote"))}</small>${addSourceHTML("pri sm cb-add-first")}</div>`;
     }
     const o = look(), { name, off, source: words, connection = "" } = modelPickerSelection(o), item = off ? connectionSource(o, connection) : currentSource(sources);
-    const mark = sourceMarkHTML(item ?? { id: "", name: "", kind: "", group: "api", models: [] });
+    const mark = sourceMarkHTML(item ?? { id: "", name: "", kind: "", group: "api", plan: false, models: [] });
     return `<div class="cb-now-top">` +
       (off ? `<button type="button" class="menu-action cb-src" data-cb-act="sources" aria-label="${esc(t("chooser.rail"))}">${mark}</button>` : fastHTML()) +
       `<button type="button" class="menu-action cb-pick" data-cb-act="models">` +

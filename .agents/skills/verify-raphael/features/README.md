@@ -42,7 +42,7 @@ where no control a person chose moves: every "Settings › …" path (`nav.setti
 like any other and nothing shows milliseconds, prices are counted in words, a failed connection and a stopped program are told
 without MCP or CLI, a model is named by its catalogue name, `auto.awake` ("Stay awake") has its line, and a new person starts with no city,
 no search service that needs a key they have not got, the dictation language of the language they picked in the guide and
-no shipped model shown as chosen while its connection is missing. Selected scenes: usage, usage-empty, usage-allowances-chatgpt,
+no shipped model shown as chosen while its connection is missing. Selected scenes: usage, usage-empty,
 usage-owner, model-sync, model-choices-local,
 missing-search, missing-search-repair, missing-vision, missing-pdf, missing-card, missing-card-repair, missing-provider,
 onboarding-tools, onboarding-abilities,
@@ -685,7 +685,7 @@ served by the one-shot listener with a strict CSP and no external load. The list
 `Host` and path, one state, once. The ID token allows five minutes of clock difference (the owner's PC ran
 3 s behind OpenAI, which failed every sign-in and signed the account out at the next renewal). Tokens are
 forgotten only for a refresh error OpenAI's docs call terminal. Failures log their step and kind, never a word
-the server or the owner sent. The chooser and Settings say `Continue with ChatGPT`, what it means, and why it
+the server or the owner sent. The chooser and Settings say `brains.chatgptSignIn` ("Sign in with ChatGPT"), with what it means and why it
 stopped; the composer's card says `Using ChatGPT plan` with Manage usage (OpenAI's UI/UX requirements at
 developers.openai.com/siwc/ui-ux-guidelines).
 

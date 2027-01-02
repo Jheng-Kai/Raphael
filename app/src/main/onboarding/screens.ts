@@ -3,13 +3,14 @@ import type { MessageKey } from "../i18n/zh-TW";
 
 import { type InventoryView, appOf, isConnected } from "../apps-inventory";
 import { spinnerHTML } from "../loading";
-import { chatgptDisconnect, CLIS, cliStatus, type CliBrainsView } from "../cli-brains";
+import { offersPlan } from "../chatgpt-account";
+import { CLIS, cliStatus, type CliBrainsView } from "../cli-brains";
 import { COMPOSIO_KEYS_URL, composioMark, connectionStatusHTML, entryIcon, ownServerForm } from "../connections";
 import { nameScore } from "../find-match";
 import { RAPHAEL_ID } from "../members";
 import { popularServices } from "./helpers";
 import { providerMark } from "../provider-marks";
-import { type ProvidersView, description, emptyProvidersView, providersAddHTML } from "../providers";
+import { type ProvidersView, emptyProvidersView, providerCard, providersAddHTML } from "../providers";
 import type { AppState, ProviderKind, StoreService } from "../types";
 import { RAPHAEL_SLIME } from "../raphael";
 import { slimeFaceHTML } from "../slime";
@@ -91,7 +92,7 @@ export function firstSlimeHTML(v: FirstSlimeView): string {
   );
 }
 
-type ToolId = "chatgpt" | (typeof CLIS)[number]["id"];
+type ToolId = (typeof CLIS)[number]["id"];
 
 export interface ToolCard {
   id: ToolId;
@@ -100,7 +101,6 @@ export interface ToolCard {
   line: string;
   ready: boolean;
   failed?: boolean;
-  disconnect?: string;
   action: { label: string; attrs: string } | null;
 }
 
@@ -109,22 +109,7 @@ const versionOf = (text: string | undefined): string => text?.match(/\d+(?:\.\d+
 export function toolCards(v: CliBrainsView): ToolCard[] {
   const waiting = v.state !== "ready";
   const waitLine = t(v.state === "loading" ? "common.loading" : "missing.cli");
-  const chatgpt = v.chatgpt;
-  const signing = !!chatgpt?.signing_in;
-  const signedIn = !!chatgpt?.signed_in && !signing && chatgpt.plan_scope_granted !== false;
-  const chatgptLine = waiting ? waitLine : signing ? t("brains.chatgptSigning") : signedIn ? chatgpt?.email || t("brains.usingPlan") : chatgpt?.signed_in ? t("brains.chatgptNoPlan") : t("brains.signedOut");
-  const cards: ToolCard[] = [
-    {
-      id: "chatgpt",
-      mark: providerMark("openai"),
-      name: "ChatGPT",
-      line: v.chatgptError || chatgptLine,
-      failed: !!v.chatgptError,
-      disconnect: chatgptDisconnect(v),
-      ready: !waiting && signedIn,
-      action: waiting || signedIn ? null : signing ? { label: t("common.cancel"), attrs: ' data-chatgpt="cancel" data-k="chatgpt:cancel"' } : { label: t("providers.connect"), attrs: ' data-chatgpt="sign-in" data-k="chatgpt:sign-in"' },
-    },
-  ];
+  const cards: ToolCard[] = [];
   for (const known of CLIS) {
     const cli = v.clis.find((c) => c.id === known.id);
     const ready = !waiting && !!cli?.available;
@@ -147,8 +132,7 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
 const toolTile = (card: ToolCard): string =>
   tile({
     id: card.id, mark: card.mark, name: card.name, line: card.line, failed: card.failed, on: card.ready ? t("brains.ready") : undefined,
-    wide: !!card.disconnect && !card.ready,
-    control: (card.action ? btn(esc(card.action.label), "sm", card.action.attrs) : "") + (card.disconnect ?? ""),
+    control: card.action ? btn(esc(card.action.label), "sm", card.action.attrs) : "",
   });
 
 function keyEntry(o: { id: string; placeholder: string; label: string; busy: boolean; invalid: boolean; cancel: string; paste: string }): string {
@@ -163,15 +147,15 @@ const GROUP_TITLE: Record<ProviderKind["group"], MessageKey> = { official: "prov
 
 function providerTile(kind: ProviderKind, v: ProvidersView): string {
   const provider = v.providers.find((p) => p.kind === kind.kind);
-  const control = provider
-    ? btn(esc(t("providers.manage")), "sm", ` data-pv="open" data-id="${esc(provider.id)}" aria-label="${esc(`${t("providers.manage")} ${kind.name}`)}"${v.busy ? " disabled" : ""}`)
-    : btn(esc(t("providers.connect")), "sm", ` data-pv="add" data-id="${esc(kind.kind)}" aria-label="${esc(`${t("providers.connect")} ${kind.name}`)}"${kind.available && !v.busy ? "" : " disabled"}`);
-  return tile({ id: `provider:${kind.kind}`, mark: providerMark(kind.kind), name: kind.name, line: kind.available ? description(kind) : t("providers.soon"), on: provider ? t("providers.connected") : undefined, control });
+  const { connected, note, action } = providerCard(v, kind);
+  const target = provider && !offersPlan(kind.kind) ? `data-pv="open" data-id="${esc(provider.id)}"` : `data-pv="add" data-id="${esc(kind.kind)}"`;
+  const control = btn(esc(action), "sm", ` ${target} aria-label="${esc(`${action} ${kind.name}`)}"${(kind.available || provider) && !v.busy ? "" : " disabled"}`);
+  return tile({ id: `provider:${kind.kind}`, mark: providerMark(kind.kind), name: kind.name, line: note, on: connected ? t("providers.connected") : undefined, control });
 }
 
 const tr = t as unknown as (key: MessageKey) => string;
 
-interface ToolTile { id: string; name: string; group: "agents" | ProviderKind["group"]; html: string }
+interface ToolTile { id: string; name: string; group: "agents" | ProviderKind["group"]; html: string; also?: string }
 
 export const LEADING_PROVIDERS: readonly string[] = ["provider:openai", "provider:anthropic", "provider:google"];
 const GROUPS = ["agents", "official", "gateway", "local"] as const;
@@ -181,7 +165,7 @@ function toolTiles(accounts: CliBrainsView, providers: ProvidersView): ToolTile[
   const tiles: ToolTile[] = toolCards(accounts).map((card) => ({ id: card.id, name: card.name, group: "agents", html: toolTile(card) }));
   if (providers.state === "ready") {
     for (const kind of providers.kinds) {
-      if (kind.kind !== "chatgpt") tiles.push({ id: `provider:${kind.kind}`, name: kind.name, group: kind.group, html: providerTile(kind, providers) });
+      if (kind.kind !== "chatgpt") tiles.push({ id: `provider:${kind.kind}`, name: kind.name, group: kind.group, html: providerTile(kind, providers), also: offersPlan(kind.kind) ? "ChatGPT" : undefined });
     }
   }
   return tiles;
@@ -193,7 +177,7 @@ export function toolsListHTML(accounts: CliBrainsView, providers: ProvidersView 
   const tiles = toolTiles(accounts, providers);
   const wanted = query.trim();
   if (wanted) {
-    const found = tiles.map((tile) => ({ tile, score: nameScore([tile.name, tile.id.replace(/^provider:/, "")], wanted) })).filter((hit) => hit.score < Infinity).sort((a, b) => a.score - b.score);
+    const found = tiles.map((tile) => ({ tile, score: nameScore([tile.name, tile.id.replace(/^provider:/, ""), tile.also ?? ""], wanted) })).filter((hit) => hit.score < Infinity).sort((a, b) => a.score - b.score);
     return found.length ? toolGrid(found.map((hit) => hit.tile), " data-ob-found") : `<p class="ob-state">${esc(t("onboarding.toolsNone"))}</p>`;
   }
   const lead = (tile: ToolTile): number => (LEADING_PROVIDERS.indexOf(tile.id) + 1) || LEADING_PROVIDERS.length + 1;

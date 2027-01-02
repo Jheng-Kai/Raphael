@@ -86,18 +86,18 @@ _OWNER_MESSAGES = {
 
 _OWNER_MESSAGES["en"].update({
     "chatgpt_unavailable": "{name} cannot check ChatGPT plan availability right now. Try again later.",
-    "chatgpt_plan_unavailable": "{name}’s selected ChatGPT account cannot use this plan. Check the account and workspace eligibility in Settings > Models > Subscription accounts > ChatGPT, or choose another source.",
-    "chatgpt_scope": "{name}’s ChatGPT plan permission is missing. Sign in again and grant plan usage in Settings > Models > Subscription accounts > ChatGPT.",
+    "chatgpt_plan_unavailable": "{name}’s selected ChatGPT account cannot use this plan. Check the account and workspace eligibility in Settings > Models > Providers > ChatGPT, or choose another source.",
+    "chatgpt_scope": "{name}’s ChatGPT plan permission is missing. Sign in again and grant plan usage in Settings > Models > Providers > ChatGPT.",
 })
 _OWNER_MESSAGES["zh-TW"].update({
     "chatgpt_unavailable": "{name} 目前無法確認訂閱方案是否可用，請稍後重試。",
-    "chatgpt_plan_unavailable": "{name} 所選的 ChatGPT 帳號無法使用這項訂閱方案，請到「設定 › 模型 › 訂閱帳號 › ChatGPT」確認登入帳號與工作區資格，或改用其他來源。",
-    "chatgpt_scope": "{name} 的 ChatGPT 尚未獲准使用訂閱方案，請到「設定 › 模型 › 訂閱帳號 › ChatGPT」重新登入並允許使用方案。",
+    "chatgpt_plan_unavailable": "{name} 所選的 ChatGPT 帳號無法使用這項訂閱方案，請到「設定 › 模型 › 供應商 › ChatGPT」確認登入帳號與工作區資格，或改用其他來源。",
+    "chatgpt_scope": "{name} 的 ChatGPT 尚未獲准使用訂閱方案，請到「設定 › 模型 › 供應商 › ChatGPT」重新登入並允許使用方案。",
 })
 _OWNER_MESSAGES["ja"].update({
     "chatgpt_unavailable": "{name} は現在サブスクリプションの利用可否を確認できません。後でもう一度お試しください。",
-    "chatgpt_plan_unavailable": "{name} が選択した ChatGPT アカウントはこのプランを利用できません。「設定 › モデル › サブスクリプションアカウント › ChatGPT」でアカウントとワークスペースの条件を確認するか、別のソースを選んでください。",
-    "chatgpt_scope": "{name} の ChatGPT プラン利用が許可されていません。「設定 › モデル › サブスクリプションアカウント › ChatGPT」で再ログインして許可してください。",
+    "chatgpt_plan_unavailable": "{name} が選択した ChatGPT アカウントはこのプランを利用できません。「設定 › モデル › プロバイダー › ChatGPT」でアカウントとワークスペースの条件を確認するか、別のソースを選んでください。",
+    "chatgpt_scope": "{name} の ChatGPT プラン利用が許可されていません。「設定 › モデル › プロバイダー › ChatGPT」で再ログインして許可してください。",
 })
 _OWNER_MESSAGES["en"].update({
     "context_overflow": "{name} cannot take this much text at once. Start a new conversation or shorten the request.",
@@ -297,7 +297,7 @@ class Missing:
         if self.state == "off":
             return with_ui_words({"zh-TW": f"{name} 已關閉，若你要使用，請到「{path}」開啟後再試。", "en": f"{name} is turned off. If you want to use it, enable it in {path} and try again.", "ja": f"{name} はオフです。利用する場合は「{path}」で有効にしてください。"}, lambda _ui_language: ui_word('{p0} is turned off. If you want to use it, enable it in {p1} and try again.', _ui_language).format(p0=name, p1=path))[language]
         if self.resource == "chatgpt" and self.requirement == "provider":
-            return with_ui_words({"zh-TW": f"ChatGPT 登入已失效，請到「{path} › 訂閱帳號 › ChatGPT」重新登入。", "en": f"ChatGPT sign-in has expired. Sign in again in {path} > Subscription accounts > ChatGPT.", "ja": f"ChatGPT のログインが無効です。「{path} › アカウント › ChatGPT」で再ログインしてください。"}, lambda _ui_language: ui_word('ChatGPT sign-in has expired. Sign in again in {p0} > Subscription accounts > ChatGPT.', _ui_language).format(p0=path))[language]
+            return with_ui_words({"zh-TW": f"ChatGPT 登入已失效，請到「{path} › 新增供應商 › OpenAI」重新登入。", "en": f"ChatGPT sign-in has expired. Sign in again in {path} > Add a provider > OpenAI.", "ja": f"ChatGPT のログインが無効です。「{path} › プロバイダーを追加 › OpenAI」で再ログインしてください。"}, lambda _ui_language: ui_word('ChatGPT sign-in has expired. Sign in again in {p0} > Add a provider > OpenAI.', _ui_language).format(p0=path))[language]
         if self.requirement == "provider" and self.state == "broken":
             return with_ui_words({"zh-TW": f"所選模型的供應商無法驗證這份登入資料，請到「{path}」開啟該供應商並更新憑證。", "en": f"The selected model's provider could not verify its credentials. Open its card in {path} and update the credentials.", "ja": f"モデルのプロバイダーが認証情報を確認できません。「{path}」で該当カードを開いて更新してください。"}, lambda _ui_language: ui_word("The selected model's provider could not verify its credentials. Open its card in {p0} and update the credentials.", _ui_language).format(p0=path))[language]
         if self.requirement == "provider":

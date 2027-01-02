@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { setLocale } from "./i18n";
 import { accountMenuHTML, forgetUsageReadings, openAccountMenu, usageSubmenuHTML } from "./account-menu";
-import type { ChatGptStatus, Status } from "./types";
+import type { Status } from "./types";
 import { closeMenu } from "./ui";
 import type { CliAllowances } from "./usage-analytics-types";
 import { usageBlocks, type UsageBlock } from "./usage-blocks";
@@ -25,7 +25,7 @@ const status = (patch: Partial<Status["openrouter"]> = {}): Status => ({ openrou
 
 test("each subscription gives its window with the most used, in the reading's order, and a provider with no number still has its block", () => {
   const claudeLive: CliAllowances = { brains: [{ id: "claude", name: "Claude Code", source: "live", windows: [{ period: "fiveHour", remaining_percent: 70, resets_at: (NOW + 3 * 3_600_000) / 1000 }, { period: "weekly", remaining_percent: 3, resets_at: (NOW + 3 * DAY) / 1000 }] }] };
-  const read = (reading: CliAllowances | null) => usageBlocks({ allowances: reading, chatgpt: null, status: null }, NOW);
+  const read = (reading: CliAllowances | null) => usageBlocks({ allowances: reading, status: null }, NOW);
   expect(read(allowances()).map(({ name, used, resetsAt }) => ({ name, used, resetsAt }))).toEqual([
     { name: "Claude 5 小時", used: 30, resetsAt: (NOW + 3 * 3_600_000) / 1000 },
     { name: "Codex 每週", used: 96, resetsAt: (NOW + 6 * DAY) / 1000 },
@@ -74,7 +74,7 @@ test("the submenu has a block for each provider with its words and number, no re
   expect(sub.querySelector(".menu-sep")!.nextElementSibling).toBe(sub.querySelector('[data-account="manage"]'));
 });
 
-function mount(read: () => Promise<CliAllowances>, side: "above" | "right" = "above", more: { chatgptStatus?: () => Promise<ChatGptStatus>; status?: () => Promise<Status> } = {}) {
+function mount(read: () => Promise<CliAllowances>, side: "above" | "right" = "above", more: { status?: () => Promise<Status> } = {}) {
   document.body.innerHTML = '<nav class="sidebar"><button type="button" class="sidebar-account" aria-label="Sam" aria-haspopup="menu" aria-expanded="false"></button></nav>';
   document.querySelector<HTMLElement>(".sidebar")!.getBoundingClientRect = () => ({ left: 0, right: 88, top: 0, bottom: 900, width: 88, height: 900 } as DOMRect);
   const anchor = document.querySelector<HTMLButtonElement>(".sidebar-account")!;
@@ -150,24 +150,24 @@ test("the menu stands to the right of the face on the rail and above it in the l
   }
 });
 
-test("every provider the owner uses is in the submenu: Claude whose window has reset, Codex live, the ChatGPT sign-in and OpenRouter", async () => {
+test("every provider the owner uses is in the submenu: Claude whose window has reset, Codex live, and OpenRouter, with nothing for the ChatGPT sign-in", async () => {
   const claude = { id: "claude", name: "Claude Code", source: "reported" as const, windows: [{ period: "fiveHour" as const, remaining_percent: null, resets_at: (Date.now() - 3_600_000) / 1000, status: "allowed" as const }] };
   const codex = { id: "codex", name: "Codex", source: "live" as const, windows: [{ period: "weekly" as const, remaining_percent: 35, resets_at: (Date.now() + 5 * DAY) / 1000 }] };
-  const { anchor } = mount(async () => ({ brains: [codex, claude] }), "above", { chatgptStatus: async () => ({ signed_in: true, plan_scope_granted: true }), status: async () => status() });
+  const { anchor } = mount(async () => ({ brains: [codex, claude] }), "above", { status: async () => status() });
   anchor.click(); await flush();
   menu()!.querySelector<HTMLElement>('[data-account="usage"]')!.click();
   const sub = document.getElementById("app-submenu")!;
   expect([...sub.querySelectorAll<HTMLElement>(".account-window")].map(row => `${row.dataset.provider}|${row.querySelector(".account-window-name")!.textContent}|${row.querySelector(".account-window-used")!.textContent}`)).toEqual([
-    "codex|Codex 每週|已使用 65%", "claude|Claude 5 小時|已重置", "chatgpt|ChatGPT|無法讀取", "openrouter|OpenRouter 本月|US$3.21"]);
+    "codex|Codex 每週|已使用 65%", "claude|Claude 5 小時|已重置", "openrouter|OpenRouter 本月|US$3.21"]);
 });
 
-test("each reading lands when it arrives: a slow subscription read never holds back the ChatGPT sign-in or OpenRouter", async () => {
+test("each reading lands when it arrives: a slow subscription read never holds back OpenRouter", async () => {
   let finish!: (value: CliAllowances) => void;
-  const { anchor } = mount(() => new Promise<CliAllowances>(resolve => { finish = resolve; }), "above", { chatgptStatus: async () => ({ signed_in: true }), status: async () => status() });
+  const { anchor } = mount(() => new Promise<CliAllowances>(resolve => { finish = resolve; }), "above", { status: async () => status() });
   anchor.click(); await flush();
   expect(menu()!.querySelector('[data-account="usage"]')!.getAttribute("aria-haspopup")).toBe("menu");
   menu()!.querySelector<HTMLElement>('[data-account="usage"]')!.click();
-  expect([...document.querySelectorAll(".account-window-name")].map(name => name.textContent)).toEqual(["ChatGPT", "OpenRouter 本月"]);
+  expect([...document.querySelectorAll(".account-window-name")].map(name => name.textContent)).toEqual(["OpenRouter 本月"]);
   const manage = document.querySelector<HTMLElement>('[data-account="manage"]')!;
   expect(document.activeElement).toBe(manage);
   finish(allowances());
@@ -180,12 +180,12 @@ test("each reading lands when it arrives: a slow subscription read never holds b
 test("a reading that fails keeps what was known of that provider, and the others still correct the menu", async () => {
   const codex = { id: "codex", name: "Codex", source: "live" as const, windows: [{ period: "weekly" as const, remaining_percent: 35, resets_at: null }] };
   let up = true;
-  const { anchor } = mount(async () => { if (!up) throw new Error("offline"); return { brains: [codex] }; }, "above", { chatgptStatus: async () => { if (!up) throw new Error("offline"); return { signed_in: true }; }, status: async () => status() });
+  const { anchor } = mount(async () => { if (!up) throw new Error("offline"); return { brains: [codex] }; }, "above", { status: async () => status() });
   anchor.click(); await flush(); closeMenu();
   up = false;
   anchor.click(); await flush();
   menu()!.querySelector<HTMLElement>('[data-account="usage"]')!.click();
-  expect([...document.querySelectorAll(".account-window-name")].map(name => name.textContent)).toEqual(["Codex 每週", "ChatGPT", "OpenRouter 本月"]);
+  expect([...document.querySelectorAll(".account-window-name")].map(name => name.textContent)).toEqual(["Codex 每週", "OpenRouter 本月"]);
 });
 
 test("the account menu has no entry of Raphael's, whose entry is the sidebar's top, and no tour entry", async () => {

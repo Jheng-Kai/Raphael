@@ -108,13 +108,31 @@ test("a signed-in ChatGPT account has one drawing note and no selectable drawing
   picker = mountModelPicker(slot, { role: "image", current: "", catalog: { ...catalog([]), image: [plan, router] }, label: "Image", chatgpt, onChoose: vi.fn() });
   picker.open();
   const sections = [...document.querySelectorAll(".mc-source-list section")];
-  expect(sections.map((section) => section.querySelector("h3")!.textContent)).toEqual(["訂閱", "API"]);
+  expect(sections.map((section) => section.querySelector("h3")!.textContent)).toEqual(["API"]);
   expect(sections[0].querySelectorAll(".mc-source-note")).toHaveLength(1);
   expect(sections[0].querySelector(".mc-source-note")!.textContent).toBe("ChatGPT 登入目前不支援畫圖，可用 Codex");
   expect(document.querySelector('[data-source="chatgpt"], [data-model="@chatgpt:old-image"]')).toBeNull();
   expect(document.querySelector('[data-model="test/image-api"]')).not.toBeNull();
   picker.update({ chatgpt: { ...chatgpt, signed_in: false } });
   expect(document.querySelector(".mc-source-note")).toBeNull();
+});
+
+test("ChatGPT is listed first among the API sources and is still billed by the plan", () => {
+  const plan = (id: string): CatalogModel => ({ ...model(`@chatgpt:${id}`, "chatgpt"), billing_source: "subscription", name: id });
+  const provider: ModelProvider = { id: "p1", name: "Anthropic", kind: "anthropic", base_url: "", enabled: true, has_key: true, models: 1, status: "ok" };
+  const models = [model("@p1:zeta", "p1"), ...Array.from({ length: 13 }, (_, i) => plan(`m${String(12 - i).padStart(2, "0")}`))];
+  const chatgpt = { signed_in: true, plan_scope_granted: true };
+  const look = { role: "answer" as const, current: "", catalog: catalog(models), providers: [provider], chatgpt, label: "Answer" };
+  expect(chooserSources(look).filter(source => source.group === "api").map(source => [source.id, source.plan])).toEqual([["chatgpt", true], ["p1", false]]);
+  expect(chooserSources(look).filter(source => source.group === "subscriptions").map(source => source.id)).not.toContain("chatgpt");
+  const slot = document.createElement("div"); document.body.append(slot);
+  picker = mountModelPicker(slot, { ...look, onChoose: vi.fn() });
+  picker.open();
+  document.querySelector<HTMLButtonElement>('[data-source="chatgpt"]')!.click();
+  expect(document.querySelector(".mc-pane-head p")!.textContent).toBe(t("chooser.subscriptionNote"));
+  expect(document.querySelector(".mc-search")).not.toBeNull();
+  expect(document.querySelector("[data-sort], .mc-price")).toBeNull();
+  expect([...document.querySelectorAll<HTMLElement>(".mc-row")].map(row => row.dataset.model)).toEqual(Array.from({ length: 13 }, (_, i) => `@chatgpt:m${String(i).padStart(2, "0")}`));
 });
 
 test("every subscription tool has its maker's mark wherever it stands as a source", async () => {

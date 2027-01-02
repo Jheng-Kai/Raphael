@@ -36,7 +36,7 @@ export default [
     [...menuWithNumber, click('#app-popover [data-account="usage"]'), wait("#app-submenu"), check("foot-usage-submenu"), check("usage-credits-menu")], { allowanceCredits: true }),
   scene("foot-usage-two", "With Claude and Codex connected, as the owner has them, the submenu lists both",
     [...menuWithNumber, click('#app-popover [data-account="usage"]'), wait("#app-submenu"), check("foot-account-menu"), check("foot-usage-submenu")], { allowanceTwo: true }),
-  scene("foot-usage-owner", "The owner's own mix (2026-11-14): Codex live at 65% used, Claude whose reported window has reset (已重置, no stale number), the ChatGPT sign-in (無法讀取) and OpenRouter's own spend: one block each, in a stable order",
+  scene("foot-usage-owner", "The owner's own mix (2026-11-14): Codex live at 65% used, Claude whose reported window has reset (已重置, no stale number), and OpenRouter's own spend: one block each, in a stable order, none for the ChatGPT sign-in",
     [...menuWithNumber, click('#app-popover [data-account="usage"]'), wait("#app-submenu"), check("foot-account-menu"), check("foot-usage-owner")], { usageOwner: true }),
   scene("foot-usage-default", "With the shared fixture's allowances the submenu lists every subscription",
     [...menuWithNumber, click('#app-popover [data-account="usage"]'), wait("#app-submenu"), check("foot-usage-submenu")], { allowanceTight: false }),

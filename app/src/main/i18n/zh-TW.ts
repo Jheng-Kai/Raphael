@@ -692,7 +692,7 @@ export const zhTW = {
   "providers.replace": "更換",
   "providers.save": "儲存",
   "providers.connected": "已連接",
-  "providers.manage": "管理",
+  "providers.manage": "管理", "providers.openaiWays": "ChatGPT 登入或 API 金鑰", "providers.planNote": "用 Plus 或 Pro 方案的額度，不另外收費", "providers.or": "或",
   "providers.another": "再新增一個",
   "providers.connecting": "正在連線…",
   "providers.modelCount": "已連線，{p0} 個模型",

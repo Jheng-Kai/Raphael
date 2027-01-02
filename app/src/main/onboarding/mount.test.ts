@@ -163,7 +163,7 @@ test("the guide connects a provider by testing its form before saving and update
   expect(api.providersTest.mock.invocationCallOrder[0]).toBeLessThan(api.providersAdd.mock.invocationCallOrder[0]);
   expect(text(".pv-model-list")).toContain("GPT X");
   await press('[data-pv="close"]');
-  expect(root.querySelector('[data-pv="open"][data-id="p1"]')).not.toBeNull();
+  expect(root.querySelector('[data-item="provider:openai"].on [data-pv="add"]')).not.toBeNull();
 });
 
 test.each(["paste", "file"])("the guide accepts a service account by %s in the provider dialog", async (method) => {
@@ -428,7 +428,7 @@ describe("step 1: the AI tools", () => {
   test("shows the accounts as the settings do, and asks for no OpenRouter key of its own", async () => {
     await open();
     await toTools();
-    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["chatgpt", "claude", "codex", "gemini", "cursor", "copilot"]);
+    expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["claude", "codex", "gemini", "cursor", "copilot"]);
     expect(root.querySelector('[data-item="claude"].on .ob-tick')).not.toBeNull();
     expect(root.querySelector('#ob-key-input, [data-ob="key-replace"]')).toBeNull();
     expect(api.secretsSetOpenrouterKey).not.toHaveBeenCalled();

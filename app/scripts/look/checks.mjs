@@ -2968,7 +2968,8 @@ export function checkRendered(name, context = {}) {
       const subscription = menu.querySelector('[data-source="codex"]').closest('section');
       require(subscription.nextElementSibling?.contains(menu.querySelector('[data-source="openrouter"]')), 'the subscription group stands above API');
       const notes = menu.querySelectorAll('.mc-source-note');
-      require(notes.length === 1 && visible(notes[0]) && subscription.contains(notes[0]) && notes[0].textContent.trim() === 'ChatGPT 登入目前不支援畫圖，可用 Codex', 'the subscription group shows the signed-in ChatGPT limitation once');
+      const api = menu.querySelector('[data-source="openrouter"]').closest('section');
+      require(notes.length === 1 && visible(notes[0]) && api.contains(notes[0]) && notes[0].textContent.trim() === 'ChatGPT 登入目前不支援畫圖，可用 Codex', 'the API group shows the signed-in ChatGPT limitation once');
       require(!menu.querySelector('[data-source="chatgpt"], [data-model^="@chatgpt:"]'), 'ChatGPT sign-in offers no drawing source or model');
       require(!/按量計費|每百萬/.test(menu.querySelector('.mc-pane-head').textContent) && /訂閱/.test(menu.querySelector('.mc-pane-head p').textContent), 'the head says it is included in the subscription');
       const codexRow = menu.querySelector('.mc-row[data-model="@codex:gpt-image-2"]');
@@ -4084,11 +4085,11 @@ export function checkRendered(name, context = {}) {
     require(s.left>=m.right-2&&s.left<=m.right+12||s.right<=m.left+2,'the submenu stands at the menu\'s edge');
     require(s.top<=r.bottom&&s.bottom>=r.top,'and level with its row');
     const data=window.__look.data,key=data.status.openrouter;
-    const expected=[...data.allowances.brains.map(brain=>brain.id),...(data.chatgpt?.signed_in&&data.chatgpt.plan_scope_granted!==false?['chatgpt']:[]),...(key.state!=='no_key'&&key.state!=='unknown'?['openrouter']:[])];
+    const expected=[...data.allowances.brains.map(brain=>brain.id),...(key.state!=='no_key'&&key.state!=='unknown'?['openrouter']:[])];
     const blocks=[...sub.querySelectorAll('.account-window')],manage=sub.querySelector('[data-account="manage"]');
     require(expected.length>=2&&blocks.length===expected.length,`a block for each of the ${expected.length} providers (${expected.join(', ')}), not only the tightest (${blocks.length})`);
     require(blocks.map(block=>block.dataset.provider).join()===expected.join(),`in the stable order ${expected.join(', ')}: ${blocks.map(block=>block.dataset.provider).join(', ')}`);
-    const words={claude:'Claude',codex:'Codex',gemini:'Antigravity',chatgpt:'ChatGPT',openrouter:'OpenRouter'};
+    const words={claude:'Claude',codex:'Codex',gemini:'Antigravity',openrouter:'OpenRouter'};
     blocks.forEach((block,at)=>{
       const name1=block.querySelector('.account-window-name'),used=block.querySelector('.account-window-used'),reset=block.querySelector('.account-window-reset'),r1=footBox(block),state=block.dataset.state;
       require(name1.textContent.trim().split(' ')[0]===words[block.dataset.provider],`block ${at} names its own provider: ${name1.textContent}`);
@@ -4102,7 +4103,7 @@ export function checkRendered(name, context = {}) {
       if(at)require(r1.top>=footBox(blocks[at-1]).bottom-1,`block ${at} stands under the one before it`);
     });
     if(name==='foot-usage-owner'){
-      require(blocks.map(block=>`${block.dataset.provider}:${block.dataset.state}`).join()==='codex:percent,claude:reset,chatgpt:unreadable,openrouter:spend',`the four providers say what each knows: ${blocks.map(block=>`${block.dataset.provider}:${block.dataset.state}`).join()}`);
+      require(blocks.map(block=>`${block.dataset.provider}:${block.dataset.state}`).join()==='codex:percent,claude:reset,openrouter:spend',`the three providers say what each knows: ${blocks.map(block=>`${block.dataset.provider}:${block.dataset.state}`).join()}`);
       require(/65\s*%/.test(blocks[0].textContent),`Codex reads 65% used: ${blocks[0].textContent}`);
     }
     require(visible(manage)&&manage.textContent.trim().length>0&&sub.querySelectorAll('.menu-sep').length===1&&sub.querySelector('.menu-sep').nextElementSibling===manage&&footBox(blocks.at(-1)).bottom<=footBox(sub.querySelector('.menu-sep')).top+1,'a hairline after the last block, then 管理用量');
@@ -6603,14 +6604,14 @@ export function checkRendered(name, context = {}) {
     const items = [...document.querySelectorAll(name === "onboarding-abilities" ? '.svc-item' : '.ob-tile:not([data-item^="provider:"]):not([data-item="composio"])')].filter(visible);
     const searched = !!document.querySelector('#ob-find')?.value.trim();
     items.forEach(item => { item.dataset.item ??= item.dataset.id; });
-    const expected = { "onboarding-tools": ["chatgpt", "claude", "codex", "gemini"], "onboarding-abilities": ["search", "read", "vision", "pdf"] }[name];
+    const expected = { "onboarding-tools": ["claude", "codex", "gemini", "cursor"], "onboarding-abilities": ["search", "read", "vision", "pdf"] }[name];
     if (name === "onboarding-tools") {
       const find = document.querySelector('.ob-find input#ob-tools-find');
       require(find && visible(find) && find.getAttribute('aria-label'), "a search box is above the tools");
       const groups = [...document.querySelectorAll('[data-ob-group]')].map(group => group.dataset.obGroup);
       require(groups[0] === "agents" && groups[1] === "official", `the AI agents come first, then the kinds (${groups.join(", ")})`);
       const agents = [...document.querySelectorAll('[data-ob-group="agents"] .ob-tile')].map(item => item.dataset.item);
-      require(agents.slice(0, 3).join() === "chatgpt,claude,codex", `the agents are ChatGPT, Claude Code and Codex first (${agents.join(", ")})`);
+      require(agents.slice(0, 2).join() === "claude,codex" && !agents.includes("chatgpt"), `the agents are Claude Code and Codex first, with no ChatGPT (${agents.join(", ")})`);
       require(!document.querySelector('#ob-key-input, [data-ob="key-replace"], [data-item="openrouter"]'), "the guide asks for no OpenRouter key of its own");
       require(!document.querySelector('.ob-tile.wide'), "no tile is wider than the others while nothing is being typed");
     }
@@ -9741,9 +9742,8 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "provider-directory") {
     const dialog = document.querySelector("#pv-dialog"), sections = [...dialog.querySelectorAll(".pv-directory > .sgroup")];
-    require(sections[0]?.querySelector("h3")?.textContent === "訂閱帳號" && sections[0].querySelector('[data-chatgpt="sign-in"]'), "the subscriptions first, ChatGPT to sign in to right there");
+    require(sections[0]?.querySelector("h3")?.textContent === "訂閱帳號" && !dialog.querySelector("[data-chatgpt]"), "the subscriptions first, the agent programs alone: ChatGPT is inside OpenAI");
     require(sections.every(section => visible(section.querySelector(".pv-group-note")) && section.querySelector(".pv-group-note").textContent.trim()), "every kind says what it means");
-    require(!dialog.querySelector('[data-k="chatgpt:sign-in"]'), "its buttons have keys of their own, apart from the page behind");
     const box = dialog.getBoundingClientRect();
     require(box.left >= 0 && box.right <= innerWidth + 0.5 && box.top >= 0 && box.bottom <= innerHeight + 0.5, "the dialog fits the window");
     directoryCloseStays(dialog);
@@ -11552,11 +11552,10 @@ export function checkRendered(name, context = {}) {
   if (name === "usage-owner-cards") {
     const panel = document.querySelector('#usage-panel-overview'), cards = [...panel.querySelectorAll('.run-allowance .run-subscription')].filter(visible);
     const named = cards.map(card => card.querySelector('h4').textContent.trim());
-    require(named.join() === 'Codex,Claude,ChatGPT,OpenRouter', `a card for each of the four providers, in order: ${named.join()}`);
-    const [codex, claude, chatgpt, openrouter] = cards;
+    require(named.join() === 'Codex,Claude,OpenRouter', `a card for each of the three providers, none for ChatGPT, in order: ${named.join()}`);
+    const [codex, claude, openrouter] = cards;
     require(/35%/.test(codex.textContent) && codex.querySelector('[role="progressbar"]'), `Codex has its live window and bar: ${codex.textContent}`);
     require(!claude.querySelector('[role="progressbar"]') && !/\d\s*%/.test(claude.textContent) && /已重置|Reset/.test(claude.textContent), `Claude's window has reset: it says so, with no stale number or bar: ${claude.textContent}`);
-    require(chatgpt.dataset.allowance === 'chatgpt' && chatgpt.querySelector('[data-run-act="chatgpt-usage"]'), 'ChatGPT keeps its card and the button to its own page');
     require(openrouter.dataset.allowance === 'openrouter' && /3\.21/.test(openrouter.textContent) && !/%/.test(openrouter.textContent), `OpenRouter says this month's use of the key: ${openrouter.textContent}`);
     return { check: name, cards: named };
   }

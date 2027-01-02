@@ -177,7 +177,7 @@ export function modelPickerLook(v: SettingsView, role: SettingsModelRole): Model
     current: media ? v.brain?.[role === "image" ? "image_model" : "video_model"] ?? "" : role === "stt" ? sttModel(v) : cleanupModel(v),
     catalog: catalogOf(v),
     providers: v.providers?.providers,
-    ...(role === "image" ? { chatgpt: v.cliBrains?.chatgpt ?? null } : {}),
+    ...(role === "image" ? { chatgpt: v.providers?.chatgpt ?? null } : {}),
     loading: v.catalog === "loading",
     favorites: v.brain?.model_favorites?.[media ? "answer" : role as ModelRole] ?? [],
     ...(media ? { lead: { id: "", name: t("media.unset"), source: "" } } : {}),

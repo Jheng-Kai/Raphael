@@ -2,10 +2,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { catalogs, t } from "./i18n";
 import { chooserSources, priceDescription } from "./model-picker";
-const api = vi.hoisted(() => ({ brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
-  chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })), mainWindowForward: vi.fn(async () => undefined) }));
+const api = vi.hoisted(() => ({ brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(), }));
 vi.mock("./api", () => api);
-import { createCliBrains, cliBilling, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView, signInFailure } from "./cli-brains";
+import { createCliBrains, cliBilling, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView } from "./cli-brains";
 import { closeMenu } from "./ui";
 
 const CLIS = [
@@ -21,7 +20,8 @@ test("detection follows notifications and polls only while Settings is open; unk
   api.brainsCli.mockResolvedValue({ clis: CLIS.map((c) => ({ ...c, logged_in: null, available: false })) });
   const controller = createCliBrains({ visible: () => visible, redraw: vi.fn() });
   controller.start(); await vi.advanceTimersByTimeAsync(0);
-  expect(cliBrainsHTML(controller.view())).toContain("未登入");
+  expect(cliBrainsHTML(controller.view())).toContain(t("brains.statusUnknown"));
+  expect(cliBrainsHTML(controller.view())).not.toContain("已登入");
   controller.followEvent({ type: "BrainsChanged" }); await vi.advanceTimersByTimeAsync(0);
   expect(api.brainsCli).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(120_000); expect(api.brainsCli).toHaveBeenCalledTimes(3);
@@ -34,7 +34,7 @@ test("subscription cards show readiness and only their applicable action; login 
   const root = document.createElement("div"); document.body.append(root);
   const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
   await controller.load();
-  const cards = root.querySelectorAll(".cli-card:not([data-chatgpt-card])");
+  const cards = root.querySelectorAll(".cli-card");
   expect(cards).toHaveLength(5);
   expect(cards[0].textContent).toContain("已登入 ·\u00a0v2.1.69");
   const unplug = cards[0].querySelector<HTMLElement>('[data-cli-disconnect="claude"]')!;
@@ -54,7 +54,7 @@ test("Cursor is a fourth subscription card with its own logo, its own install pa
   const root = document.createElement("div"); document.body.append(root);
   const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
   await controller.load();
-  const card = root.querySelectorAll(".cli-card:not([data-chatgpt-card])")[3];
+  const card = root.querySelectorAll(".cli-card")[3];
   expect(card.querySelector(".nm")?.textContent).toBe("Cursor");
   expect(card.querySelector(".ic img.logo")).not.toBeNull();
   expect(card.querySelector(".ic .logo-generic")).toBeNull();
@@ -72,7 +72,7 @@ test("GitHub Copilot is a subscription card with its own logo, its own install p
   const root = document.createElement("div"); document.body.append(root);
   const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
   await controller.load();
-  const card = root.querySelectorAll(".cli-card:not([data-chatgpt-card])")[4];
+  const card = root.querySelectorAll(".cli-card")[4];
   expect(card.querySelector(".nm")?.textContent).toBe("GitHub Copilot");
   expect(card.querySelector(".ic img.logo")).not.toBeNull();
   expect(card.textContent).toContain("未安裝");
@@ -109,57 +109,6 @@ test("the unplug asks in the red dialog, disconnects once on confirmation, and t
   expect(connect.textContent).toBe("連線");
   await controller.click(connect);
   expect(api.brainsCliLogin).toHaveBeenCalledExactlyOnceWith("claude");
-});
-
-test.each([
-  ["[-32603] ChatGPT sign-in was declined", "你沒有同意"],
-  ["[-32603] ChatGPT sign-in timed out; try signing in again", "等太久了"],
-  ["[-32603] ChatGPT could not connect", "連不上 OpenAI"],
-  ["[-32603] ChatGPT credentials could not be saved", "Windows 認證管理員"],
-  ["[-32603] ChatGPT sign-in browser could not open", "打不開瀏覽器"],
-  ["[-32603] ChatGPT identity validation failed", "沒有通過驗證"],
-  ["[-32603] ChatGPT operation failed", "沒有完成"],
-])("a sign-in that stopped says what to do about it: %s", (reason, words) => {
-  expect(signInFailure(reason)).toContain(words);
-});
-
-test("cancelling a sign-in is no failure, whatever shape the rejection takes", () => {
-  expect(signInFailure("[-32603] ChatGPT sign-in cancelled")).toBe("");
-  expect(signInFailure(new Error("ChatGPT sign-in cancelled"))).toBe("");
-});
-
-test("a sign-in brings the window forward, tells the owner once what it means, and a failed one says why on the card", async () => {
-  api.brainsCli.mockResolvedValue({ clis: CLIS });
-  const root = document.createElement("div"); document.body.append(root);
-  const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
-  await controller.load();
-  api.chatgptSignIn.mockRejectedValueOnce("[-32603] ChatGPT could not connect");
-  await controller.click(root.querySelector('[data-chatgpt="sign-in"]')!);
-  expect(root.querySelector('[role="alert"]')!.textContent).toContain("連不上 OpenAI");
-  api.chatgptSignIn.mockResolvedValueOnce({ signed_in: true, plan_scope_granted: true, first_sign_in: true });
-  api.chatgptStatus.mockResolvedValue({ signed_in: true, email: "owner@example.test", plan_scope_granted: true } as never);
-  await controller.click(root.querySelector('[data-chatgpt="sign-in"]')!);
-  expect(api.mainWindowForward).toHaveBeenCalledTimes(2);
-  expect(api.chatgptModels).toHaveBeenCalledOnce();
-  expect(root.querySelector('[role="alert"]')).toBeNull();
-  expect(root.querySelector("[data-chatgpt-card] .ds")!.textContent).toBe("使用 ChatGPT 方案 ·\u00a0owner@example.test");
-  expect(document.querySelector(".mb-confirm")!.textContent).toContain("你正在使用 ChatGPT 方案");
-  api.openExternalUrl.mockResolvedValueOnce(undefined);
-  document.querySelector<HTMLButtonElement>('.mb-confirm [data-dlg="usage"]')!.click();
-  expect(api.openExternalUrl).toHaveBeenCalledWith("https://chatgpt.com/settings/usage");
-  expect(document.querySelector(".mb-confirm")).toBeNull();
-  api.chatgptStatus.mockResolvedValue({ signed_in: false });
-});
-
-test("a signed-in ChatGPT row says it is using the plan, with the account when there is one", () => {
-  const status = (chatgpt: object): string => {
-    const root = document.createElement("div");
-    root.innerHTML = cliBrainsHTML({ ...emptyCliBrainsView(), state: "ready", chatgpt: chatgpt as never });
-    return root.querySelector("[data-chatgpt-card] .ds")!.textContent!;
-  };
-  expect(status({ signed_in: true, plan_scope_granted: true })).toBe("使用 ChatGPT 方案");
-  expect(status({ signed_in: true, email: "owner@example.test", plan_scope_granted: true })).toBe("使用 ChatGPT 方案 ·\u00a0owner@example.test");
-  expect(status({ signed_in: false })).toBe("未登入");
 });
 
 test("a subscription model row keeps the window its CLI reported", () => {
@@ -260,38 +209,22 @@ test("a disconnect that fails keeps its dialog open and leaves no alert on the p
   expect(root.querySelector<HTMLButtonElement>('[data-cli-disconnect="claude"]')!.disabled).toBe(false);
 });
 
-test("a ChatGPT sign-out that fails is said in its dialog, not swallowed", async () => {
-  api.brainsCli.mockResolvedValue({ clis: CLIS });
-  api.chatgptStatus.mockResolvedValue({ signed_in: true, plan_scope_granted: true } as never);
-  api.chatgptSignOut.mockRejectedValueOnce(new Error("fixture"));
-  const root = document.createElement("div"); document.body.append(root);
-  const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
-  await controller.load();
-  const pressed = controller.click(root.querySelector("[data-chatgpt-disconnect]")!);
-  document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
-  await vi.waitFor(() => expect(document.querySelector('.mb-delete [role="alert"]')?.textContent).toBe(t("brains.disconnectFailed")));
-  document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
-  await pressed;
-  expect(api.chatgptSignOut).toHaveBeenCalledTimes(2);
-  expect(document.querySelector(".mb-delete")).toBeNull();
-  api.chatgptStatus.mockResolvedValue({ signed_in: false });
-});
-
-test("a failed CLI sign-in and a failed ChatGPT sign-in are said on their own rows, once, where the button was", async () => {
+test("a failed CLI sign-in is said on its own row, once, where the button was", async () => {
   api.brainsCli.mockResolvedValue({ clis: CLIS });
   api.brainsCliLogin.mockRejectedValueOnce(new Error("fixture"));
   const root = document.createElement("div"); document.body.append(root);
   const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()) + cliDirectoryHTML(controller.view()); } });
   await controller.load();
   await controller.click(root.querySelector('.cli-accounts [data-cli="codex"]')!);
-  const said = (): Element[] => [...root.querySelectorAll('[role="alert"]')];
-  expect(said().map(line => [line.closest(".cli-card")!.querySelector(".nm")!.textContent, line.textContent, line.classList.contains("is-failed")]))
+  expect([...root.querySelectorAll('[role="alert"]')].map(line => [line.closest(".cli-card")!.querySelector(".nm")!.textContent, line.textContent, line.classList.contains("is-failed")]))
     .toEqual([["Codex", t("brains.rowFailed"), true]]);
-  api.chatgptSignIn.mockRejectedValueOnce("[-32603] ChatGPT could not connect");
-  await controller.click(root.querySelector('.cli-accounts [data-chatgpt="sign-in"]')!);
-  expect(said()).toHaveLength(1);
-  expect(said()[0].closest("[data-chatgpt-card]")).not.toBeNull();
-  expect(said()[0].textContent).toContain("連不上 OpenAI");
-  controller.start(); controller.stop();
-  await vi.waitFor(() => expect(controller.view().chatgptError).toBe(""));
+});
+
+test("the subscription accounts are the agent programs only, and text tidy has none of them", () => {
+  const view = { ...emptyCliBrainsView(), state: "ready" as const, clis: CLIS };
+  const root = document.createElement("div");
+  root.innerHTML = cliBrainsHTML(view);
+  expect([...root.querySelectorAll(".cli-card .nm")].map(name => name.textContent)).toEqual(["Claude Code", "Codex", "Antigravity", "Cursor", "GitHub Copilot"]);
+  expect(cliDirectoryHTML(view)).not.toContain("ChatGPT");
+  expect(cliDirectoryHTML(view, "cleanup")).toBe("");
 });

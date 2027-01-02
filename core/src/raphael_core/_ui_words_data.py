@@ -1809,69 +1809,50 @@ WORDS = {'This version cannot connect compatibly to {name}. Update Raphael. If i
                                                                                  'tr': '{p0} kapalı. Kullanmak için '
                                                                                        '{p1} içinde açıp yeniden '
                                                                                        'deneyin.'},
- 'ChatGPT sign-in has expired. Sign in again in {p0} > Subscription accounts > ChatGPT.': {'zh-CN': 'ChatGPT '
-                                                                                                    '登录已失效，请到「{p0} › '
-                                                                                                    '订阅帐号 › '
-                                                                                                    'ChatGPT」重新登录。',
-                                                                                           'ko': 'ChatGPT 로그인이 '
-                                                                                                 '만료되었습니다. {p0} > 구독 '
-                                                                                                 '계정 > ChatGPT에서 다시 '
-                                                                                                 '로그인하세요.',
-                                                                                           'es': 'La sesión de ChatGPT '
-                                                                                                 'caducó. Inicia '
-                                                                                                 'sesión de nuevo en '
-                                                                                                 '{p0} > Cuentas de '
-                                                                                                 'suscripción > '
-                                                                                                 'ChatGPT.',
-                                                                                           'fr': 'La connexion ChatGPT '
-                                                                                                 'a expiré. '
-                                                                                                 'Reconnectez-vous '
-                                                                                                 'dans {p0} > Comptes '
-                                                                                                 'd’abonnement > '
-                                                                                                 'ChatGPT.',
-                                                                                           'de': 'Die '
-                                                                                                 'ChatGPT-Anmeldung '
-                                                                                                 'ist abgelaufen. '
-                                                                                                 'Melden Sie sich '
-                                                                                                 'unter {p0} > '
-                                                                                                 'Abonnementkonten > '
-                                                                                                 'ChatGPT erneut an.',
-                                                                                           'pt-BR': 'O login do '
-                                                                                                    'ChatGPT expirou. '
-                                                                                                    'Entre novamente '
-                                                                                                    'em {p0} > Contas '
-                                                                                                    'de assinatura > '
-                                                                                                    'ChatGPT.',
-                                                                                           'it': 'L’accesso ChatGPT è '
-                                                                                                 'scaduto. Accedi di '
-                                                                                                 'nuovo in {p0} > '
-                                                                                                 'Account in '
-                                                                                                 'abbonamento > '
-                                                                                                 'ChatGPT.',
-                                                                                           'ru': 'Срок входа ChatGPT '
-                                                                                                 'истёк. Войдите снова '
-                                                                                                 'в {p0} > Подписки > '
-                                                                                                 'ChatGPT.',
-                                                                                           'vi': 'Phiên đăng nhập '
-                                                                                                 'ChatGPT đã hết hạn. '
-                                                                                                 'Đăng nhập lại trong '
-                                                                                                 '{p0} > Tài khoản '
-                                                                                                 'đăng ký > ChatGPT.',
-                                                                                           'th': 'การลงชื่อเข้าใช้ '
-                                                                                                 'ChatGPT หมดอายุ '
-                                                                                                 'ลงชื่อเข้าใช้อีกครั้งใน '
-                                                                                                 '{p0} > บัญชีสมาชิก > '
-                                                                                                 'ChatGPT',
-                                                                                           'id': 'Sesi ChatGPT '
-                                                                                                 'kedaluwarsa. Masuk '
-                                                                                                 'lagi di {p0} > Akun '
-                                                                                                 'langganan > ChatGPT.',
-                                                                                           'tr': 'ChatGPT oturumunun '
-                                                                                                 'süresi doldu. {p0} > '
-                                                                                                 'Abonelik hesapları > '
-                                                                                                 'ChatGPT içinde '
-                                                                                                 'yeniden oturum '
-                                                                                                 'açın.'},
+ 'ChatGPT sign-in has expired. Sign in again in {p0} > Add a provider > OpenAI.': {'zh-CN': 'ChatGPT 登录已失效，请到「{p0} › '
+                                                                                            '添加供应商 › OpenAI」重新登录。',
+                                                                                   'ko': 'ChatGPT 로그인이 만료되었습니다. {p0} > '
+                                                                                         '제공업체 추가 > OpenAI에서 다시 '
+                                                                                         '로그인하세요.',
+                                                                                   'es': 'La sesión de ChatGPT caducó. '
+                                                                                         'Inicia sesión de nuevo en '
+                                                                                         '{p0} > Añadir proveedor > '
+                                                                                         'OpenAI.',
+                                                                                   'fr': 'La connexion ChatGPT a '
+                                                                                         'expiré. Reconnectez-vous '
+                                                                                         'dans {p0} > Ajouter un '
+                                                                                         'fournisseur > OpenAI.',
+                                                                                   'de': 'Die ChatGPT-Anmeldung ist '
+                                                                                         'abgelaufen. Melden Sie sich '
+                                                                                         'unter {p0} > Anbieter '
+                                                                                         'hinzufügen > OpenAI erneut '
+                                                                                         'an.',
+                                                                                   'pt-BR': 'O login do ChatGPT '
+                                                                                            'expirou. Entre novamente '
+                                                                                            'em {p0} > Adicionar '
+                                                                                            'provedor > OpenAI.',
+                                                                                   'it': 'L’accesso ChatGPT è scaduto. '
+                                                                                         'Accedi di nuovo in {p0} > '
+                                                                                         'Aggiungi fornitore > OpenAI.',
+                                                                                   'ru': 'Срок входа ChatGPT истёк. '
+                                                                                         'Войдите снова в {p0} > '
+                                                                                         'Добавить провайдера > '
+                                                                                         'OpenAI.',
+                                                                                   'vi': 'Phiên đăng nhập ChatGPT đã '
+                                                                                         'hết hạn. Đăng nhập lại trong '
+                                                                                         '{p0} > Thêm nhà cung cấp > '
+                                                                                         'OpenAI.',
+                                                                                   'th': 'การลงชื่อเข้าใช้ ChatGPT '
+                                                                                         'หมดอายุ '
+                                                                                         'ลงชื่อเข้าใช้อีกครั้งใน {p0} '
+                                                                                         '> เพิ่มผู้ให้บริการ > OpenAI',
+                                                                                   'id': 'Sesi ChatGPT kedaluwarsa. '
+                                                                                         'Masuk lagi di {p0} > Tambah '
+                                                                                         'penyedia > OpenAI.',
+                                                                                   'tr': 'ChatGPT oturumunun süresi '
+                                                                                         'doldu. {p0} > Sağlayıcı ekle '
+                                                                                         '> OpenAI içinde yeniden '
+                                                                                         'oturum açın.'},
  "The selected model's provider could not verify its credentials. Open its card in {p0} and update the credentials.": {'zh-CN': '所选模型的供应商无法验证这份登录数据，请到「{p0}」打开该供应商并更新凭证。',
                                                                                                                        'ko': '선택한 '
                                                                                                                              '모델 '
@@ -9649,30 +9630,30 @@ WORDS = {'This version cannot connect compatibly to {name}. Update Raphael. If i
                                                                                      'kullanılabilirliğini kontrol '
                                                                                      'edemiyor. Daha sonra yeniden '
                                                                                      'deneyin.'},
- '{name}’s selected ChatGPT account cannot use this plan. Check the account and workspace eligibility in Settings > Models > Subscription accounts > ChatGPT, or choose another source.': {'zh-CN': '{name} 所选的 ChatGPT 帐号无法使用这项订阅方案，请到「设置 › 模型 › 订阅帐号 › ChatGPT」确认登录帐号与工作区资格，或改用其他来源。',
-                                                                                                                                                                                                            'ko': '{name}에서 선택한 ChatGPT 계정은 이 요금제를 사용할 수 없습니다. 설정 > 모델 > 구독 계정 > ChatGPT에서 계정과 워크스페이스 자격을 확인하거나 다른 소스를 선택해 주세요.',
-                                                                                                                                                                                                            'es': 'La cuenta de ChatGPT seleccionada por {name} no puede usar este plan. Revisa la cuenta y los requisitos del espacio de trabajo en Configuración > Modelos > Cuentas de suscripción > ChatGPT o elige otra fuente.',
-                                                                                                                                                                                                            'fr': 'Le compte ChatGPT sélectionné par {name} ne peut pas utiliser ce forfait. Vérifiez le compte et l’éligibilité de l’espace de travail dans Réglages > Modèles > Comptes d’abonnement > ChatGPT, ou choisissez une autre source.',
-                                                                                                                                                                                                            'de': 'Das von {name} gewählte ChatGPT-Konto kann diesen Tarif nicht nutzen. Prüfe Konto und Workspace-Berechtigung unter Einstellungen > Modelle > Abonnementkonten > ChatGPT oder wähle eine andere Quelle.',
-                                                                                                                                                                                                            'pt-BR': 'A conta ChatGPT selecionada por {name} não pode usar este plano. Confira a conta e a elegibilidade do espaço de trabalho em Configurações > Modelos > Contas de assinatura > ChatGPT ou escolha outra fonte.',
-                                                                                                                                                                                                            'it': 'L’account ChatGPT selezionato da {name} non può usare questo piano. Controlla l’account e l’idoneità dell’area di lavoro in Impostazioni > Modelli > Account in abbonamento > ChatGPT o scegli un’altra fonte.',
-                                                                                                                                                                                                            'ru': 'Выбранная {name} учётная запись ChatGPT не может использовать этот план. Проверьте учётную запись и доступность для рабочего пространства в Настройки > Модели > Аккаунты подписок > ChatGPT или выберите другой источник.',
-                                                                                                                                                                                                            'vi': 'Tài khoản ChatGPT được {name} chọn không dùng được gói này. Kiểm tra tài khoản và điều kiện không gian làm việc tại Cài đặt > Mô hình > Tài khoản đăng ký > ChatGPT hoặc chọn nguồn khác.',
-                                                                                                                                                                                                            'th': 'บัญชี ChatGPT ที่ {name} เลือกใช้แผนนี้ไม่ได้ ตรวจสอบบัญชีและสิทธิ์พื้นที่ทำงานที่ การตั้งค่า > โมเดล > บัญชีสมาชิก > ChatGPT หรือเลือกแหล่งอื่น',
-                                                                                                                                                                                                            'id': 'Akun ChatGPT yang dipilih {name} tidak dapat menggunakan paket ini. Periksa akun dan kelayakan ruang kerja di Pengaturan > Model > Akun langganan > ChatGPT atau pilih sumber lain.',
-                                                                                                                                                                                                            'tr': '{name} tarafından seçilen ChatGPT hesabı bu planı kullanamıyor. Ayarlar > Modeller > Abonelik hesapları > ChatGPT bölümünden hesabı ve çalışma alanı uygunluğunu kontrol edin veya başka kaynak seçin.'},
- '{name}’s ChatGPT plan permission is missing. Sign in again and grant plan usage in Settings > Models > Subscription accounts > ChatGPT.': {'zh-CN': '{name} 的 ChatGPT 尚未获准使用订阅方案，请到「设置 › 模型 › 订阅帐号 › ChatGPT」重新登录并允许使用方案。',
-                                                                                                                                                              'ko': '{name}의 ChatGPT 요금제 사용 권한이 없습니다. 설정 > 모델 > 구독 계정 > ChatGPT에서 다시 로그인하고 요금제 사용을 허용해 주세요.',
-                                                                                                                                                              'es': 'Falta el permiso del plan ChatGPT de {name}. Inicia sesión de nuevo y permite usar el plan en Configuración > Modelos > Cuentas de suscripción > ChatGPT.',
-                                                                                                                                                              'fr': 'L’autorisation du forfait ChatGPT de {name} manque. Reconnectez-vous et autorisez son utilisation dans Réglages > Modèles > Comptes d’abonnement > ChatGPT.',
-                                                                                                                                                              'de': 'Die ChatGPT-Tarifberechtigung für {name} fehlt. Melde dich unter Einstellungen > Modelle > Abonnementkonten > ChatGPT erneut an und erlaube die Tarifnutzung.',
-                                                                                                                                                              'pt-BR': 'Falta permissão para o plano ChatGPT de {name}. Entre novamente e permita o uso em Configurações > Modelos > Contas de assinatura > ChatGPT.',
-                                                                                                                                                              'it': 'Manca l’autorizzazione al piano ChatGPT di {name}. Accedi di nuovo e consenti l’uso in Impostazioni > Modelli > Account in abbonamento > ChatGPT.',
-                                                                                                                                                              'ru': 'Нет разрешения на использование плана ChatGPT для {name}. Войдите снова и разрешите использование плана в Настройки > Модели > Аккаунты подписок > ChatGPT.',
-                                                                                                                                                              'vi': 'Thiếu quyền dùng gói ChatGPT của {name}. Đăng nhập lại và cho phép dùng gói tại Cài đặt > Mô hình > Tài khoản đăng ký > ChatGPT.',
-                                                                                                                                                              'th': '{name} ไม่มีสิทธิ์ใช้แผน ChatGPT เข้าสู่ระบบใหม่และอนุญาตการใช้แผนที่ การตั้งค่า > โมเดล > บัญชีสมาชิก > ChatGPT',
-                                                                                                                                                              'id': 'Izin paket ChatGPT {name} belum ada. Masuk lagi dan izinkan penggunaan paket di Pengaturan > Model > Akun langganan > ChatGPT.',
-                                                                                                                                                              'tr': '{name} için ChatGPT plan izni eksik. Ayarlar > Modeller > Abonelik hesapları > ChatGPT bölümünde yeniden oturum açıp plan kullanımına izin verin.'},
+ '{name}’s selected ChatGPT account cannot use this plan. Check the account and workspace eligibility in Settings > Models > Providers > ChatGPT, or choose another source.': {'zh-CN': '{name} 所选的 ChatGPT 帐号无法使用这项订阅方案，请到「设置 › 模型 › 供应商 › ChatGPT」确认登录帐号与工作区资格，或改用其他来源。',
+                                                                                                                                                                                                'ko': '{name}에서 선택한 ChatGPT 계정은 이 요금제를 사용할 수 없습니다. 설정 > 모델 > 제공업체 > ChatGPT에서 계정과 워크스페이스 자격을 확인하거나 다른 소스를 선택해 주세요.',
+                                                                                                                                                                                                'es': 'La cuenta de ChatGPT seleccionada por {name} no puede usar este plan. Revisa la cuenta y los requisitos del espacio de trabajo en Configuración > Modelos > Proveedores > ChatGPT o elige otra fuente.',
+                                                                                                                                                                                                'fr': 'Le compte ChatGPT sélectionné par {name} ne peut pas utiliser ce forfait. Vérifiez le compte et l’éligibilité de l’espace de travail dans Réglages > Modèles > Fournisseurs > ChatGPT, ou choisissez une autre source.',
+                                                                                                                                                                                                'de': 'Das von {name} gewählte ChatGPT-Konto kann diesen Tarif nicht nutzen. Prüfe Konto und Workspace-Berechtigung unter Einstellungen > Modelle > Anbieter > ChatGPT oder wähle eine andere Quelle.',
+                                                                                                                                                                                                'pt-BR': 'A conta ChatGPT selecionada por {name} não pode usar este plano. Confira a conta e a elegibilidade do espaço de trabalho em Configurações > Modelos > Provedores > ChatGPT ou escolha outra fonte.',
+                                                                                                                                                                                                'it': 'L’account ChatGPT selezionato da {name} non può usare questo piano. Controlla l’account e l’idoneità dell’area di lavoro in Impostazioni > Modelli > Fornitori > ChatGPT o scegli un’altra fonte.',
+                                                                                                                                                                                                'ru': 'Выбранная {name} учётная запись ChatGPT не может использовать этот план. Проверьте учётную запись и доступность для рабочего пространства в Настройки > Модели > Провайдеры > ChatGPT или выберите другой источник.',
+                                                                                                                                                                                                'vi': 'Tài khoản ChatGPT được {name} chọn không dùng được gói này. Kiểm tra tài khoản và điều kiện không gian làm việc tại Cài đặt > Mô hình > Nhà cung cấp > ChatGPT hoặc chọn nguồn khác.',
+                                                                                                                                                                                                'th': 'บัญชี ChatGPT ที่ {name} เลือกใช้แผนนี้ไม่ได้ ตรวจสอบบัญชีและสิทธิ์พื้นที่ทำงานที่ การตั้งค่า > โมเดล > ผู้ให้บริการ > ChatGPT หรือเลือกแหล่งอื่น',
+                                                                                                                                                                                                'id': 'Akun ChatGPT yang dipilih {name} tidak dapat menggunakan paket ini. Periksa akun dan kelayakan ruang kerja di Pengaturan > Model > Penyedia > ChatGPT atau pilih sumber lain.',
+                                                                                                                                                                                                'tr': '{name} tarafından seçilen ChatGPT hesabı bu planı kullanamıyor. Ayarlar > Modeller > Sağlayıcılar > ChatGPT bölümünden hesabı ve çalışma alanı uygunluğunu kontrol edin veya başka kaynak seçin.'},
+ '{name}’s ChatGPT plan permission is missing. Sign in again and grant plan usage in Settings > Models > Providers > ChatGPT.': {'zh-CN': '{name} 的 ChatGPT 尚未获准使用订阅方案，请到「设置 › 模型 › 供应商 › ChatGPT」重新登录并允许使用方案。',
+                                                                                                                                                  'ko': '{name}의 ChatGPT 요금제 사용 권한이 없습니다. 설정 > 모델 > 제공업체 > ChatGPT에서 다시 로그인하고 요금제 사용을 허용해 주세요.',
+                                                                                                                                                  'es': 'Falta el permiso del plan ChatGPT de {name}. Inicia sesión de nuevo y permite usar el plan en Configuración > Modelos > Proveedores > ChatGPT.',
+                                                                                                                                                  'fr': 'L’autorisation du forfait ChatGPT de {name} manque. Reconnectez-vous et autorisez son utilisation dans Réglages > Modèles > Fournisseurs > ChatGPT.',
+                                                                                                                                                  'de': 'Die ChatGPT-Tarifberechtigung für {name} fehlt. Melde dich unter Einstellungen > Modelle > Anbieter > ChatGPT erneut an und erlaube die Tarifnutzung.',
+                                                                                                                                                  'pt-BR': 'Falta permissão para o plano ChatGPT de {name}. Entre novamente e permita o uso em Configurações > Modelos > Provedores > ChatGPT.',
+                                                                                                                                                  'it': 'Manca l’autorizzazione al piano ChatGPT di {name}. Accedi di nuovo e consenti l’uso in Impostazioni > Modelli > Fornitori > ChatGPT.',
+                                                                                                                                                  'ru': 'Нет разрешения на использование плана ChatGPT для {name}. Войдите снова и разрешите использование плана в Настройки > Модели > Провайдеры > ChatGPT.',
+                                                                                                                                                  'vi': 'Thiếu quyền dùng gói ChatGPT của {name}. Đăng nhập lại và cho phép dùng gói tại Cài đặt > Mô hình > Nhà cung cấp > ChatGPT.',
+                                                                                                                                                  'th': '{name} ไม่มีสิทธิ์ใช้แผน ChatGPT เข้าสู่ระบบใหม่และอนุญาตการใช้แผนที่ การตั้งค่า > โมเดล > ผู้ให้บริการ > ChatGPT',
+                                                                                                                                                  'id': 'Izin paket ChatGPT {name} belum ada. Masuk lagi dan izinkan penggunaan paket di Pengaturan > Model > Penyedia > ChatGPT.',
+                                                                                                                                                  'tr': '{name} için ChatGPT plan izni eksik. Ayarlar > Modeller > Sağlayıcılar > ChatGPT bölümünde yeniden oturum açıp plan kullanımına izin verin.'},
  '{name} cannot take this much text at once. Start a new conversation or shorten the request.': {'zh-CN': '{name} '
                                                                                                           '一次容纳不下这么多内容，请开新对话或缩短需求。',
                                                                                                  'ko': '{name}에서 이만큼의 '

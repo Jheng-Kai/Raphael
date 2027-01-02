@@ -1134,14 +1134,18 @@ test("連接其他來源 from a feature's choice lists only the ways that can do
   click('[data-model-picker="stt"] .mp-trigger');
   click('[data-dlg="sources"]'); await flush();
   expect(listed()).toEqual(["openai"]);
-  expect(document.querySelector("#pv-dialog [data-chatgpt], #pv-dialog [data-cli], #pv-dialog [data-cli-disconnect]")).toBeNull();
+  expect(document.querySelector("#pv-dialog [data-cli], #pv-dialog [data-cli-disconnect]")).toBeNull();
   expect(document.querySelector("#pv-dialog .pv-for")!.textContent).toContain("Speech to text");
+  click('#pv-dialog [data-pv="add"][data-id="openai"]');
+  expect(document.querySelector("#pv-dialog [data-chatgpt]")).toBeNull();
+  click('[data-pv="back"]'); await flush();
   click('[data-pv="close"]'); await flush();
   click('[data-model-picker="cleanup"] .mp-trigger');
   click('[data-dlg="sources"]'); await flush();
   expect(listed()).toEqual(["openai", "anthropic", "ollama"]);
-  expect(document.querySelector("#pv-dialog [data-chatgpt]")).not.toBeNull();
   expect(document.querySelector("#pv-dialog [data-cli], #pv-dialog [data-cli-disconnect]")).toBeNull();
+  click('#pv-dialog [data-pv="add"][data-id="openai"]');
+  expect(document.querySelector("#pv-dialog [data-chatgpt]")).not.toBeNull();
 });
 
 test("a provider change told while Settings is closed is read at once, so a source found after start is there when it opens", async () => {

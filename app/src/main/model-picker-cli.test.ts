@@ -78,12 +78,13 @@ describe("ChatGPT in the chooser", () => {
     picker.open(); click('[data-source="chatgpt"]');
     return action;
   };
-  test("is a subscription, first, and says what it costs nobody; signing in is right there and is a real action", () => {
+  test("is the first of the API sources, billed by the plan; signing in is right there and is a real action", () => {
     const action = open(signedOut);
     const rail = [...document.querySelectorAll<HTMLElement>("[data-source]")].map((row) => row.dataset.source);
-    expect(rail[0]).toBe("chatgpt");
     const row = document.querySelector('[data-source="chatgpt"]')!;
-    expect(row.closest("section")!.querySelector("h3")!.textContent).toBe(t("chooser.subscriptions"));
+    expect(row.closest("section")!.querySelector("h3")!.textContent).toBe(t("chooser.api"));
+    expect(row.closest("section")!.querySelector("[data-source]")).toBe(row);
+    expect(rail.slice(0, rail.indexOf("chatgpt")).every(id => id!.startsWith("cli:"))).toBe(true);
     expect(row.textContent).toContain(t("brains.signedOut"));
     const pane = document.querySelector(".mc-pane")!.textContent!;
     expect(pane).not.toContain(t("chooser.apiNote"));

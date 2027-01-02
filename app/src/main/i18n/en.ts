@@ -694,7 +694,7 @@ export const en = {
   "providers.replace": "Replace",
   "providers.save": "Save",
   "providers.connected": "Connected",
-  "providers.manage": "Manage",
+  "providers.manage": "Manage", "providers.openaiWays": "ChatGPT sign-in or API key", "providers.planNote": "Uses your Plus or Pro plan at no extra charge", "providers.or": "or",
   "providers.another": "Add another",
   "providers.connecting": "Connecting…",
   "providers.modelCount": "Connected, {p0} models",

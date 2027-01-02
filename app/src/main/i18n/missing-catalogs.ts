@@ -1,9 +1,9 @@
 export const missingZh = {
   "missing.allowanceUnknown": "尚未取得這個帳號的剩餘額度，請重新整理；若持續無資料，請到「設定 › 模型 › 訂閱帳號」確認登入狀態。",
-  "missing.chatgptAuth": "ChatGPT 登入已失效，請到「設定 › 模型 › 訂閱帳號 › ChatGPT」重新登入。",
+  "missing.chatgptAuth": "ChatGPT 登入已失效，請到「設定 › 模型 › 新增供應商 › OpenAI」重新登入。",
   "missing.providerAuth": "所選模型的供應商無法驗證這份登入資料，請到「設定 › 模型」開啟該供應商並更新憑證。",
-  "missing.chatgpt_plan_unavailable": "所選 ChatGPT 帳號無法使用這項訂閱方案，請到「設定 › 模型 › 訂閱帳號 › ChatGPT」確認登入帳號與工作區資格，或改用其他來源。",
-  "missing.chatgpt_scope": "ChatGPT 尚未獲准使用訂閱方案，請到「設定 › 模型 › 訂閱帳號 › ChatGPT」重新登入並允許使用方案。",
+  "missing.chatgpt_plan_unavailable": "所選 ChatGPT 帳號無法使用這項訂閱方案，請到「設定 › 模型 › 供應商 › ChatGPT」確認登入帳號與工作區資格，或改用其他來源。",
+  "missing.chatgpt_scope": "ChatGPT 尚未獲准使用訂閱方案，請到「設定 › 模型 › 供應商 › ChatGPT」重新登入並允許使用方案。",
   "desktop.incompatible": "電腦映像版本不相容，請在電腦分頁按「重新嘗試」重建映像，仍失敗時請回報問題。",
   "missing.cli": "目前無法讀取訂閱帳號狀態，請重新開啟「設定 › 模型 › 訂閱帳號」，確認對應的 Claude Code 或 Codex 已安裝並登入。",
   "missing.audio_decode": "目前無法解碼或轉錄這個影音檔，請改附 WAV 音訊或文字稿，若持續失敗請聯絡管理者檢查解碼元件。",
@@ -49,10 +49,10 @@ export const missingZh = {
 
 export const missingEn: Record<keyof typeof missingZh, string> = {
   "missing.allowanceUnknown": "Remaining allowance has not been reported. Refresh; if it remains unavailable, check sign-in in Settings > Models > Subscription accounts.",
-  "missing.chatgptAuth": "ChatGPT sign-in has expired. Sign in again in Settings > Models > Subscription accounts > ChatGPT.",
+  "missing.chatgptAuth": "ChatGPT sign-in has expired. Sign in again in Settings > Models > Add a provider > OpenAI.",
   "missing.providerAuth": "The selected model’s provider could not verify its credentials. Open its card in Settings > Models and update the credentials.",
-  "missing.chatgpt_plan_unavailable": "The selected ChatGPT account cannot use this plan. Check the account and workspace eligibility in Settings > Models > Subscription accounts > ChatGPT, or choose another source.",
-  "missing.chatgpt_scope": "ChatGPT plan permission is missing. Sign in again and grant plan usage in Settings > Models > Subscription accounts > ChatGPT.",
+  "missing.chatgpt_plan_unavailable": "The selected ChatGPT account cannot use this plan. Check the account and workspace eligibility in Settings > Models > Providers > ChatGPT, or choose another source.",
+  "missing.chatgpt_scope": "ChatGPT plan permission is missing. Sign in again and grant plan usage in Settings > Models > Providers > ChatGPT.",
   "desktop.incompatible": "The computer image version doesn't match. Press “Try again” in the Computer tab to rebuild it, and report the problem if it still fails.",
   "missing.cli": "Subscription account status could not be read. Reopen Settings > Models > Subscription accounts and check that Claude Code or Codex is installed and signed in.",
   "missing.audio_decode": "This media could not be decoded or transcribed. Attach WAV audio or a transcript; ask an administrator to check decoding if it continues.",
@@ -98,10 +98,10 @@ export const missingEn: Record<keyof typeof missingZh, string> = {
 
 export const missingJa: Record<keyof typeof missingZh, string> = {
   "missing.allowanceUnknown": "残り利用枠はまだ取得できていません。更新し、表示されない場合は「設定 › モデル › サブスクリプションアカウント」でログインを確認してください。",
-  "missing.chatgptAuth": "ChatGPT のログインが無効です。「設定 › モデル › サブスクリプションアカウント › ChatGPT」で再ログインしてください。",
+  "missing.chatgptAuth": "ChatGPT のログインが無効です。「設定 › モデル › プロバイダーを追加 › OpenAI」で再ログインしてください。",
   "missing.providerAuth": "モデルのプロバイダーが認証情報を確認できません。「設定 › モデル」で該当カードを開いて更新してください。",
-  "missing.chatgpt_plan_unavailable": "選択した ChatGPT アカウントはこのプランを利用できません。「設定 › モデル › サブスクリプションアカウント › ChatGPT」でアカウントとワークスペースの条件を確認するか、別のソースを選んでください。",
-  "missing.chatgpt_scope": "ChatGPT のプラン利用が許可されていません。「設定 › モデル › サブスクリプションアカウント › ChatGPT」で再ログインして許可してください。",
+  "missing.chatgpt_plan_unavailable": "選択した ChatGPT アカウントはこのプランを利用できません。「設定 › モデル › プロバイダー › ChatGPT」でアカウントとワークスペースの条件を確認するか、別のソースを選んでください。",
+  "missing.chatgpt_scope": "ChatGPT のプラン利用が許可されていません。「設定 › モデル › プロバイダー › ChatGPT」で再ログインして許可してください。",
   "desktop.incompatible": "コンピューターのイメージのバージョンが合いません。「コンピューター」タブで「再試行」を押して作り直し、それでも失敗する場合は問題を報告してください。",
   "missing.cli": "アカウントの状態を読めません。「設定 › モデル › サブスクリプションアカウント」を開き直し、Claude Code や Codex のインストールとログインを確認してください。",
   "missing.audio_decode": "このファイルを解読または書き起こしできません。WAV 音声か文字起こしを添付し、続く場合は管理者に確認してください。",

@@ -567,6 +567,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   function onAppEvent(event: MainEvent): void {
     if (destroyed) return;
     accounts.followEvent(event);
+    providers.followEvent(event);
     if (event.type === "ConnectionsChanged" || event.type === "ConnectionLost") {
       inventoryChanged = true;
       refreshInventory();
@@ -590,7 +591,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (flow.step === "abilities" && abilities.click(target)) return;
     if (target.closest(".sel")) return;
 
-    if (flow.step === "tools" && target.closest("button[data-chatgpt], button[data-cli], button[data-chatgpt-disconnect], button[data-cli-disconnect]")) {
+    if (flow.step === "tools" && target.closest("button[data-cli], button[data-cli-disconnect]")) {
       void accounts.click(target);
       return;
     }

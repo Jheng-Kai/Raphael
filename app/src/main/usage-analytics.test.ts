@@ -85,20 +85,10 @@ it("renders and refreshes all allowance sources with maker marks and honest unkn
   view.destroy();
 });
 
-it("ChatGPT sits with the other subscriptions once signed in, and its button opens its usage page", async () => {
-  const chatgptStatus = vi.fn().mockResolvedValue({ signed_in: true, plan_scope_granted: true }), openExternalUrl = vi.fn().mockResolvedValue(undefined);
-  const { host, view } = await mount({ usageAllowances: vi.fn().mockResolvedValue({ brains: [{ id: "codex", name: "Codex", windows: [] }] }), chatgptStatus, openExternalUrl });
-  const card = host.querySelector('.run-allowance [data-allowance="chatgpt"]')!;
-  expect(card.classList.contains("run-subscription")).toBe(true);
-  card.querySelector<HTMLButtonElement>('[data-run-act="chatgpt-usage"]')!.click();
-  expect(openExternalUrl).toHaveBeenCalledWith("https://chatgpt.com/settings/usage");
-  for (const answer of [{ signed_in: false }, { signed_in: true, plan_scope_granted: false }]) {
-    chatgptStatus.mockResolvedValueOnce(answer);
-    void view.refresh().catch(() => {});
-    await vi.waitFor(() => expect(host.querySelector('[data-allowance="chatgpt"]')).toBeNull());
-    void view.refresh().catch(() => {});
-    await vi.waitFor(() => expect(host.querySelector('[data-allowance="chatgpt"]')).not.toBeNull());
-  }
+it("no card stands for the ChatGPT sign-in, which reports no number", async () => {
+  const { host, view } = await mount({ usageAllowances: vi.fn().mockResolvedValue({ brains: [{ id: "codex", name: "Codex", windows: [] }] }) });
+  expect([...host.querySelectorAll<HTMLElement>(".run-subscription")].map(card => card.dataset.allowance)).toEqual(["codex"]);
+  expect(host.textContent).not.toContain("ChatGPT");
   view.destroy();
 });
 
@@ -145,15 +135,11 @@ it("each window is named, says how long until it resets and what is left over it
     usageAllowances: vi.fn().mockResolvedValue({ brains: [{ id: "codex", name: "Codex", source: "live", windows: [
       { period: "fiveHour", remaining_percent: 97, resets_at: resets }, { period: "weekly", remaining_percent: 22, resets_at: Math.round(now / 1000) + 4 * 86400 + 11 * 3600 + 30 },
     ] }] }),
-    chatgptStatus: vi.fn().mockResolvedValue({ signed_in: true, plan_scope_granted: true, email: "owner@example.test" }),
   });
   const codex = host.querySelector('[data-allowance="codex"]')!;
   expect(codex.querySelector(".run-who")!.textContent).toBe("訂閱");
   const windows = [...codex.querySelectorAll(".run-window")].map((w) => [w.querySelector(".run-window-name")!.textContent, ...[...w.querySelectorAll(".run-window-when, .run-window-left")].map((n) => n.textContent)]);
   expect(windows).toEqual([["5 小時額度", "4 小時 57 分後重設", "剩 97%"], ["每週額度", "4 天 11 小時後重設", "剩 22%"]]);
-  const chatgpt = host.querySelector('[data-allowance="chatgpt"]')!;
-  expect(chatgpt.querySelector(".run-who")!.textContent).toBe("owner@example.test");
-  expect(chatgpt.querySelector(".run-unreadable [data-run-act=\"chatgpt-usage\"]")!.textContent).toBe("管理用量");
   expect(host.querySelector(".run-allowance > header")!.textContent).toBe("方案額度");
   view.destroy();
 });

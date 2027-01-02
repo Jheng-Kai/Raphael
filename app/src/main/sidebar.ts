@@ -134,7 +134,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     if (!app?.go) return;
     openAccountMenu(account, {
       go: app.go, dictationEnabled: () => app.device?.().dictation !== false,
-      allowances: api.usageAllowances, chatgptStatus: api.chatgptStatus, status: api.statusGet,
+      allowances: api.usageAllowances, status: api.statusGet,
     }, rail() ? "right" : "above");
   });
   compactWindow.addEventListener("change", () => placeRail());

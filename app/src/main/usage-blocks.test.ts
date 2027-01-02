@@ -18,31 +18,29 @@ const owner = (): Parameters<typeof usageBlocks>[0] => ({
     { id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: 35, resets_at: at(NOW + 5 * DAY) }] },
     { id: "claude", name: "Claude Code", source: "reported", windows: [{ period: "fiveHour", remaining_percent: null, resets_at: at(NOW - 3_600_000), status: "allowed", updated_at_ms: NOW - 6 * 3_600_000 }] },
   ], quotas: [] },
-  chatgpt: { signed_in: true, plan_scope_granted: true },
   status: key({ usage: { daily: 0.1, weekly: 1, monthly: 3.21, total: 9, limit: 20, limit_remaining: 16.79 } }),
 });
 
-test("every provider the owner uses has its block, in a stable order: the subscriptions as read, the ChatGPT sign-in, then OpenRouter", () => {
+test("every provider the owner uses has its block, in a stable order: the subscriptions as read, then OpenRouter", () => {
   const blocks = usageBlocks(owner(), NOW);
-  expect(blocks.map(block => block.id)).toEqual(["codex", "claude", "chatgpt", "openrouter"]);
-  expect(blocks.map(block => block.state)).toEqual(["percent", "reset", "unreadable", "spend"]);
+  expect(blocks.map(block => block.id)).toEqual(["codex", "claude", "openrouter"]);
+  expect(blocks.map(block => block.state)).toEqual(["percent", "reset", "spend"]);
   expect(blocks[0]).toMatchObject({ name: "Codex 每週", used: 65, value: "已使用 65%", resetsAt: at(NOW + 5 * DAY) });
   expect(blocks[1]).toMatchObject({ name: "Claude 5 小時", value: "已重置", resetsAt: null });
   expect(blocks[1]!.used).toBeUndefined();
-  expect(blocks[2]).toMatchObject({ name: "ChatGPT", value: "無法讀取" });
-  expect(blocks[3]).toMatchObject({ name: "OpenRouter 本月", value: "US$3.21", detail: "剩 US$16.79" });
+  expect(blocks[2]).toMatchObject({ name: "OpenRouter 本月", value: "US$3.21", detail: "剩 US$16.79" });
 });
 
 test("the same readings in another language, and the same blocks again at the next reading", () => {
   setLocale("en");
   expect(usageBlocks(owner(), NOW).map(block => `${block.name}: ${block.value}`)).toEqual([
-    "Codex Weekly: Used 65%", "Claude 5 hours: Reset", "ChatGPT: Can't be read", "OpenRouter this month: US$3.21"]);
+    "Codex Weekly: Used 65%", "Claude 5 hours: Reset", "OpenRouter this month: US$3.21"]);
   expect(JSON.stringify(usageBlocks(owner(), NOW))).toBe(JSON.stringify(usageBlocks(owner(), NOW)));
 });
 
 test("a window with no percentage says what it does know, and never a number", () => {
   const brains = (windows: CliAllowances["brains"][number]["windows"], source: "live" | "reported" = "reported"): CliAllowances => ({ brains: [{ id: "claude", name: "Claude Code", source, windows }] });
-  const first = (allowances: CliAllowances) => usageBlocks({ allowances, chatgpt: null, status: null }, NOW)[0]!;
+  const first = (allowances: CliAllowances) => usageBlocks({ allowances, status: null }, NOW)[0]!;
   expect(first(brains([{ period: "fiveHour", remaining_percent: null, resets_at: at(NOW + 3 * 3_600_000), status: "allowed" }]))).toMatchObject({ state: "status", value: "可使用", resetsAt: at(NOW + 3 * 3_600_000) });
   expect(first(brains([{ period: "weekly", remaining_percent: null, resets_at: at(NOW + DAY), status: "allowed_warning" }]))).toMatchObject({ state: "status", value: "接近額度上限" });
   expect(first(brains([{ period: "weekly", remaining_percent: null, resets_at: at(NOW + DAY), status: "rejected" }]))).toMatchObject({ state: "status", value: "額度已用完" });
@@ -53,31 +51,22 @@ test("a window with no percentage says what it does know, and never a number", (
 
 test("the window that speaks is the blocked one, then the most used, and a window that has reset speaks only when nothing current does", () => {
   const claude = (windows: CliAllowances["brains"][number]["windows"]): ReturnType<typeof usageBlocks>[number] =>
-    usageBlocks({ allowances: { brains: [{ id: "claude", name: "Claude Code", source: "reported", windows }] }, chatgpt: null, status: null }, NOW)[0]!;
+    usageBlocks({ allowances: { brains: [{ id: "claude", name: "Claude Code", source: "reported", windows }] }, status: null }, NOW)[0]!;
   const later = at(NOW + DAY), earlier = at(NOW - DAY);
   expect(claude([{ period: "fiveHour", remaining_percent: 70, resets_at: later }, { period: "weekly", remaining_percent: 3, resets_at: later }])).toMatchObject({ name: "Claude 每週", used: 97 });
   expect(claude([{ period: "fiveHour", remaining_percent: 1, resets_at: earlier }, { period: "weekly", remaining_percent: 40, resets_at: later }])).toMatchObject({ name: "Claude 每週", used: 60 });
   expect(claude([{ period: "fiveHour", remaining_percent: 1, resets_at: earlier }, { period: "weekly", remaining_percent: null, resets_at: later, status: "allowed" }])).toMatchObject({ name: "Claude 每週", state: "status" });
   expect(claude([{ period: "fiveHour", remaining_percent: 1, resets_at: earlier }, { period: "weekly", remaining_percent: 5, resets_at: earlier }])).toMatchObject({ state: "reset", value: "已重置" });
   expect(claude([{ period: "fiveHour", remaining_percent: 50, resets_at: later }, { period: "weekly", remaining_percent: null, resets_at: later, status: "rejected" }])).toMatchObject({ name: "Claude 每週", state: "status", value: "額度已用完" });
-  expect(usageBlocks({ allowances: { brains: [{ id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: 10, resets_at: earlier }] }] }, chatgpt: null, status: null }, NOW)[0]).toMatchObject({ state: "percent", used: 90 });
+  expect(usageBlocks({ allowances: { brains: [{ id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: 10, resets_at: earlier }] }] }, status: null }, NOW)[0]).toMatchObject({ state: "percent", used: 90 });
 });
 
 test("a recorded exhaustion speaks for a subscription with no number, and gives way to a live number", () => {
   const read = (windows: CliAllowances["brains"][number]["windows"], source: "live" | "reported"): ReturnType<typeof usageBlocks>[number] =>
-    usageBlocks({ allowances: { brains: [{ id: "claude", name: "Claude Code", source, windows }], quotas: [{ provider: "claude", reset_at_ms: NOW + 2 * 3_600_000 }] }, chatgpt: null, status: null }, NOW)[0]!;
+    usageBlocks({ allowances: { brains: [{ id: "claude", name: "Claude Code", source, windows }], quotas: [{ provider: "claude", reset_at_ms: NOW + 2 * 3_600_000 }] }, status: null }, NOW)[0]!;
   expect(read([], "reported")).toMatchObject({ state: "exhausted", value: "額度已用完", resetsAt: at(NOW + 2 * 3_600_000) });
   expect(read([{ period: "weekly", remaining_percent: null, resets_at: null, status: "allowed" }], "reported")).toMatchObject({ state: "exhausted" });
   expect(read([{ period: "weekly", remaining_percent: 30, resets_at: at(NOW + DAY) }], "live")).toMatchObject({ state: "percent", used: 70 });
-});
-
-test("the ChatGPT sign-in is a provider only while its plan is one the app speaks of", () => {
-  const names = (chatgpt: Parameters<typeof usageBlocks>[0]["chatgpt"]): string[] => usageBlocks({ allowances: { brains: [] }, chatgpt, status: null }, NOW).map(block => block.name);
-  expect(names({ signed_in: true })).toEqual(["ChatGPT"]);
-  expect(names({ signed_in: true, plan_scope_granted: true })).toEqual(["ChatGPT"]);
-  expect(names({ signed_in: true, plan_scope_granted: false })).toEqual([]);
-  expect(names({ signed_in: false })).toEqual([]);
-  expect(names(null)).toEqual([]);
 });
 
 test("OpenRouter says what OpenRouter reported for the key, and nothing it did not", () => {
@@ -106,7 +95,7 @@ test("a spent window with credits to draw says the subscription runs on credits,
     allowances: { brains: [{ id: "codex", name: "Codex", source: "live", credits, windows: [
       { period: "fiveHour", remaining_percent: 0, resets_at: at(NOW + 3_600_000), status: "rejected" },
       { period: "weekly", remaining_percent: 84, resets_at: at(NOW + 6 * DAY), status: "allowed" }] }], quotas: [] },
-    chatgpt: null, status: null,
+    status: null,
   });
   const [codex] = usageBlocks(spentWithCredits({ has_credits: true, unlimited: false, balance: 20636.3 }), NOW);
   expect(codex).toMatchObject({ state: "credits", name: "Codex 5 小時", value: "改用點數", detail: "點數餘額 20,636" });

@@ -694,7 +694,7 @@ export const ja = {
   "providers.replace": "変更",
   "providers.save": "保存",
   "providers.connected": "接続済み",
-  "providers.manage": "管理",
+  "providers.manage": "管理", "providers.openaiWays": "ChatGPT サインインまたは API キー", "providers.planNote": "Plus または Pro プランの利用枠を使います。追加料金はかかりません", "providers.or": "または",
   "providers.another": "もう一つ追加",
   "providers.connecting": "接続中…",
   "providers.modelCount": "接続済み、{p0} 個のモデル",

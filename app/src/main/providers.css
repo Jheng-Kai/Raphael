@@ -78,3 +78,15 @@
 @container providers (max-width: 560px) { .pv-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) { .pv-grid { grid-template-columns: minmax(0, 1fr); } }
 .unread-card { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+.pv-way { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-2); min-height: calc(var(--h-ctl-lg) + var(--sp-2) + 18px); text-align: center; }
+.pv-way .cli-card { text-align: start; }
+.pv-way .cli-card .ds { white-space: normal; }
+.pv-way .cli-card:has([data-chatgpt]) { grid-template-columns: var(--sp-6) minmax(0, 1fr) auto auto; }
+.pv-way .btn.pv-signin { min-height: var(--h-ctl-lg); gap: var(--sp-2); justify-content: center; }
+.pv-signin .mono.md { width: 16px; height: 16px; }
+.pv-way .note { margin: 0; }
+.pv-plan { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); overflow-wrap: anywhere; }
+.pv-plan .btn { flex: none; }
+.pv-or { display: flex; align-items: center; gap: var(--sp-3); margin-block: var(--sp-2); }
+.pv-or::before, .pv-or::after { content: ""; flex: 1; border-top: var(--hair) solid var(--row-line); }
+.pv-open .d.is-failed { white-space: normal; }

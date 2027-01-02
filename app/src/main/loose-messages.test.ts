@@ -11,6 +11,7 @@ const places: Record<string, Place> = {
   "card.ts › p.card-body.cc-state.card-failure-note": "card",
   "card.ts › note": "card",
   "chat-composer.ts › failed": "conversation",
+  "chatgpt-account.ts › p.pv-test-status.note.is-error": "dialog",
   "cli-brains.ts › span.ds.d.is-failed": "row",
   "computer-location.ts › p.computer-location-error": "field",
   "connection-setup.ts › div.note": "dialog",

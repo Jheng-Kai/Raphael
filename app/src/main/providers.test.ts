@@ -7,7 +7,7 @@ import { setLocale, t } from "./i18n";
 const api = vi.hoisted(() => ({
   providersKinds: vi.fn(), providersList: vi.fn(), providersAdd: vi.fn(), providersUpdate: vi.fn(),
   providersRemove: vi.fn(), providersTest: vi.fn(), providersModels: vi.fn(),
-  openLink: vi.fn(), keychainAskAgain: vi.fn(),
+  openLink: vi.fn(), keychainAskAgain: vi.fn(), chatgptStatus: vi.fn(),
 }));
 vi.mock("./api", () => api);
 
@@ -61,6 +61,7 @@ beforeEach(() => {
   api.providersModels.mockResolvedValue({ models: [] });
   api.providersTest.mockResolvedValue({ ok: true, models: 0, found: [] });
   api.openLink.mockResolvedValue(undefined);
+  api.chatgptStatus.mockResolvedValue({ signed_in: false });
 });
 
 test.each(["zh-TW", "en", "ja"] as const)("%s: the add button is the last provider card and closes back to that card", async (locale) => {
@@ -101,6 +102,9 @@ test.each(["zh-TW", "en", "ja"] as const)("%s: connected kinds show a badge and 
   expect(card.querySelector("button")?.textContent).toBe(t("providers.manage"));
   click('[data-pv="add"][data-id="openai"]');
   expect(root.querySelector('input[type="password"]')).toBeNull();
+  expect(root.querySelector('[data-pv="remove"]')).not.toBeNull();
+  expect(root.querySelector(".pv-way")).not.toBeNull();
+  click('[data-pv="back"]');
   expect(root.querySelector('[data-pv="settings"]')).not.toBeNull();
   expect(root.querySelector('[data-pv="another"]')).toBeNull();
 });
@@ -259,7 +263,7 @@ test.each(["zh-TW", "en", "ja"] as const)("%s renders every kind as a marked car
     expect(card.querySelector(".ds")?.textContent?.length).toBeGreaterThan(8);
     expect(card.querySelector('button[type="button"][data-pv="add"]')).not.toBeNull();
   }
-  expect(cards[0].textContent).toContain(t("providers.officialAPI", { p0: "OpenAI" }));
+  expect(cards[0].textContent).toContain(t("providers.openaiWays"));
   expect(cards[2].textContent).toContain(t("providers.compatibleNote"));
 });
 

@@ -1,21 +1,19 @@
 import "./usage-analytics.css";
-import { CHATGPT_USAGE_URL, CLIS } from "./cli-brains";
-import { describeError, formatUsd, formatPercent } from "./format";
+import { CLIS } from "./cli-brains";
+import { formatUsd, formatPercent } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import { noticeHTML } from "./missing";
 import { providerMark } from "./provider-marks";
-import type { ChatGptStatus, Status } from "./types";
-import { btn, esc, patchHTML, toaster } from "./ui";
+import type { Status } from "./types";
+import { esc, patchHTML } from "./ui";
 import type { CliAllowanceWindow, CliAllowances } from "./usage-analytics-types";
-import { chatgptSignedIn, creditsText, drawsCredits, openRouterBlock, PERIODS, spent, subscriptionName, windowState } from "./usage-blocks";
+import { creditsText, drawsCredits, openRouterBlock, PERIODS, spent, subscriptionName, windowState } from "./usage-blocks";
 
 export type { CliAllowances } from "./usage-analytics-types";
 export { PERIODS, subscriptionName };
 export interface UsageAnalyticsApi {
   usageAllowances(): Promise<CliAllowances>;
-  chatgptStatus?(): Promise<ChatGptStatus>;
   statusGet?(): Promise<Status>;
-  openExternalUrl?(url: string): Promise<void>;
 }
 export interface UsageAnalyticsMount {
   ready: Promise<void>;
@@ -90,10 +88,6 @@ const openRouterHTML = (status: Status | null): string => {
       : `<p class="run-allowance-unavailable">${esc(block.value)}</p>`) + `</article>`;
 };
 
-const chatgptHTML = (email: string): string =>
-  `<article class="run-subscription" data-allowance="chatgpt">${head("openai", "ChatGPT", email || t("brains.subscription"))}` +
-  `<div class="run-unreadable"><p class="run-allowance-unavailable">${t("runs.chatgptAllowance")}</p>${btn(esc(t("brains.manageUsage")), "sm", ' data-run-act="chatgpt-usage"')}</div></article>`;
-
 const mounted = new WeakMap<HTMLElement, UsageAnalyticsMount>();
 
 export function mountUsageAnalytics(host: HTMLElement, api: UsageAnalyticsApi): UsageAnalyticsMount {
@@ -101,41 +95,32 @@ export function mountUsageAnalytics(host: HTMLElement, api: UsageAnalyticsApi): 
   const root = document.createElement("section");
   root.className = "usage-analytics run-allowance";
   host.replaceChildren(root);
-  let allowance: CliAllowances = { brains: [] }, failed = false, chatgpt: string | null = null, openrouter: Status | null = null, busy = true, disposed = false, revision = 0;
+  let allowance: CliAllowances = { brains: [] }, failed = false, openrouter: Status | null = null, busy = true, disposed = false, revision = 0;
 
   function render(): void {
     if (disposed) return;
-    const focused = root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.runAct : undefined;
-    const cards = failed ? noticeHTML("allowance", "models") : allowanceCardsHTML(allowance) + (chatgpt !== null ? chatgptHTML(chatgpt) : "") + openRouterHTML(openrouter);
+    const cards = failed ? noticeHTML("allowance", "models") : allowanceCardsHTML(allowance) + openRouterHTML(openrouter);
     root.hidden = !busy && !cards;
     root.setAttribute("aria-busy", String(busy));
     root.setAttribute("aria-label", t("runs.allowance"));
     patchHTML(root, `<header><h2 tabindex="-1">${t("runs.allowance")}</h2></header>${cards}`);
-    if (focused) root.querySelector<HTMLElement>(`[data-run-act="${focused}"]`)?.focus({ preventScroll: true });
   }
 
   async function read(quiet: boolean): Promise<void> {
-    const current = ++revision, before = JSON.stringify([allowance, failed, chatgpt, openrouter]);
+    const current = ++revision, before = JSON.stringify([allowance, failed, openrouter]);
     busy = !quiet;
     if (!quiet) render();
     let next = allowance, broke = false;
     try { next = await api.usageAllowances(); } catch { broke = true; }
     if (quiet && broke) throw new Error("allowance");
-    const [account, status] = await Promise.all([api.chatgptStatus?.().catch(() => null), api.statusGet?.().catch(() => null)]);
+    const status = await api.statusGet?.().catch(() => null);
     if (disposed || current !== revision) return;
     allowance = next; failed = broke;
-    chatgpt = chatgptSignedIn(account) ? account?.email ?? "" : null;
     openrouter = status ?? openrouter;
     busy = false;
-    if (!quiet || JSON.stringify([allowance, failed, chatgpt, openrouter]) !== before) render();
+    if (!quiet || JSON.stringify([allowance, failed, openrouter]) !== before) render();
   }
 
-  function clicked(event: MouseEvent): void {
-    const button = (event.target as Element).closest<HTMLButtonElement>("button");
-    if (!button || button.disabled) return;
-    if (button.dataset.runAct === "chatgpt-usage") void api.openExternalUrl?.(CHATGPT_USAGE_URL).catch((error) => toaster.info(describeError(error)));
-  }
-  root.addEventListener("click", clicked);
   const stopLocale = onLocaleChange(render);
   const controller: UsageAnalyticsMount = {
     ready: read(false),
@@ -144,7 +129,6 @@ export function mountUsageAnalytics(host: HTMLElement, api: UsageAnalyticsApi): 
       disposed = true;
       ++revision;
       stopLocale();
-      root.removeEventListener("click", clicked);
       root.remove();
       if (mounted.get(host) === controller) mounted.delete(host);
     },

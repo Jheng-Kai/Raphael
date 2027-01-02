@@ -114,6 +114,19 @@ test("a ChatGPT model's card has no plan line and no usage button", async () => 
   expect(q(".cb-menu")!.textContent).not.toContain("管理用量");
 });
 
+test("ChatGPT stands after the agent programs, first of the API sources, as using its plan, its models in the plan's order", async () => {
+  state.clis = [CODEX([RUNNABLE])];
+  state.extra = [state.model("old", "Old", { provider_id: "chatgpt", provider_name: "ChatGPT", provider: "OpenAI", created_at_ms: 1, billing_source: "subscription" }),
+    state.model("new", "New", { provider_id: "chatgpt", provider_name: "ChatGPT", provider: "OpenAI", created_at_ms: 2, billing_source: "subscription" })];
+  await opened();
+  browse();
+  const sources = [...document.querySelectorAll<HTMLElement>("[data-cb-source]")];
+  expect(sources.map(source => source.dataset.cbSource).slice(0, 3)).toEqual(["cli:codex", "chatgpt", "p"]);
+  expect(sources[1]!.querySelector("small")!.textContent).toBe("使用 ChatGPT 方案");
+  q('[data-cb-source="chatgpt"]')!.click();
+  expect(listed()).toEqual(["old", "new"].map(id => expect.stringContaining(id)));
+});
+
 test("the provider at the head of the model list lists the connected providers, the one holding the chosen model checked, 新增供應商 under them, and a provider pressed shows its models", async () => {
   state.clis = [CODEX([RUNNABLE]), { ...CODEX([]), id: "gemini", name: "Gemini", available: false, installed: false }];
   await opened();

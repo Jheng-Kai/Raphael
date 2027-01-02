@@ -4,12 +4,14 @@ import { rememberLayerBack } from "./nav-history";
 import { keepEditedField } from "./nav-layers";
 import * as api from "./api";
 import { isTopLayer, registerDismissal } from "./dismissals";
-import { t } from "./i18n";
+import { chatgptDisconnect, manageUsage, offersPlan, planFeedbackHTML, planLine, planSetupHTML, signInFailure, welcome } from "./chatgpt-account";
+import { askDisconnect } from "./cli-brains";
+import { getLocale, t } from "./i18n";
 import { spinnerHTML } from "./loading";
 import { isKeychainRefusal } from "./format";
 import { confirmDelete } from "./member-dialogs";
 import { providerMark } from "./provider-marks";
-import type { MainEvent, ModelProvider, ProviderKind, ProviderField, ProviderPatch, ProviderModel, ProviderTest } from "./types";
+import type { ChatGptStatus, MainEvent, ModelProvider, ProviderKind, ProviderField, ProviderPatch, ProviderModel, ProviderTest } from "./types";
 import { btn, esc, fieldHTML, ico, backButton, headerCloseButton, openMenu, sel, unreadCardHTML } from "./ui";
 import { findsName } from "./find-match";
 
@@ -17,6 +19,9 @@ type EditorView = "setup" | "models" | "settings";
 
 export interface ProvidersView {
   providers: ModelProvider[];
+  chatgpt?: ChatGptStatus | null;
+  chatgptError?: string;
+  unconfirmed?: boolean;
   kinds: ProviderKind[];
   state: "loading" | "ready" | "failed";
   busy: boolean;
@@ -85,17 +90,26 @@ export function description(kind: ProviderKind): string {
   return t(POPULAR.includes(kind.kind) || kind.kind === "bifrost" ? "providers.modelGateway" : "providers.cloudInference");
 }
 
+export function providerCard(v: ProvidersView, kind: ProviderKind) {
+  const plan = offersPlan(kind.kind, v.role);
+  const connected = v.providers.some(p => p.kind === kind.kind && p.id !== "chatgpt") ||
+    !!(plan && v.chatgpt?.signed_in && v.chatgpt.plan_scope_granted);
+  const note = !kind.available ? t("providers.soon") : plan ? t("providers.openaiWays") : description(kind);
+  const action = t(connected ? "providers.manage" : "providers.connect");
+  return { connected, note, action };
+}
+
 function directoryResults(v: ProvidersView): string {
+  const query = (v.kindQuery ?? "").trim().toLowerCase();
   const groups = (["official", "gateway", "local"] as const).map((group) => {
-    const kinds = v.kinds.filter((k) => k.group === group && fitsRole(k, v.role) && k.name.toLowerCase().includes((v.kindQuery ?? "").trim().toLowerCase()));
+    const kinds = v.kinds.filter((k) => k.kind !== "chatgpt" && k.group === group && fitsRole(k, v.role) &&
+      (k.name.toLowerCase().includes(query) || offersPlan(k.kind, v.role) && "chatgpt".includes(query)));
     if (group === "gateway") kinds.sort((a, b) => {
       const rank = (id: string) => POPULAR.includes(id) ? POPULAR.indexOf(id) : POPULAR.length;
       return rank(a.kind) - rank(b.kind) || a.name.localeCompare(b.name, "en");
     });
     return kinds.length ? `<section class="sgroup"><h3>${esc(GROUP_TITLES[group]())}</h3><p class="note pv-group-note">${esc(GROUP_NOTES[group]())}</p><div class="pv-grid">` + kinds.map((k) => {
-      const note = k.available ? description(k) : t("providers.soon");
-      const connected = v.providers.some((p) => p.kind === k.kind);
-      const action = t(connected ? "providers.manage" : "providers.connect");
+      const { connected, note, action } = providerCard(v, k);
       return `<div class="pv-card pv-add"><span class="ic">${providerMark(k.kind, true) || (k.group === "local" ? `<span class="mono md" aria-hidden="true">${ico("monitor")}</span>` : providerMark(k.kind))}</span><span class="tx"><span class="pv-kind-title"><span class="nm">${esc(k.name)}</span>${connected ? `<span class="pv-connected">${esc(t("providers.connected"))}</span>` : ""}</span><span class="ds" title="${esc(note)}">${esc(note)}</span></span>` +
         btn(esc(action), "", ` data-pv="add" data-id="${esc(k.kind)}" data-k="pv-add:${esc(k.kind)}" aria-label="${esc(action + " " + k.name)}"${(k.available || connected) && !v.busy ? "" : " disabled"}`) + `</div>`;
     }).join("") + `</div></section>` : "";
@@ -150,11 +164,12 @@ function dialogHTML(v: ProvidersView, lead = ""): string {
   const kind = kindOf(v), open = v.open;
   if (!open) return v.adding ? directoryHTML(v, lead) : "";
   if (!kind) return "";
-  const name = providerOf(v)?.name ?? kind.name;
+  const plan = open.id === "chatgpt";
+  const name = plan ? "ChatGPT" : providerOf(v)?.name ?? kind.name;
   const disabled = v.busy ? " disabled" : "";
   const back = open.view === "settings" || open.view === "setup" && v.adding
     ? backButton(t(open.view === "settings" ? "providers.backToModels" : "providers.back"), ` data-pv="back" data-k="pv-back"${disabled}`) : "";
-  const action = open.view === "models"
+  const action = plan ? chatgptDisconnect(v) : open.view === "models"
     ? btn(ico("gear"), "icon", ` data-pv="settings" data-k="pv-settings" aria-label="${esc(t("providers.settings", { p0: name }))}"`)
     : open.view === "settings"
       ? btn(ico("trash"), "icon danger", ` data-pv="remove" data-k="pv-remove" aria-label="${esc(t("providers.removeNamed", { p0: name }))}"${disabled}`)
@@ -162,13 +177,15 @@ function dialogHTML(v: ProvidersView, lead = ""): string {
   return `<div class="cs-scrim" data-pv="scrim" data-dialog="provider:${esc(v.adding ? "add" : open.id ?? kind.kind)}"><div class="cs-dialog pv-dialog pv-editor" id="pv-dialog" data-pv-view="${open.view}" role="dialog" aria-modal="true" aria-labelledby="pv-title" tabindex="-1" data-trap>` +
     `<div class="cs-dlg-head">${back}<span class="ic">${providerMark(kind.kind)}</span><h2 id="pv-title">${esc(name)}</h2><span class="sp"></span>${action}${headerCloseButton(t("providers.close"), ` data-pv="close" data-k="pv-close"${open.view === "settings" ? "" : " data-nav-back"}${disabled}`)}</div>` +
     (open.view === "models" ? modelsHTML(v, kind) :
-      `<div class="pv-body"><div class="pv-setup">${fieldsHTML(v, kind)}<div class="pv-feedback">${feedbackHTML(v, kind)}</div></div></div>` +
+      `<div class="pv-body"><div class="pv-setup">${offersPlan(kind.kind, v.role) ? planSetupHTML(v) : ""}${fieldsHTML(v, kind)}<div class="pv-feedback">${feedbackHTML(v, kind)}</div></div></div>` +
       `<div class="pv-footer cs-dlg-act">${formActionHTML(v)}</div>`) + "</div></div>";
 }
 
 function feedbackHTML(v: ProvidersView, kind: ProviderKind): string {
   const models = v.open?.view === "models";
   const result = models ? v.result : v.formResult;
+  const plan = v.open?.id === "chatgpt";
+  if (plan && (!result || result.ok || result.kind === "auth" || !v.chatgpt?.plan_scope_granted)) return planFeedbackHTML(v);
   if (models && v.testing) return `<p class="pv-test-status note" role="status">${esc(t("providers.connecting"))}</p>`;
   if (!result && !v.error) return "";
   if (v.error === "keychain" || !v.error && result?.kind === "keychain") {
@@ -183,13 +200,15 @@ function feedbackHTML(v: ProvidersView, kind: ProviderKind): string {
   const text = v.error ? errorText(v.error) : t(errorKey);
   const repair = kind.group === "local" || !credential ? "providers.settings" :
     credential === "service_account" ? "providers.changeAccount" : "providers.changeKey";
-  const action = models ? " " + btn(esc(t(repair, { p0: providerOf(v)?.name ?? kind.name })), "sm", ' data-pv="settings" data-k="pv-repair"') : "";
+  const action = models && !plan ? " " + btn(esc(t(repair, { p0: providerOf(v)?.name ?? kind.name })), "sm", ' data-pv="settings" data-k="pv-repair"') : "";
   return `<p class="pv-test-status note is-error" role="${models ? "status" : "alert"}">${esc(text)}${action}</p>`;
 }
 
 function modelsHTML(v: ProvidersView, kind: ProviderKind): string {
   const another = allowsMultiple(kind) ? btn(esc(t("providers.another")), "", ' data-pv="another" data-k="pv-another"') : "";
-  return `<div class="pv-body pv-models"><div class="pv-feedback">${feedbackHTML(v, kind)}</div>` +
+  const feedback = `<div class="pv-feedback">${feedbackHTML(v, kind)}</div>`;
+  if (v.open?.id === "chatgpt" && (!v.chatgpt?.plan_scope_granted || v.result?.kind === "auth")) return `<div class="pv-body pv-models">${feedback}</div>`;
+  return `<div class="pv-body pv-models">${feedback}` +
     fieldHTML(t("providers.search"), v.query, { id: "pv-model-search", icon: "search" }) +
     `<div class="pv-model-scroll"><div class="pv-model-list">${modelListHTML(v)}</div>${another}</div></div>`;
 }
@@ -210,12 +229,16 @@ function statusNote(provider: ModelProvider): string {
 }
 
 export function providersHTML(v: ProvidersView): string {
-  const line = (p: ModelProvider): string => v.enableFailed === p.id
-    ? `<span class="d is-failed" role="alert">${esc(t("providers.enableFailed"))}</span>` : `<span class="d">${esc(statusNote(p))}</span>`;
-  const rows = v.providers.filter((p) => p.id !== "chatgpt").map((p) => `<div class="row row-open pv-item">` +
-    btn(`<span class="ic">${providerMark(p.kind)}</span><span class="lbl"><span class="t">${esc(p.name)}</span>${line(p)}</span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "pv-open", ` data-pv="open" data-id="${esc(p.id)}" data-k="pv-open:${esc(p.id)}" aria-haspopup="dialog"`) +
+  const row = (p: Pick<ModelProvider, "id" | "kind" | "name" | "enabled">, note: string, failed = "") => {
+    const line = failed ? `<span class="d is-failed" role="alert">${esc(failed)}</span>` : `<span class="d">${esc(note)}</span>`;
+    return `<div class="row row-open pv-item">` +
+    btn(`<span class="ic">${providerMark(p.kind)}</span><span class="lbl"><span class="t">${esc(p.name)}</span>${line}</span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "pv-open", ` data-pv="open" data-id="${esc(p.id)}" data-k="pv-open:${esc(p.id)}" aria-haspopup="dialog"`) +
     (p.enabled ? "" : btn(esc(t("providers.enable")), "sm", ` data-pv="enable" data-id="${esc(p.id)}" data-k="pv-enable:${esc(p.id)}" aria-label="${esc(t("providers.switch", { p0: p.name }))}"${v.busy ? " disabled" : ""}`)) +
-    `</div>`);
+    `</div>`;
+  };
+  const rows = v.providers.filter(p => p.id !== "chatgpt").map(p => row(p, statusNote(p), v.enableFailed === p.id ? t("providers.enableFailed") : ""));
+  if (v.chatgpt?.signed_in || v.unconfirmed) rows.unshift(row({ id: "chatgpt", kind: "openai", name: "ChatGPT", enabled: true },
+    planLine(v.chatgpt), v.unconfirmed ? t("brains.chatgptUnconfirmed") : ""));
   const add = btn(`<span class="ic">${ico("plus")}</span><span class="lbl"><span class="t">${esc(t("providers.add"))}</span><span class="d">${esc(t("providers.addNote"))}</span></span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "row row-open pv-open pv-create", ` data-pv="directory" data-k="pv-directory" aria-haspopup="dialog"${v.state === "ready" && !v.busy ? "" : " disabled"}`);
   const head = `<section class="sgroup pv"><h2>${esc(t("models.providers"))}</h2>`;
   if (v.state === "failed") return head + unreadCardHTML(t("providers.unread"), ' data-pv="retry" data-k="pv-retry"') + `</section>`;
@@ -227,7 +250,10 @@ export function providersAddHTML(v: ProvidersView, lead = ""): string {
   return dialogHTML(v, lead);
 }
 
-export interface ProvidersHost { root: HTMLElement; visible(): boolean; redraw(): void; directoryLead?(role?: string): string; keychainAsked?(refused: boolean): void; }
+export interface ProvidersHost {
+  root: HTMLElement; visible(): boolean; redraw(): void;
+  directoryLead?(role?: string): string; keychainAsked?(refused: boolean): void; accountChanged?(): Promise<void>;
+}
 export function createProviders(host: ProvidersHost) {
   let state = emptyProvidersView();
   let stopOutside: (() => void) | null = null;
@@ -236,6 +262,7 @@ export function createProviders(host: ProvidersHost) {
   let accountDraft: string | null = null;
   let accountReads = 0;
   let asking = false;
+  let accountRevision = 0;
   function syncForm(): ProviderPatch {
     const kind = kindOf(state), open = state.open;
     const patch: ProviderPatch = {};
@@ -315,13 +342,17 @@ export function createProviders(host: ProvidersHost) {
   async function load() {
     const mine = ++loads;
     try {
-      const [providers, kinds] = await Promise.all([api.providersList(), api.providersKinds()]);
+      const revision = accountRevision;
+      const [providers, kinds, account] = await Promise.all([api.providersList(), api.providersKinds(), api.chatgptStatus().catch(() => null)]);
+      if (account && mine === loads && revision === accountRevision) state.chatgpt = account;
       if (mine !== loads) return;
       const before = state.providers.find((p) => p.id === state.enableFailed);
       const now = providers.providers.find((p) => p.id === state.enableFailed);
       state = { ...state, providers: providers.providers, kinds: kinds.kinds, state: "ready",
         enableFailed: now && JSON.stringify(now) === JSON.stringify(before) ? state.enableFailed : null };
-      if (state.open?.id && !state.providers.some((p) => p.id === state.open?.id)) close();
+      const lost = state.open?.id === "chatgpt" ? state.chatgpt?.signed_in === false && !state.chatgpt.signing_in :
+        state.open?.id && !state.providers.some(p => p.id === state.open?.id);
+      if (lost) close();
     } catch { if (mine !== loads) return; state = { ...state, state: "failed" }; }
     redraw();
   }
@@ -332,27 +363,96 @@ export function createProviders(host: ProvidersHost) {
     host.root.querySelector<HTMLElement>('[data-pv="retry"], .pv button:not(:disabled)')?.focus({ preventScroll: true });
   }
   function focusModels(): void {
-    host.root.querySelector<HTMLElement>("#pv-model-search")?.focus();
+    (host.root.querySelector<HTMLElement>('#pv-model-search, [data-chatgpt="sign-in"]') ?? host.root.querySelector<HTMLElement>("#pv-dialog"))?.focus();
   }
 
-  function show(kind: string, id: string | null, fromDirectory = false) {
+  function show(kind: string, id: string | null, fromDirectory = false, ways = false) {
     clearCredentials();
     modelLoads++;
     const provider = state.providers.find(p => p.id === id);
     const preset = state.kinds.find(k => k.kind === kind);
     const needsCredential = provider?.status !== "keychain" && preset && preset.group !== "local" && credentialField(preset) &&
       (provider?.status === "auth" || !provider?.has_key && !keyOptional(preset));
-    const view = provider && !needsCredential ? "models" : "setup";
-    state = { ...state, adding: fromDirectory, open: { kind, id, view, replacing: !!needsCredential }, error: null, result: null,
-      formResult: undefined, testing: view === "models", canSave: false, models: [], query: "", dirty: false, fieldValues: {} };
+    const plan = id === "chatgpt";
+    const view = plan ? "models" : ways && provider ? "settings" : provider && !needsCredential ? "models" : "setup";
+    const testing = view !== "setup" && (!plan || !!state.chatgpt?.plan_scope_granted);
+    state = { ...state, adding: fromDirectory, open: { kind, id, view, replacing: !plan && !!needsCredential }, error: null, result: null,
+      chatgptError: "", unconfirmed: false, formResult: undefined, testing, canSave: false, models: [], query: "", dirty: false, fieldValues: {} };
     redraw(false);
-    if (view === "models" && id) {
-      focusModels();
-      void testSaved(id);
-    } else host.root.querySelector<HTMLElement>("#pv-dialog")?.focus();
+    if (view === "models") focusModels();
+    else host.root.querySelector<HTMLElement>(view === "settings" ? '[data-pv="back"]' : "#pv-dialog")?.focus();
+    if (testing && id) void testSaved(id);
+  }
+
+  function openChatgpt() {
+    if (state.chatgpt?.signed_in) { show("openai", "chatgpt"); return; }
+    show("openai", state.providers.find(p => p.kind === "openai")?.id ?? null, false, true);
+    const button = host.root.querySelector<HTMLElement>("[data-chatgpt]");
+    button?.scrollIntoView?.({ block: "nearest" });
+    button?.focus();
+  }
+
+  async function readPlanModels(): Promise<void> {
+    await api.chatgptModels().catch(() => undefined);
+    await (host.accountChanged ? host.accountChanged() : load());
+  }
+
+  async function accountAction(action: string) {
+    const open = state.open;
+    if (action === "usage") { manageUsage(); return; }
+    if (action === "disconnect") {
+      let warning = false;
+      const done = await askDisconnect("ChatGPT", async () => {
+        const result = await api.chatgptSignOut();
+        if (!result.signed_out) throw new Error("sign_out");
+        warning = !result.remote_revocation_confirmed && !!result.warning;
+      }, t("brains.chatgptDisconnectFailed"));
+      if (!done) return;
+      accountRevision++;
+      state.chatgpt = { signed_in: false };
+      state.unconfirmed = warning;
+      if (state.open === open && open?.id === "chatgpt") close();
+      else {
+        redraw();
+        host.root.querySelector<HTMLElement>('#pv-dialog [data-chatgpt="sign-in"]')?.focus();
+      }
+      return;
+    }
+    const mine = ++accountRevision;
+    state.chatgptError = "";
+    if (action === "cancel") {
+      await api.chatgptCancel().catch(() => undefined);
+      if (mine !== accountRevision) return;
+      if (state.chatgpt) state.chatgpt.signing_in = false;
+      redraw();
+      return;
+    }
+    state.unconfirmed = false;
+    state.chatgpt = { signed_in: false, ...state.chatgpt, signing_in: true };
+    redraw();
+    try {
+      const account = await api.chatgptSignIn(getLocale());
+      if (mine !== accountRevision) return;
+      accountRevision++;
+      state.chatgpt = { ...account, signing_in: false };
+      void api.mainWindowForward().catch(() => undefined);
+      if (account.signed_in && open && state.open === open && !state.busy && (open.id === "chatgpt" || open.view !== "models")) openChatgpt();
+      else redraw();
+      if (!account.signed_in || !account.plan_scope_granted) return;
+      if (account.first_sign_in && host.visible()) welcome();
+      void readPlanModels();
+    } catch (error) {
+      if (mine !== accountRevision) return;
+      accountRevision++;
+      void api.mainWindowForward().catch(() => undefined);
+      if (state.chatgpt) state.chatgpt.signing_in = false;
+      if (state.open === open) state.chatgptError = signInFailure(error);
+      redraw();
+    }
   }
 
   function close() {
+    state.chatgptError = "";
     const from = state.open;
     const adding = state.adding;
     clearCredentials();
@@ -384,6 +484,7 @@ export function createProviders(host: ProvidersHost) {
   function showModels(): void {
     if (!state.open) return;
     clearCredentials();
+    state.chatgptError = "";
     state.open.view = "models";
     state.open.replacing = state.open.moved = false;
     state.error = null; state.formResult = undefined; state.dirty = false; state.fieldValues = {};
@@ -512,11 +613,13 @@ export function createProviders(host: ProvidersHost) {
     const found = /^pv:([^:]+):(.+)$/.exec(key);
     if (!found) return;
     const id = found[2] === "new" ? null : found[2];
+    if (id === "chatgpt" && !state.chatgpt?.signed_in) { openChatgpt(); return; }
     if (state.open?.kind !== found[1] || state.open.id !== id) show(found[1], id, state.adding);
   }
   return {
-    view: () => state, load,
+    view: () => state, load, accountAction,
     openRepair(id: string): void {
+      if (id === "chatgpt") { openChatgpt(); return; }
       if (id === "connect" || id.startsWith("connect:")) { directory(id.slice("connect:".length)); return; }
       const provider = state.providers.find(p => p.id === id);
       if (provider && !provider.enabled) {
@@ -530,19 +633,25 @@ export function createProviders(host: ProvidersHost) {
       } else directory();
     },
     click(target: Element): boolean {
+      const account = target.closest<HTMLButtonElement>("button[data-chatgpt], button[data-chatgpt-disconnect]");
+      if (account) {
+        if (!state.busy) void accountAction(account.dataset.chatgpt ?? "disconnect");
+        return true;
+      }
       const button = target.closest<HTMLElement>("[data-pv]");
       if (!button) return false;
       if (state.busy || button instanceof HTMLButtonElement && button.disabled) return true;
-      if (state.enableFailed) { state.enableFailed = null; redraw(); }
+      if (state.enableFailed || state.unconfirmed) { state.enableFailed = null; state.unconfirmed = false; redraw(); }
       if (button.dataset.pv === "keychain") void askKeychain(button as HTMLButtonElement);
       if (button.dataset.pv === "directory") directory();
       if (button.dataset.pv === "back") back();
       if (button.dataset.pv === "enable") void enable(button.dataset.id!);
       if (button.dataset.pv === "add") {
         const existing = state.providers.find((p) => p.kind === button.dataset.id);
-        if (existing || state.kinds.some((k) => k.kind === button.dataset.id && k.available)) show(button.dataset.id!, existing?.id ?? null, state.adding);
+        if (existing || state.kinds.some((k) => k.kind === button.dataset.id && k.available)) show(button.dataset.id!, existing?.id ?? null, state.adding, offersPlan(button.dataset.id!, state.role));
       }
       if (button.dataset.pv === "another" && kindOf(state) && allowsMultiple(kindOf(state)!)) show(state.open!.kind, null, true);
+      if (button.dataset.pv === "open" && button.dataset.id === "chatgpt") { openChatgpt(); return true; }
       if (button.dataset.pv === "open") {
         const provider = state.providers.find((p) => p.id === button.dataset.id);
         if (provider) show(provider.kind, provider.id);
@@ -636,6 +745,7 @@ export function createProviders(host: ProvidersHost) {
     reset(): void {
       stopOutside?.(); stopOutside = null;
       clearCredentials();
+      state.unconfirmed = false; state.chatgptError = ""; state.role = "";
       loads++; modelLoads++; state.open = null; state.adding = false; state.kindQuery = ""; state.error = null; state.enableFailed = null; state.formResult = undefined; state.result = null;
     },
   };

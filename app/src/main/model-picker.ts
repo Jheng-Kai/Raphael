@@ -376,6 +376,7 @@ export interface ChooserSource {
   name: string;
   kind: string;
   group: "subscriptions" | "api" | "local";
+  plan: boolean;
   models: CatalogModel[];
   cli?: CliBrain;
   account?: ChatGptStatus | null;
@@ -442,25 +443,26 @@ export function chooserSources(o: ModelPickerLook): ChooserSource[] {
   const models = pickerModels(o);
   const sources: ChooserSource[] = o.role === "answer" ? CLIS.map((known): ChooserSource => {
     const cli = o.clis?.find(c => c.id === known.id), id = `cli:${known.id}`;
-    return { id, name: known.name, kind: known.mark, group: cli?.pay_per_use ? "api" : "subscriptions", cli,
+    return { id, name: known.name, kind: known.mark, group: cli?.pay_per_use ? "api" : "subscriptions", plan: !cli?.pay_per_use, cli,
       models: models.filter(m => connectionId(m) === id) };
   }) : [];
   const planModels = models.filter((m) => connectionId(m) === "chatgpt");
-  if (o.role !== "image" && (o.chatgpt !== undefined || planModels.length)) sources.unshift({ id: "chatgpt", name: "ChatGPT", kind: "openai", group: "subscriptions", account: o.chatgpt, models: planModels });
+  if (o.role !== "image" && (o.chatgpt !== undefined || planModels.length)) sources.unshift({ id: "chatgpt", name: "ChatGPT", kind: "openai", group: "api", plan: true, account: o.chatgpt, models: planModels });
   for (const provider of o.providers ?? []) {
     if (provider.enabled && provider.id !== "chatgpt") sources.push({ id: provider.id, name: provider.name, kind: provider.kind,
-      group: isLocal(provider.kind) ? "local" : "api", models: models.filter((m) => connectionId(m) === provider.id) });
+      group: isLocal(provider.kind) ? "local" : "api", plan: false, models: models.filter((m) => connectionId(m) === provider.id) });
   }
   for (const model of models) {
     const id = connectionId(model);
     if (!sources.some((source) => source.id === id)) {
       const name = connectionName(model), kind = id === "openrouter" ? "openrouter" : name.toLowerCase();
-      const group = isLocal(kind) ? "local" : models.filter((m) => connectionId(m) === id).every(onPlan) ? "subscriptions" : "api";
-      sources.push({ id, name, kind, group, models: models.filter((m) => connectionId(m) === id) });
+      const listed = models.filter((m) => connectionId(m) === id);
+      const plan = !isLocal(kind) && listed.every(onPlan);
+      sources.push({ id, name, kind, group: isLocal(kind) ? "local" : plan ? "subscriptions" : "api", plan, models: listed });
     }
   }
-  if (o.local) sources.push({ id: "local-speech", name: t("chooser.localSpeech"), kind: "", group: "local", models: [] });
-  return sources.filter((source) => source.id === "local-speech" || connectedTo(o, source.id) || ((source.group === "subscriptions" || source.cli) && holdsCurrent(o, source)));
+  if (o.local) sources.push({ id: "local-speech", name: t("chooser.localSpeech"), kind: "", group: "local", plan: false, models: [] });
+  return sources.filter((source) => source.id === "local-speech" || connectedTo(o, source.id) || ((source.plan || source.cli) && holdsCurrent(o, source)));
 }
 
 export const holdsCurrent = (o: ModelPickerLook, source: ChooserSource): boolean => {
@@ -528,7 +530,7 @@ function connectionLabel(o: ModelPickerLook, id: string): string {
 
 export function connectionSource(o: ModelPickerLook, id: string): ChooserSource {
   const kind = id === "chatgpt" ? "openai" : CLIS.find((cli) => `cli:${cli.id}` === id)?.mark ?? o.providers?.find((provider) => provider.id === id)?.kind ?? id;
-  return { id, name: connectionLabel(o, id), kind, group: isLocal(kind) ? "local" : "api", models: [] };
+  return { id, name: connectionLabel(o, id), kind, group: isLocal(kind) ? "local" : "api", plan: false, models: [] };
 }
 
 function choiceOf(o: ModelPickerLook): { name: string; source: string; provider: string; model?: CatalogModel } {
@@ -834,7 +836,7 @@ class MountedPicker implements ModelPicker {
     const savedSource = savedModel ? connectionId(savedModel) : saved.startsWith("cli:") ? saved.split(":").slice(0, 2).join(":") : "";
     const rail = (["subscriptions", "api", "local"] as const).map((group) => {
       const items = sources.filter((source) => source.group === group);
-      const note = group === "subscriptions" && this.o.role === "image" && this.o.chatgpt?.signed_in
+      const note = group === "api" && this.o.role === "image" && this.o.chatgpt?.signed_in
         ? `<p class="mc-source-note">${esc(t("chooser.chatgptDrawingUnavailable"))}</p>` : "";
       return !items.length && !note ? "" : `<section><h3>${esc(t(groupKeys[group]))}</h3>` + items.map((source) => {
         const status = sourceStatus(source, this.o);
@@ -870,7 +872,7 @@ class MountedPicker implements ModelPicker {
     if (!pane) return;
     if (!source) { pane.innerHTML = `<p class="mc-empty">${esc(t("chooser.empty"))}</p>`; this.paintFooter(); return; }
     const media = this.o.role === "image" || this.o.role === "video";
-    const note = source.group === "subscriptions" ? "chooser.subscriptionNote" : source.group === "local" ? "chooser.localNote" : media ? "chooser.apiMediaNote" : "chooser.apiNote";
+    const note = source.plan ? "chooser.subscriptionNote" : source.group === "local" ? "chooser.localNote" : media ? "chooser.apiMediaNote" : "chooser.apiNote";
     const head = `<header class="mc-pane-head">${sourceMark(source)}<span><h3>${esc(source.name)}</h3><p>${esc(t(note))}</p></span></header>`;
     if (source.id === "chatgpt" && source.account !== undefined && (!source.account?.signed_in || source.account.plan_scope_granted === false || source.account.signing_in)) {
       const account = source.account;
@@ -893,7 +895,7 @@ class MountedPicker implements ModelPicker {
       const makers = this.makers(source);
       const showMaker = makers.filter(choice => choice.value).length > 2 || this.maker;
       tools = `<div class="mc-tools" data-k="model-tools">${field}` +
-        (source.group === "subscriptions" ? "" : sel(sortChoices(), this.sort, t("chooser.sort"), " data-sort")) +
+        (source.plan ? "" : sel(sortChoices(), this.sort, t("chooser.sort"), " data-sort")) +
         (showMaker ? sel(makers, this.maker, t("chooser.maker"), " data-maker") : "") + `</div>`;
     }
     const rows = pane.querySelector(".mc-list")?.innerHTML ?? "";

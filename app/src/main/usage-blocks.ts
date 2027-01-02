@@ -1,14 +1,12 @@
 import { CLIS } from "./cli-brains";
 import { formatUsd, formatPercent } from "./format";
 import { getLocale, t } from "./i18n";
-import type { ChatGptStatus, Status } from "./types";
+import type { Status } from "./types";
 import type { CliAllowanceWindow, CliAllowances, SubscriptionCredits } from "./usage-analytics-types";
 
 export const PERIODS = { fiveHour: "runs.fiveHour", weekly: "runs.weekly", weeklyOpus: "runs.weeklyOpus", weeklySonnet: "runs.weeklySonnet", monthly: "runs.monthly" } as const;
 
 export const subscriptionName = (id: string, fallback = id): string => id === "claude" ? "Claude" : CLIS.find((c) => c.id === id)?.name ?? fallback;
-
-export const chatgptSignedIn = (account: ChatGptStatus | null | undefined): boolean => !!account?.signed_in && account.plan_scope_granted !== false;
 
 export type WindowState =
   | { kind: "percent"; used: number }
@@ -91,13 +89,11 @@ export function openRouterBlock(status: Status | null | undefined): UsageBlock |
 
 export interface UsageReadings {
   allowances: CliAllowances | null;
-  chatgpt: ChatGptStatus | null;
   status: Status | null;
 }
 
 export function usageBlocks(readings: UsageReadings, now = Date.now()): UsageBlock[] {
   const blocks = (readings.allowances?.brains ?? []).map((brain) => subscriptionBlock(brain, readings.allowances?.quotas, now));
-  if (chatgptSignedIn(readings.chatgpt)) blocks.push({ id: "chatgpt", name: "ChatGPT", state: "unreadable", value: t("account.unreadable"), resetsAt: null });
   const openRouter = openRouterBlock(readings.status);
   if (openRouter) blocks.push(openRouter);
   return blocks;

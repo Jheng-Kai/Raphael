@@ -97,7 +97,7 @@ for (const scene of scenes) if (['slime-states', 'presence-states-sidebar', 'bus
 }
 scenes.push(...connectApps);
 const FLOAT_SCENES = new Set(['member-delete-ask', 'member-maker', 'context-menu-member', 'composer-model-small', 'composer-model-sources', 'appearance-menu', 'profile', 'connections-add-menu', 'server-menu', 'connections-delete', 'settings-keys-dialog']);
-export const FLOAT_CARD_SCENES = new Set(['profile', 'appearance', 'models', 'dictation', 'tools', 'safety', 'about', 'usage', 'usage-allowances-chatgpt', 'model-choices-local',
+export const FLOAT_CARD_SCENES = new Set(['profile', 'appearance', 'models', 'dictation', 'tools', 'safety', 'about', 'usage', 'model-choices-local',
   'cli-account-disconnect-ask', 'member-maker', 'member-maker-chosen', 'slime-picker', 'member-avatar', 'member-delete-ask', 'context-menu-member', 'foot-account-menu', 'foot-usage-submenu', 'foot-usage-two',
   'composer-model-small', 'composer-model-sources', 'composer-model-favorites', 'emoji-picker', 'connections', 'connections-add-menu',
   'plugins-detail', 'connect-apps', 'connect-apps-more', 'connect-app-oauth', 'connect-app-connected', 'vault-new-login', 'skill-library', 'missing-vision', 'primary-contact-picker',

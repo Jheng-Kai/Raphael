@@ -13,7 +13,6 @@
 .run-allowance-unavailable, .run-window small { font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); }
 .run-allowance-unavailable { margin: 0; }
 .run-credits { margin: 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
-.run-unreadable { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
 .run-quota { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin: 0; font-size: var(--fs-xs); line-height: 18px; }
 .run-quota small { font-size: var(--fs-xs); color: var(--text-3); }
 .run-window { display: grid; grid-template-columns: subgrid; align-items: center; min-height: 62px; padding-block: var(--sp-2); }

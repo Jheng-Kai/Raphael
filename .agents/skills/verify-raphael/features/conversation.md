@@ -1337,7 +1337,7 @@ external design acceptance.
 
 `media-models-codex` (fixture `mediaCodex`) opens the drawing-model picker with the core's own Codex subscription model beside OpenRouter and asserts
 OpenAI's mark (R-UI-123) in the source list, the head of its models and its row, the same drawing in all three, no plug or robot, and the Codex subscription label said
-in the window's language. With a signed-in ChatGPT account, the same scene checks one quiet note under Subscriptions, above API, with no ChatGPT drawing source.
+in the window's language. With a signed-in ChatGPT account, the same scene checks one quiet note under API, where ChatGPT is otherwise listed first, with no ChatGPT drawing source.
 The ChatGPT plan's [OAuth route](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) does not support the hosted image tool.
 `media-models-menu` asserts OpenRouter's own mark and the absence of the note while signed out. Other subscription tools (Claude Code, Antigravity) are
 covered by the unit case that every tool in `CLIS` resolves to its maker's mark under its id and its lowercased name; their sources appear in the
@@ -3184,7 +3184,7 @@ npm run look -- busy-team-thread busy-team-up busy-team-steps busy-team-typing b
 
 Activity listener audit also covers Settings usage: unchanged allowances retain their nodes; changed values use the shared DOM patch. Evidence: usage-analytics.test.ts. Representative additional consumers:
 ```powershell
-npm run look -- slime-states sidebar-unread usage usage-allowances-chatgpt --theme both --width 1120,720,1920x1080
+npm run look -- slime-states sidebar-unread usage --theme both --width 1120,720,1920x1080
 ```
 
 Animation clocks are not content identity: retained slimes keep their phase and handover transition; new room messages retain older slime lines. ui-patch.test.ts::a changed row preserves its slime clock and active transition and group-chats.test.ts::a new room message retains older slime lines across animation clocks pin this. slime-states now updates a row preview during WorkerChanged traffic and asserts the actual CSS animation objects, start times and delays remain unchanged before checking the real member states.

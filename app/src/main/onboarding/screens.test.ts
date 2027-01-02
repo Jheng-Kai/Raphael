@@ -94,7 +94,7 @@ describe("step 1: the AI tools", () => {
   test("is a store: every AI agent first, in one order for everyone, then the rest by kind, every tile alike with one control", () => {
     const host = dom(toolsHTML(accounts()));
     expect([...host.querySelectorAll("[data-ob-group]")].map((el) => el.getAttribute("data-ob-group"))).toEqual(["agents"]);
-    expect(items(host.querySelector<HTMLElement>('[data-ob-group="agents"]')!)).toEqual(["chatgpt", ...CLIS.map((known) => known.id)]);
+    expect(items(host.querySelector<HTMLElement>('[data-ob-group="agents"]')!)).toEqual(CLIS.map((known) => known.id));
     expect([...host.querySelectorAll(".ob-section")].map((el) => el.textContent)).toEqual(["AI agents"]);
     for (const el of host.querySelectorAll(".ob-tile")) expect(el.querySelector(".ob-ctl")!.children.length).toBeGreaterThan(0);
     expect(host.querySelector(".ob-tile.wide, .ob-grid.two")).toBeNull();
@@ -103,7 +103,7 @@ describe("step 1: the AI tools", () => {
 
   test("what one owner has set up never moves a tile", () => {
     const none = items(dom(toolsHTML(accounts({ clis: [cli("claude", { available: false }), cli("codex", { available: false }), cli("gemini", { available: false })] }))));
-    const all = items(dom(toolsHTML(accounts({ chatgpt: { signed_in: true, email: "me@example.test", plan_scope_granted: true }, clis: [cli("claude"), cli("codex"), cli("gemini")] }))));
+    const all = items(dom(toolsHTML(accounts({ clis: [cli("claude"), cli("codex"), cli("gemini")] }))));
     expect(all).toEqual(none);
   });
 
@@ -116,12 +116,11 @@ describe("step 1: the AI tools", () => {
   });
 
   test("each tile is one row: its mark in a square, a name over one line, the control on the right", () => {
-    const host = dom(toolsHTML(accounts({ chatgpt: { signed_in: true, email: "someone.with.a.long.address@example.test", plan_scope_granted: true } })));
+    const host = dom(toolsHTML(accounts()));
     for (const el of host.querySelectorAll(".ob-tile")) {
       expect([...el.children].map((child) => child.className)).toEqual(["ob-ic", "ob-tx", "ob-ctl"]);
       expect(el.querySelectorAll(".ob-tx > span")).toHaveLength(2);
     }
-    expect(host.querySelector('[data-item="chatgpt"] .ds')!.textContent).toBe("someone.with.a.long.address@example.test");
   });
 
   test("what is ready says so and has the check; what is not has the button the account controller listens to", () => {
@@ -131,21 +130,13 @@ describe("step 1: the AI tools", () => {
     expect(control("claude").querySelector("button")).toBeNull();
     expect(host.querySelector('[data-item="claude"].on .ob-tick')).not.toBeNull();
     expect(host.querySelector('[data-item="codex"]')!.classList.contains("on")).toBe(false);
-    expect(control("chatgpt").querySelector('button[data-chatgpt="sign-in"]')).not.toBeNull();
+    expect(host.querySelector('[data-item="chatgpt"], [data-chatgpt]')).toBeNull();
     expect(control("codex").querySelector('button[data-cli="codex"]')?.textContent).toBe("Connect");
     expect(control("gemini").querySelector('button[data-cli="gemini"]')?.textContent).toBe("Install guide");
   });
 
-  test("ChatGPT signed in shows the account; signing in offers to cancel", () => {
-    const signed = toolCards(accounts({ chatgpt: { signed_in: true, email: "me@example.test", plan_scope_granted: true } }))[0];
-    expect(signed.ready).toBe(true);
-    expect(signed.line).toContain("me@example.test");
-    const signing = toolCards(accounts({ chatgpt: { signed_in: false, signing_in: true } }))[0];
-    expect(signing.action?.attrs).toContain('data-chatgpt="cancel"');
-  });
-
   test("the first setup discloses a CLI key before connecting and keeps unknown status distinct", () => {
-    const [, key, unknown] = toolCards(accounts({ clis: [
+    const [key, unknown] = toolCards(accounts({ clis: [
       cli("claude", { pay_per_use: true, available: false }),
       cli("codex", { logged_in: null, available: false }),
     ] }));
@@ -153,7 +144,7 @@ describe("step 1: the AI tools", () => {
     expect(key.ready).toBe(false);
     expect(key.action?.label).toBe(t("providers.connect"));
     expect(unknown.line).toBe(t("brains.statusUnknown"));
-    const connected = toolCards(accounts({ clis: [cli("claude", { pay_per_use: true })] }))[1];
+    const connected = toolCards(accounts({ clis: [cli("claude", { pay_per_use: true })] }))[0];
     expect(connected.ready).toBe(true);
     expect(connected.line).toContain(t("brains.payPerUse"));
     expect(connected.action).toBeNull();
@@ -165,9 +156,9 @@ describe("step 1: the AI tools", () => {
   });
 
   test("OpenRouter has no key tile of its own: it is a gateway among the providers, connected in the same editor", () => {
-    const host = dom(toolsHTML(accounts({ chatgptError: "Sign-in did not finish" })));
+    const host = dom(toolsHTML(accounts()));
     expect(host.querySelector("#ob-key-input, [data-ob=\"key-replace\"], [data-item=\"openrouter\"]")).toBeNull();
-    expect([...host.querySelectorAll('[role="alert"]')].map((el) => el.textContent)).toEqual(["Sign-in did not finish"]);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
   test("one tile each: the agents, then every provider of the catalog, the best known official ones first, connected ones to manage, others to connect", () => {
@@ -425,10 +416,10 @@ test("the buttons beside a tile's fields stand as high as the fields", () => {
 });
 
 describe("failures in the guide stand on their own tile", () => {
-  test("a CLI that did not connect and a ChatGPT sign-in that failed are said on those tiles only", () => {
-    const host = dom(toolsHTML(accounts({ failed: "codex", chatgptError: "Sign-in did not finish" })));
+  test("a CLI that did not connect is said on that tile only", () => {
+    const host = dom(toolsHTML(accounts({ failed: "codex" })));
     expect([...host.querySelectorAll('[role="alert"]')].map(el => [el.closest("[data-item]")!.getAttribute("data-item"), el.textContent, el.classList.contains("is-failed")]))
-      .toEqual([["chatgpt", "Sign-in did not finish", true], ["codex", t("brains.rowFailed"), true]]);
+      .toEqual([["codex", t("brains.rowFailed"), true]]);
     expect(host.querySelector(".ob-alert")).toBeNull();
   });
 });
